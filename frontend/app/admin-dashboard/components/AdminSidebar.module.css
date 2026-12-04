@@ -14,7 +14,10 @@
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.24s ease;
+}
+
+.backdropAnimated {
+  transition: opacity 220ms ease;
 }
 
 .backdropVisible {
@@ -31,8 +34,6 @@
   z-index: 200;
   background: linear-gradient(180deg, #0e2340 0%, var(--p-navy) 50%, #0e2340 100%);
   border-right: 1px solid rgba(255, 255, 255, 0.06);
-  transition: width 0.28s cubic-bezier(0.4, 0, 0.2, 1),
-    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -91,6 +92,10 @@
 
 .navbarMobileOpen {
   transform: translateX(0);
+}
+
+.navbarMobileAnimated {
+  transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .inner {
@@ -157,35 +162,25 @@
   justify-content: center;
 }
 
-.avatar {
+.brandMark {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: linear-gradient(135deg, var(--p-blue) 0%, var(--p-blue-light) 100%);
+  background: #ffffff;
   display: grid;
   place-items: center;
-  font-size: 15px;
-  font-weight: 700;
-  color: #ffffff;
   flex-shrink: 0;
-  box-shadow: 0 2px 14px rgba(30, 83, 142, 0.45);
-  letter-spacing: 0.5px;
 }
 
-.navbarCollapsed .avatar {
+.navbarCollapsed .brandMark {
   margin-inline: auto;
   width: 40px;
   height: 40px;
 }
 
-.avatarText {
-  transform: translateY(-0.5px);
-}
-
 .identity {
   min-width: 0;
   overflow: hidden;
-  transition: opacity 0.22s ease, max-width 0.22s ease, transform 0.22s ease;
 }
 
 .navbarCollapsed .identity {
@@ -237,11 +232,11 @@
   background: transparent;
   color: #ffffff;
   cursor: pointer;
-  transition: background 0.18s ease;
+  transition: background-color 120ms ease;
 }
 
-.navbarMobile .closeButton:hover {
-  background: rgba(255, 255, 255, 0.12);
+.closeButton:active {
+  background-color: rgba(255, 255, 255, 0.12);
 }
 
 .nav {
@@ -325,21 +320,39 @@
   text-decoration: none;
   text-align: left;
   width: 100%;
-  transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
 }
 
-.navLink:hover {
-  background: rgba(255, 255, 255, 0.06);
+.navLink:active {
   color: #ffffff;
-  transform: translateX(2px);
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.navLink:focus-visible,
+.closeButton:focus-visible {
+  outline: 2px solid #9bcfff;
+  outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .navLink {
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .navLink:hover {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.06);
+  }
+
+  .navbarMobile .closeButton:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+  }
 }
 
 .navLinkActive {
   background: linear-gradient(135deg, rgba(91, 163, 232, 0.38) 0%, rgba(40, 92, 156, 0.68) 100%);
   color: #ffffff;
   box-shadow: 0 4px 16px rgba(30, 83, 142, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  transform: translateX(2px);
 }
 
 .navLinkActive::before {
@@ -358,17 +371,12 @@
   cursor: pointer;
 }
 
-.groupTrigger:hover {
-  background: rgba(255, 255, 255, 0.04);
-}
-
 .groupChevron {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: rgba(255, 255, 255, 0.52);
-  transition: transform 0.2s ease, color 0.2s ease;
 }
 
 .groupRowExpanded .groupChevron {
@@ -385,6 +393,10 @@
   border-left: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+.subItems[hidden] {
+  display: none;
+}
+
 .subItemLink {
   min-height: 38px;
   padding: 8px 12px 8px 10px;
@@ -392,10 +404,6 @@
   gap: 10px;
   color: rgba(255, 255, 255, 0.58);
   background: transparent;
-}
-
-.subItemLink:hover {
-  background: rgba(255, 255, 255, 0.03);
 }
 
 .subItemLink.navLinkActive {
@@ -479,7 +487,6 @@
   place-items: center;
   background: rgba(255, 255, 255, 0.07);
   flex-shrink: 0;
-  transition: background 0.18s ease;
 }
 
 .navLinkActive .navIcon {
@@ -504,6 +511,213 @@
 
 .navbarMobile .subItems {
   margin-left: 16px;
+}
+
+.tooltip {
+  position: fixed;
+  z-index: 230;
+  transform: translateY(-50%);
+  max-width: 220px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #143152;
+  color: #ffffff;
+  box-shadow: 0 3px 12px rgba(14, 35, 64, 0.22);
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.flyoutTrigger {
+  cursor: pointer;
+}
+
+.flyoutChevron {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.navbarCollapsed .flyoutTrigger .flyoutChevron {
+  position: absolute;
+  right: 0;
+  width: 10px;
+}
+
+.flyoutTrigger[aria-expanded="true"] {
+  background-color: rgba(255, 255, 255, 0.10);
+  color: #ffffff;
+}
+
+.flyoutBounds {
+  --flyout-spring: linear(0, 0.094 5.6%, 0.274 11.1%, 0.455 16.7%, 0.608 22.2%, 0.726 27.8%, 0.812 33.3%, 0.873 38.9%, 0.916 44.4%, 0.944 50%, 0.964 55.6%, 0.976 61.1%, 0.985 66.7%, 0.99 72.2%, 1 100%);
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--admin-sidebar-width);
+  z-index: 230;
+  pointer-events: none;
+}
+
+.flyoutPosition {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  padding-left: 8px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.flyoutPosition[data-slide][data-animate] {
+  transition: transform 587ms var(--flyout-spring);
+}
+
+.flyoutPosition[data-animate]:not([data-open]) {
+  transition: visibility 160ms;
+}
+
+.flyoutPosition[data-slide][data-animate]:not([data-open]) {
+  transition: visibility 160ms, transform 587ms var(--flyout-spring);
+}
+
+.flyoutPosition[data-open] {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.flyoutPosition[data-open]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -16px;
+  width: 24px;
+}
+
+.flyoutCard {
+  display: grid;
+  width: 240px;
+  max-height: calc(100dvh - 16px);
+  padding: 6px;
+  box-sizing: border-box;
+  background: #ffffff;
+  border: 1px solid rgba(20, 49, 82, 0.12);
+  border-radius: 14px;
+  box-shadow: 0 16px 44px rgba(14, 35, 64, 0.22), 0 3px 8px rgba(14, 35, 64, 0.08);
+  opacity: 0;
+  transform: translateX(-8px) scale(0.95);
+  transform-origin: left var(--flyout-origin, 26px);
+}
+
+.flyoutPosition[data-animate] .flyoutCard {
+  transition: opacity 160ms ease, transform 160ms var(--flyout-spring);
+}
+
+.flyoutPosition[data-open] .flyoutCard {
+  opacity: 1;
+  transform: none;
+}
+
+.flyoutPosition[data-open][data-animate] .flyoutCard {
+  transition: opacity 587ms var(--flyout-spring), transform 587ms var(--flyout-spring);
+}
+
+.flyoutPanel {
+  grid-area: 1 / 1;
+  min-height: 0;
+  overflow-y: auto;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.flyoutPosition[data-animate] .flyoutPanel {
+  transition: opacity 160ms ease;
+}
+
+.flyoutPanel[data-active] {
+  opacity: 1;
+}
+
+.flyoutPosition[data-open] .flyoutPanel[data-active] {
+  pointer-events: auto;
+}
+
+.flyoutLabel {
+  margin: 0;
+  padding: 6px 9px;
+  color: #536983;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.flyoutLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  color: #143152;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.flyoutLink[aria-current="page"] {
+  color: #1e538e;
+  background: #f0f6fc;
+}
+
+.flyoutLink:focus-visible {
+  outline: 2px solid #1e538e;
+  outline-offset: -2px;
+}
+
+.flyoutBadge {
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: #edf3f9;
+  color: #536983;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.flyoutLinkChevron {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: #536983;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .flyoutLink {
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  .flyoutLink:hover {
+    color: #1e538e;
+    background-color: #eaf3fd;
+  }
+
+  .flyoutLinkChevron {
+    transition: transform 120ms ease;
+  }
+
+  .flyoutLink:hover .flyoutLinkChevron {
+    transform: translateX(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flyoutPosition,
+  .flyoutPosition .flyoutCard,
+  .flyoutPosition .flyoutPanel,
+  .flyoutLinkChevron {
+    transition: none !important;
+  }
+
+  .flyoutPosition .flyoutCard,
+  .flyoutLink:hover .flyoutLinkChevron {
+    transform: none;
+  }
 }
 
 .footer {

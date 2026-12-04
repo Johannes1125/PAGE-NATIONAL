@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import AdminHeader from "./components/AdminHeader";
 import AdminSidebar from "./components/AdminSidebar";
@@ -19,12 +19,29 @@ function AdminSidebarLayoutShell({ children }: { children: ReactNode }) {
   const { headerConfig } = useAdminLayout();
   
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [hasLoadedConfig, setHasLoadedConfig] = useState(false);
-  const [disableTransition, setDisableTransition] = useState(true);
+  const [drawer, setDrawer] = useState<{
+    pathname: string;
+    open: boolean;
+    animate: boolean;
+    focusAfterClose: "toggle" | "heading" | null;
+  }>({ pathname, open: false, animate: false, focusAfterClose: null });
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   const [isAuthVerified, setIsAuthVerified] = useState(false);
+
+  if (drawer.pathname !== pathname) {
+    setDrawer({
+      pathname,
+      open: false,
+      animate: false,
+      focusAfterClose: drawer.open ? "heading" : null,
+    });
+  }
+
+  const isMobileNavOpen = drawer.open;
 
   useEffect(() => {
     const userStr = localStorage.getItem("page_user_payload");
@@ -39,7 +56,7 @@ function AdminSidebarLayoutShell({ children }: { children: ReactNode }) {
         return;
       }
       setIsAuthVerified(true);
-    } catch (e) {
+    } catch {
       window.location.href = "/admin-login";
     }
   }, [pathname]);
@@ -57,22 +74,13 @@ function AdminSidebarLayoutShell({ children }: { children: ReactNode }) {
   }, [isSidebarCollapsed, hasLoadedConfig]);
 
   useEffect(() => {
-    if (hasLoadedConfig) {
-      const timer = setTimeout(() => {
-        setDisableTransition(false);
-      }, 50);
-      return () => clearTimeout(timer);
-    }
-  }, [hasLoadedConfig]);
-
-  useEffect(() => {
     const mediaQuery = window.matchMedia(`(max-width: ${ADMIN_MOBILE_BREAKPOINT_PX}px)`);
 
     const syncViewport = () => {
       setIsMobileViewport(mediaQuery.matches);
-      if (mediaQuery.matches) {
-        setIsMobileNavOpen(false);
-      }
+      setDrawer((current) => current.open
+        ? { ...current, open: false, animate: false, focusAfterClose: "toggle" }
+        : current);
     };
 
     syncViewport();
@@ -82,10 +90,7 @@ function AdminSidebarLayoutShell({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!isMobileViewport || !isMobileNavOpen) {
-      document.body.style.removeProperty("overflow");
-      return;
-    }
+    if (!isMobileViewport || !isMobileNavOpen) return;
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -95,9 +100,15 @@ function AdminSidebarLayoutShell({ children }: { children: ReactNode }) {
     };
   }, [isMobileViewport, isMobileNavOpen]);
 
-  useEffect(() => {
-    setIsMobileNavOpen(false);
-  }, [pathname]);
+  useLayoutEffect(() => {
+    if (isMobileNavOpen) return;
+    if (drawer.focusAfterClose === "heading") {
+      // Let the destination register its title before focusing the shared heading.
+      const frame = window.requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
+      return () => window.cancelAnimationFrame(frame);
+    }
+    if (drawer.focusAfterClose === "toggle") sidebarToggleRef.current?.focus({ preventScroll: true });
+  }, [drawer.focusAfterClose, isMobileNavOpen, pathname]);
 
   const isDesktopCollapsed = !isMobileViewport && isSidebarCollapsed;
   const desktopSidebarWidth = isDesktopCollapsed ? "88px" : "260px";
@@ -111,21 +122,24 @@ function AdminSidebarLayoutShell({ children }: { children: ReactNode }) {
     headerConfig.pageClassName,
     layoutStyles.shell,
     isDesktopCollapsed && layoutStyles.shellCollapsed,
-    disableTransition && layoutStyles.noTransition,
   );
 
-  const handleSidebarToggle = () => {
+  const handleSidebarToggle = (animate: boolean) => {
     if (isMobileViewport) {
-      setIsMobileNavOpen((current) => !current);
+      setDrawer({ pathname, open: true, animate, focusAfterClose: null });
       return;
     }
 
     setIsSidebarCollapsed((current) => !current);
   };
 
-  const closeMobileNav = () => {
-    if (isMobileViewport) {
-      setIsMobileNavOpen(false);
+  const closeMobileNav = (animate: boolean) => {
+    setDrawer({ pathname, open: false, animate, focusAfterClose: "toggle" });
+  };
+
+  const handleSidebarNavigate = (href: string) => {
+    if (isMobileNavOpen && href === pathname) {
+      setDrawer({ pathname, open: false, animate: false, focusAfterClose: "heading" });
     }
   };
 
@@ -139,12 +153,15 @@ function AdminSidebarLayoutShell({ children }: { children: ReactNode }) {
         isCollapsed={isDesktopCollapsed}
         isMobileViewport={isMobileViewport}
         isMobileNavOpen={isMobileNavOpen}
+        animateMobileNav={drawer.animate}
         onCloseMobileNav={closeMobileNav}
+        onNavigate={handleSidebarNavigate}
       />
 
       <section
         className={joinClasses(headerConfig.mainClassName, layoutStyles.content)}
         style={{ paddingTop: "var(--admin-header-height)" }}
+        inert={isMobileViewport && isMobileNavOpen}
       >
         <AdminHeader
           isSidebarCollapsed={isSidebarCollapsed}
@@ -152,10 +169,10 @@ function AdminSidebarLayoutShell({ children }: { children: ReactNode }) {
           isMobileViewport={isMobileViewport}
           isMobileNavOpen={isMobileNavOpen}
           onSidebarToggle={handleSidebarToggle}
-          onCloseMobileNav={closeMobileNav}
+          sidebarToggleRef={sidebarToggleRef}
+          headingRef={headingRef}
           title={headerConfig.title}
           subtitle={headerConfig.subtitle}
-          eyebrow={headerConfig.eyebrow}
           seniorFriendlyHeader={headerConfig.seniorFriendlyHeader}
           headerActions={headerConfig.headerActions}
           centerHeaderActions={headerConfig.centerHeaderActions}

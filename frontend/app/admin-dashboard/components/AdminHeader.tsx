@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { FileText, LogOut, Menu, ShieldCheck, UserRound, type LucideIcon } from "lucide-react";
 import AdminNotifications from "./AdminNotifications";
 import styles from "./AdminHeader.module.css";
@@ -17,7 +18,6 @@ const profileMenuItems: ProfileMenuItem[] = [
   { label: "Edit Profile", href: "/admin-dashboard/manage-users", icon: UserRound },
   { label: "Terms of Use", href: "/about", icon: FileText },
   { label: "Privacy Policy", href: "/about", icon: ShieldCheck },
-  { label: "Log Out", href: "/", icon: LogOut },
 ];
 
 type AdminHeaderProps = {
@@ -25,11 +25,11 @@ type AdminHeaderProps = {
   isDesktopCollapsed: boolean;
   isMobileViewport: boolean;
   isMobileNavOpen: boolean;
-  onSidebarToggle: () => void;
-  onCloseMobileNav: () => void;
+  onSidebarToggle: (animate: boolean) => void;
+  sidebarToggleRef: Ref<HTMLButtonElement>;
+  headingRef: Ref<HTMLHeadingElement>;
   title: string;
   subtitle: string;
-  eyebrow?: string;
   seniorFriendlyHeader?: boolean;
   headerActions?: React.ReactNode;
   centerHeaderActions?: boolean;
@@ -41,16 +41,37 @@ function joinClasses(...parts: Array<string | false | undefined>) {
   return parts.filter(Boolean).join(" ");
 }
 
+function readAccountIdentity() {
+  const fallback = { name: "Admin User", role: "Administrator", initials: "AD" };
+  try {
+    const payload = JSON.parse(localStorage.getItem("page_user_payload") ?? "null");
+    const name = typeof payload?.name === "string" ? payload.name.trim() : "";
+    const role = typeof payload?.role === "string" ? payload.role : "";
+    const parts = name.split(/\s+/);
+    const initials = parts.length > 1
+      ? parts[0][0] + parts[parts.length - 1][0]
+      : name.slice(0, 2);
+    const displayRole = role === "admin" ? "System Administrator" : role.charAt(0).toUpperCase() + role.slice(1);
+    return {
+      name: name || fallback.name,
+      role: displayRole || fallback.role,
+      initials: initials.toUpperCase() || fallback.initials,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 export default function AdminHeader({
   isSidebarCollapsed,
   isDesktopCollapsed,
   isMobileViewport,
   isMobileNavOpen,
   onSidebarToggle,
-  onCloseMobileNav,
+  sidebarToggleRef,
+  headingRef,
   title,
   subtitle,
-  eyebrow = "Admin panel",
   seniorFriendlyHeader = false,
   headerActions,
   centerHeaderActions = false,
@@ -58,31 +79,7 @@ export default function AdminHeader({
   premiumHeader = false,
 }: AdminHeaderProps) {
   const pathname = usePathname();
-
-  const [userName, setUserName] = useState("Admin User");
-  const [userRole, setUserRole] = useState("Administrator");
-  const [userInitials, setUserInitials] = useState("AD");
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem("page_user_payload");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed.name) {
-          setUserName(parsed.name);
-          const parts = parsed.name.trim().split(/\s+/);
-          if (parts.length >= 2) {
-            setUserInitials((parts[0][0] + parts[parts.length - 1][0]).toUpperCase());
-          } else if (parts.length === 1 && parts[0].length > 0) {
-            setUserInitials(parts[0].slice(0, 2).toUpperCase());
-          }
-        }
-        if (parsed.role) {
-          setUserRole(parsed.role === "admin" ? "System Administrator" : parsed.role.charAt(0).toUpperCase() + parsed.role.slice(1));
-        }
-      }
-    } catch {}
-  }, []);
+  const [{ name: userName, role: userRole, initials: userInitials }] = useState(readAccountIdentity);
 
   const handleSignOut = () => {
     localStorage.removeItem("page_user_token");
@@ -91,7 +88,15 @@ export default function AdminHeader({
   };
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [closeNotificationsSignal, setCloseNotificationsSignal] = useState(0);
+  const [menuContext, setMenuContext] = useState({ pathname, isMobileNavOpen });
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
+  const profileButtonRef = useRef<HTMLButtonElement>(null);
+
+  if (menuContext.pathname !== pathname || menuContext.isMobileNavOpen !== isMobileNavOpen) {
+    setMenuContext({ pathname, isMobileNavOpen });
+    setIsProfileMenuOpen(false);
+    setCloseNotificationsSignal((current) => current + 1);
+  }
 
   const requestCloseNotifications = () => {
     setCloseNotificationsSignal((current) => current + 1);
@@ -108,36 +113,13 @@ export default function AdminHeader({
       setIsProfileMenuOpen(false);
     };
 
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setIsProfileMenuOpen(false);
-        requestCloseNotifications();
-        onCloseMobileNav();
-      }
-    };
-
     document.addEventListener("mousedown", handleDocumentClick);
-    document.addEventListener("keydown", handleEscape);
-
-    return () => {
-      document.removeEventListener("mousedown", handleDocumentClick);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, [onCloseMobileNav]);
-
-  useEffect(() => {
-    setIsProfileMenuOpen(false);
-    requestCloseNotifications();
-  }, [pathname]);
+    return () => document.removeEventListener("mousedown", handleDocumentClick);
+  }, []);
 
   const handleProfileToggle = () => {
-    setIsProfileMenuOpen((current) => {
-      const next = !current;
-      if (next) {
-        requestCloseNotifications();
-      }
-      return next;
-    });
+    if (!isProfileMenuOpen) requestCloseNotifications();
+    setIsProfileMenuOpen(!isProfileMenuOpen);
   };
 
   return (
@@ -153,7 +135,8 @@ export default function AdminHeader({
           <button
             type="button"
             className={styles.sidebarToggle}
-            onClick={onSidebarToggle}
+            ref={sidebarToggleRef}
+            onClick={(event) => onSidebarToggle(event.detail > 0)}
             aria-label={
               isMobileViewport
                 ? isMobileNavOpen
@@ -164,14 +147,14 @@ export default function AdminHeader({
                   : "Collapse sidebar"
             }
             aria-expanded={isMobileViewport ? isMobileNavOpen : !isSidebarCollapsed}
-            aria-controls="admin-navigation"
+            aria-controls="admin-sidebar"
           >
             <Menu size={20} />
           </button>
 
           <div className={styles.brand}>
             <div className={styles.brandMark} aria-hidden="true">
-              <img src="/PAGE-favicon.png" alt="PAGE" className={styles.brandMarkImg} />
+              <Image src="/PAGE-favicon.png" alt="" width={38} height={38} className={styles.brandMarkImg} />
             </div>
             <div className={styles.brandCopy}>
               <span className={styles.brandName}>PAGE</span>
@@ -194,13 +177,26 @@ export default function AdminHeader({
               className={joinClasses(styles.profileMenu, isProfileMenuOpen && styles.profileMenuOpen)}
               ref={profileMenuRef}
               data-admin-profile-menu
+              onBlur={(event) => {
+                if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+                  setIsProfileMenuOpen(false);
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && isProfileMenuOpen) {
+                  event.preventDefault();
+                  setIsProfileMenuOpen(false);
+                  profileButtonRef.current?.focus();
+                }
+              }}
             >
               <button
                 type="button"
                 className={styles.profileButton}
-                onMouseDown={(event) => event.stopPropagation()}
+                ref={profileButtonRef}
                 onClick={handleProfileToggle}
-                aria-haspopup="menu"
+                aria-label={`Account menu for ${userName}`}
+                aria-controls="admin-account-menu"
                 aria-expanded={isProfileMenuOpen}
               >
                 <div className={styles.profileAvatar} aria-hidden="true">
@@ -212,23 +208,13 @@ export default function AdminHeader({
                 </div>
               </button>
 
-              <div className={styles.profileDropdown} role="menu" aria-label="Account menu">
+              <div className={styles.profileDropdown} id="admin-account-menu" hidden={!isProfileMenuOpen}>
                 {profileMenuItems.map((item) => (
                   <Link
                     key={item.label}
                     href={item.href}
-                    className={joinClasses(
-                      styles.profileMenuItem,
-                      item.label === "Log Out" && styles.profileMenuItemDanger,
-                    )}
-                    role="menuitem"
-                    onClick={(e) => {
-                      setIsProfileMenuOpen(false);
-                      if (item.label === "Log Out") {
-                        e.preventDefault();
-                        handleSignOut();
-                      }
-                    }}
+                    className={styles.profileMenuItem}
+                    onNavigate={() => setIsProfileMenuOpen(false)}
                   >
                     <span className={styles.profileMenuIcon} aria-hidden="true">
                       <item.icon size={14} strokeWidth={2} />
@@ -236,6 +222,16 @@ export default function AdminHeader({
                     <span>{item.label}</span>
                   </Link>
                 ))}
+                <button
+                  type="button"
+                  className={joinClasses(styles.profileMenuItem, styles.profileMenuItemDanger)}
+                  onClick={handleSignOut}
+                >
+                  <span className={styles.profileMenuIcon} aria-hidden="true">
+                    <LogOut size={14} strokeWidth={2} />
+                  </span>
+                  <span>Log out</span>
+                </button>
               </div>
             </div>
           </div>
@@ -252,6 +248,8 @@ export default function AdminHeader({
         <div className={styles.introContent}>
           <div className={styles.introLeft}>
             <h1
+              ref={headingRef}
+              tabIndex={-1}
               className={joinClasses(
                 styles.title,
                 seniorFriendlyHeader && styles.titleSeniorFriendly,
