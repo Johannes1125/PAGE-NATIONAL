@@ -1,22 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
+  ArrowUpRight,
   Archive,
   BadgeCheck,
   Building2,
   ChevronDown,
   ChevronRight,
   ClipboardList,
+  FileStack,
+  FileUp,
+  Globe2,
   Landmark,
   LayoutDashboard,
   MessageSquareText,
-  PlusCircle,
+  Newspaper,
   Users,
   UserCheck,
   BookOpen,
@@ -37,36 +41,28 @@ type AdminNavItem = {
   icon: LucideIcon;
 };
 
-type AdminSidebarItem = AdminNavItem & {
-  isIndented?: boolean;
-};
-
 type AdminSidebarSection = {
   title: string;
-  items: AdminSidebarItem[];
+  items: AdminNavItem[];
 };
 
-type SidebarDropdownItem = {
-  href: string;
-  label: string;
+type SidebarDropdownItem = AdminNavItem & {
   badgeCount?: number;
 };
+
+function matchesDestination(pathname: string, href: string) {
+  return pathname === href || (href !== "/admin-dashboard" && pathname.startsWith(`${href}/`));
+}
 
 type SidebarFlyoutState = {
   id: string;
   trigger: HTMLButtonElement;
   top: number;
-  origin: number;
-  open: boolean;
-  animate: boolean;
-  slide: boolean;
+  focusFirstLink: boolean;
 };
 
-const FLYOUT_CLOSE_DELAY = 160;
-
 function getFlyoutPlacement(row: DOMRect, panel: HTMLDivElement | null) {
-  const top = Math.max(8, Math.min(row.top, window.innerHeight - (panel?.offsetHeight ?? 0) - 8));
-  return { top, origin: (row.top + row.bottom) / 2 - top };
+  return Math.max(8, Math.min(row.top, window.innerHeight - (panel?.offsetHeight ?? 0) - 8));
 }
 
 function getFlyoutLinks(panel: HTMLDivElement | null, id: string) {
@@ -80,8 +76,7 @@ type SidebarDropdownProps = {
   items: SidebarDropdownItem[];
   pathname: string;
   isExpanded: boolean;
-  isActive: boolean;
-  arrowNavigation?: boolean;
+  currentItem?: AdminNavItem;
   onToggle: () => void;
   onNavigate: (href: string) => void;
 };
@@ -93,14 +88,13 @@ function SidebarDropdown({
   items,
   pathname,
   isExpanded,
-  isActive,
-  arrowNavigation = false,
+  currentItem,
   onToggle,
   onNavigate,
 }: SidebarDropdownProps) {
   const isGroupOpen = isExpanded;
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!arrowNavigation || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
       return;
     }
 
@@ -137,25 +131,26 @@ function SidebarDropdown({
 
   return (
     <div
-      className={joinClasses(styles.groupRow, isGroupOpen && styles.groupRowExpanded)}
+      className={styles.groupRow}
       onKeyDown={handleKeyDown}
     >
       <button
         type="button"
         className={joinClasses(
           styles.navLink,
-          styles.groupTrigger,
-          isActive && styles.navLinkActive,
+          Boolean(currentItem) && !isGroupOpen && styles.navLinkActive,
         )}
         onClick={onToggle}
         aria-expanded={isGroupOpen}
         aria-controls={id}
-        aria-label={label}
       >
         <span className={styles.navIcon} aria-hidden="true">
-          <Icon size={16} strokeWidth={1.9} />
+          <Icon size={18} strokeWidth={1.7} />
         </span>
-        <span className={styles.navLabel}>{label}</span>
+        <span className={styles.navLabel}>
+          {label}
+          {!isGroupOpen && currentItem && <span className={styles.currentChild}>{currentItem.label}</span>}
+        </span>
         <span className={styles.groupChevron} aria-hidden="true">
           <ChevronDown size={16} strokeWidth={2} />
         </span>
@@ -163,7 +158,7 @@ function SidebarDropdown({
 
       <div id={id} className={styles.subItems} hidden={!isGroupOpen}>
         {isGroupOpen && items.map((subItem) => {
-          const subIsActive = pathname.startsWith(subItem.href);
+          const subIsActive = matchesDestination(pathname, subItem.href);
 
           return (
             <Link
@@ -172,13 +167,12 @@ function SidebarDropdown({
               className={joinClasses(
                 styles.navLink,
                 styles.subItemLink,
-                styles.subItemIndented,
                 subIsActive && styles.navLinkActive,
               )}
               aria-current={subIsActive ? "page" : undefined}
               onNavigate={() => onNavigate(subItem.href)}
             >
-              <span className={styles.subItemBullet} aria-hidden="true" />
+              <subItem.icon size={16} strokeWidth={1.7} aria-hidden="true" />
               <span className={styles.navLabel}>{subItem.label}</span>
               {subItem.badgeCount !== undefined ? (
                 <span className={styles.subItemBadge}>{subItem.badgeCount}</span>
@@ -191,19 +185,32 @@ function SidebarDropdown({
   );
 }
 
+const websiteGroup = { href: "#website-content", label: "Website content", icon: Globe2 };
+const documentsGroup = { href: "#documents", label: "Documents", icon: BookOpen };
+
+const websiteMenuItems: AdminNavItem[] = [
+  { href: "/admin-dashboard/create-new-post", label: "Create news", icon: Newspaper },
+  { href: "/admin-dashboard/about-page", label: "About PAGE", icon: BookOpen },
+  { href: "/admin-dashboard/chapters", label: "Chapters", icon: Building2 },
+  { href: "/admin-dashboard/conventions", label: "Conventions", icon: Landmark },
+];
+
 const documentMenuItems: SidebarDropdownItem[] = [
   {
     href: "/admin-dashboard/documents/library",
-    label: "Document Library",
+    label: "Document library",
+    icon: FileStack,
     badgeCount: 128,
   },
   {
     href: "/admin-dashboard/documents/bulk-upload",
-    label: "Bulk Upload",
+    label: "Bulk upload",
+    icon: FileUp,
   },
   {
     href: "/admin-dashboard/documents/archive",
     label: "Archive",
+    icon: Archive,
     badgeCount: 24,
   },
 ];
@@ -216,33 +223,29 @@ const adminSections: AdminSidebarSection[] = [
   {
     title: "Content",
     items: [
-      { href: "#create-posts", label: "Create Posts", icon: PlusCircle },
-      { href: "/admin-dashboard/create-new-post", label: "Create News", icon: PlusCircle, isIndented: true },
-      { href: "/admin-dashboard/about-page", label: "About PAGE", icon: BookOpen, isIndented: true },
-      { href: "/admin-dashboard/chapters", label: "Chapters", icon: Building2, isIndented: true },
-      { href: "/admin-dashboard/conventions", label: "Conventions", icon: Landmark, isIndented: true },
-      { href: "/admin-dashboard/approve-post", label: "Approve Posts", icon: BadgeCheck },
-      { href: "#documents", label: "Documents", icon: BookOpen },
+      websiteGroup,
+      { href: "/admin-dashboard/approve-post", label: "Approve posts", icon: BadgeCheck },
+      documentsGroup,
     ],
   },
   {
     title: "Membership",
     items: [
-      { href: "/admin-dashboard/membership-applications", label: "Membership Applications", icon: UserCheck },
-      { href: "/admin-dashboard/manage-users", label: "Manage Users", icon: Users },
+      { href: "/admin-dashboard/membership-applications", label: "Review applications", icon: UserCheck },
+      { href: "/admin-dashboard/manage-users", label: "Manage users", icon: Users },
     ],
   },
   {
     title: "Communication",
     items: [
       { href: "/admin-dashboard/view-messages", label: "Messages", icon: MessageSquareText },
-      { href: "/admin-dashboard/recent-activity", label: "Recent Activity", icon: Activity },
+      { href: "/admin-dashboard/recent-activity", label: "Recent activity", icon: Activity },
     ],
   },
   {
     title: "System",
     items: [
-      { href: "/admin-dashboard/audit-log", label: "Audit Log", icon: ClipboardList },
+      { href: "/admin-dashboard/audit-log", label: "Audit log", icon: ClipboardList },
       { href: "/admin-dashboard/archives", label: "Archives", icon: Archive },
     ],
   },
@@ -293,7 +296,7 @@ function useSidebarTooltip(isCollapsed: boolean) {
     if (!isCollapsed || !(target instanceof Element)) return;
     const control = target.closest<HTMLElement>("a[aria-label], button[aria-label]");
     const label = control?.getAttribute("aria-label");
-    if (!control || !label || control.hasAttribute("data-flyout-trigger")) return;
+    if (!control || !label || control.getAttribute("aria-expanded") === "true") return;
     if (fromKeyboard && !control.matches(":focus-visible")) return;
 
     cancelPendingTooltip();
@@ -320,21 +323,17 @@ export default function AdminSidebar({
   onNavigate,
 }: AdminSidebarProps) {
   const pathname = usePathname();
-  const isCreatePostsRoute =
-    pathname.startsWith("/admin-dashboard/create-new-post") ||
-    pathname.startsWith("/admin-dashboard/about-page") ||
-    pathname.startsWith("/admin-dashboard/chapters") ||
-    pathname.startsWith("/admin-dashboard/conventions");
-  const isDocumentsRoute = documentMenuItems.some((item) => pathname.startsWith(item.href));
-  const [activeGroups, setActiveGroups] = useState({ content: isCreatePostsRoute, documents: isDocumentsRoute });
-  const [isContentExpanded, setIsContentExpanded] = useState(isCreatePostsRoute);
+  const currentWebsiteItem = websiteMenuItems.find((item) => matchesDestination(pathname, item.href));
+  const currentDocumentItem = documentMenuItems.find((item) => matchesDestination(pathname, item.href));
+  const isWebsiteRoute = Boolean(currentWebsiteItem);
+  const isDocumentsRoute = Boolean(currentDocumentItem);
+  const [activeGroups, setActiveGroups] = useState({ content: isWebsiteRoute, documents: isDocumentsRoute });
+  const [isContentExpanded, setIsContentExpanded] = useState(isWebsiteRoute);
   const [isDocumentsExpanded, setIsDocumentsExpanded] = useState(isDocumentsRoute);
   const [documentCounts, setDocumentCounts] = useState({ libraryCount: 128, archiveCount: 24 });
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const flyoutRef = useRef<HTMLDivElement>(null);
-  const closeTimer = useRef<number | null>(null);
-  const returningFocus = useRef(false);
   const [flyout, setFlyout] = useState<SidebarFlyoutState | null>(null);
   const [flyoutPath, setFlyoutPath] = useState(pathname);
   if (flyoutPath !== pathname) {
@@ -344,62 +343,36 @@ export default function AdminSidebar({
   const isDrawerOpen = isMobileViewport && isMobileNavOpen;
   const { tooltip, showTooltip, hideTooltip } = useSidebarTooltip(isCollapsed);
 
-  const cancelFlyoutClose = useCallback(() => {
-    if (closeTimer.current !== null) {
-      window.clearTimeout(closeTimer.current);
-      closeTimer.current = null;
-    }
-  }, []);
-
-  const closeFlyout = useCallback((animate: boolean) => {
-    cancelFlyoutClose();
-    setFlyout((current) => current?.open ? { ...current, open: false, animate } : current);
-  }, [cancelFlyoutClose]);
-
-  const openFlyout = (id: string, trigger: HTMLButtonElement, animate: boolean) => {
-    cancelFlyoutClose();
+  const openFlyout = (id: string, trigger: HTMLButtonElement, focusFirstLink: boolean) => {
     hideTooltip();
-    const placement = getFlyoutPlacement(trigger.getBoundingClientRect(), flyoutRef.current);
-    setFlyout((current) => ({
-      id,
-      trigger,
-      ...placement,
-      open: true,
-      animate,
-      slide: animate && Boolean(current?.open) && current?.top !== placement.top,
-    }));
+    const top = getFlyoutPlacement(trigger.getBoundingClientRect(), flyoutRef.current);
+    setFlyout({ id, trigger, top, focusFirstLink });
   };
 
-  const scheduleFlyoutClose = () => {
-    if (!flyout?.open) return;
-    cancelFlyoutClose();
-    closeTimer.current = window.setTimeout(() => {
-      closeTimer.current = null;
-      const focus = document.activeElement;
-      if (focus?.matches(":focus-visible") &&
-          (focus === flyout.trigger || flyoutRef.current?.contains(focus))) return;
-      closeFlyout(true);
-    }, FLYOUT_CLOSE_DELAY);
-  };
+  const flyoutId = flyout?.id;
+  const shouldFocusFlyout = flyout?.focusFirstLink;
+  useLayoutEffect(() => {
+    if (flyoutId && shouldFocusFlyout) {
+      getFlyoutLinks(flyoutRef.current, flyoutId)[0]?.focus({ preventScroll: true });
+    }
+  }, [flyoutId, shouldFocusFlyout]);
 
   const updateFlyoutPosition = () => {
-    if (!flyout?.open) return;
+    if (!flyout) return;
     const row = flyout.trigger.getBoundingClientRect();
     const nav = navRef.current?.getBoundingClientRect();
     if (nav && (row.bottom < nav.top || row.top > nav.bottom)) {
-      closeFlyout(false);
+      setFlyout(null);
       return;
     }
-    const placement = getFlyoutPlacement(row, flyoutRef.current);
-    if (placement.top !== flyout.top || placement.origin !== flyout.origin) {
-      setFlyout({ ...flyout, ...placement, slide: false });
+    const top = getFlyoutPlacement(row, flyoutRef.current);
+    if (top !== flyout.top) {
+      setFlyout({ ...flyout, top });
     }
   };
 
-  useEffect(() => cancelFlyoutClose, [cancelFlyoutClose]);
-
   const resizeFlyout = useEffectEvent(() => {
-    if (window.matchMedia(`(max-width: ${ADMIN_MOBILE_BREAKPOINT_PX}px)`).matches) closeFlyout(false);
+    if (window.matchMedia(`(max-width: ${ADMIN_MOBILE_BREAKPOINT_PX}px)`).matches) setFlyout(null);
     else updateFlyoutPosition();
   });
 
@@ -410,23 +383,21 @@ export default function AdminSidebar({
   }, []);
 
   useEffect(() => {
-    if (!flyout?.open || isMobileViewport) return;
+    if (!flyout || isMobileViewport) return;
     const onEscape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (flyoutRef.current?.contains(document.activeElement)) {
         event.preventDefault();
-        returningFocus.current = true;
         flyout.trigger.focus();
-        returningFocus.current = false;
       } else if (document.activeElement === flyout.trigger) {
         event.preventDefault();
       }
-      closeFlyout(false);
+      setFlyout(null);
     };
     const onOutsidePress = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) return;
-      if (navRef.current?.contains(event.target) || flyoutRef.current?.contains(event.target)) return;
-      closeFlyout(event.pointerType === "mouse");
+      if (flyout.trigger.contains(event.target) || flyoutRef.current?.contains(event.target)) return;
+      setFlyout(null);
     };
     document.addEventListener("keydown", onEscape);
     document.addEventListener("pointerdown", onOutsidePress);
@@ -434,16 +405,16 @@ export default function AdminSidebar({
       document.removeEventListener("keydown", onEscape);
       document.removeEventListener("pointerdown", onOutsidePress);
     };
-  }, [closeFlyout, flyout, isMobileViewport]);
+  }, [flyout, isMobileViewport]);
 
   const handleFlyoutBlur = (nextFocus: EventTarget | null) => {
-    if (!(nextFocus instanceof Node) || !flyout?.open) return;
+    if (!(nextFocus instanceof Node) || !flyout) return;
     if (nextFocus === flyout.trigger || flyoutRef.current?.contains(nextFocus)) return;
-    closeFlyout(false);
+    setFlyout(null);
   };
 
   const handleFlyoutTab = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Tab" || !flyout?.open) return;
+    if (event.key !== "Tab" || !flyout) return;
     const links = getFlyoutLinks(flyoutRef.current, flyout.id);
     if (event.shiftKey && event.target === links[0]) {
       event.preventDefault();
@@ -489,9 +460,9 @@ export default function AdminSidebar({
   const currentVersion = VERSION_UPDATES[0]?.version || "v0.3.0-dev";
   const currentVersionShort = currentVersion.split("-")[0] || "v0.3.0";
 
-  if (activeGroups.content !== isCreatePostsRoute || activeGroups.documents !== isDocumentsRoute) {
-    setActiveGroups({ content: isCreatePostsRoute, documents: isDocumentsRoute });
-    if (isCreatePostsRoute) setIsContentExpanded(true);
+  if (activeGroups.content !== isWebsiteRoute || activeGroups.documents !== isDocumentsRoute) {
+    setActiveGroups({ content: isWebsiteRoute, documents: isDocumentsRoute });
+    if (isWebsiteRoute) setIsContentExpanded(true);
     if (isDocumentsRoute) setIsDocumentsExpanded(true);
   }
 
@@ -511,17 +482,19 @@ export default function AdminSidebar({
   }, []);
 
   const groups = {
-    "#create-posts": {
+    "#website-content": {
+      label: websiteGroup.label,
       id: "content-subitems",
-      label: "Create Posts",
-      items: adminSections.flatMap(({ items }) => items).filter((item) => item.isIndented),
-      isActive: isCreatePostsRoute,
+      items: websiteMenuItems,
+      currentItem: currentWebsiteItem,
+      isActive: isWebsiteRoute,
       isExpanded: isContentExpanded,
       toggle: () => setIsContentExpanded((current) => !current),
     },
     "#documents": {
+      label: documentsGroup.label,
       id: "documents-subitems",
-      label: "Documents",
+      currentItem: currentDocumentItem,
       items: documentMenuItems.map((item) => ({
         ...item,
         badgeCount: item.badgeCount === undefined
@@ -535,59 +508,44 @@ export default function AdminSidebar({
   };
 
   const navigateFromSidebar = (href: string) => {
-    closeFlyout(false);
+    if (href === pathname) flyout?.trigger.focus({ preventScroll: true });
+    setFlyout(null);
     onNavigate(href);
   };
 
-  const renderGroup = (item: AdminSidebarItem, group: (typeof groups)[keyof typeof groups]) => {
+  const renderGroup = (item: AdminNavItem, group: (typeof groups)[keyof typeof groups]) => {
     if (isMobileViewport) {
       return (
         <SidebarDropdown
           key={item.href}
           id={group.id}
-          label={group.label}
+          label={item.label}
           icon={item.icon}
           items={group.items}
           pathname={pathname}
           isExpanded={group.isExpanded}
-          isActive={group.isActive}
-          arrowNavigation={item.href === "#documents"}
+          currentItem={group.currentItem}
           onToggle={group.toggle}
           onNavigate={navigateFromSidebar}
         />
       );
     }
 
-    const isOpen = flyout?.id === group.id && flyout.open;
+    const isOpen = flyout?.id === group.id;
     return (
       <button
         key={item.href}
         type="button"
         className={joinClasses(styles.navLink, styles.flyoutTrigger, group.isActive && styles.navLinkActive)}
-        aria-label={group.label}
+        aria-label={group.currentItem ? `${item.label}, current page: ${group.currentItem.label}` : item.label}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         aria-controls={group.id}
         data-flyout-trigger
-        onPointerEnter={(event) => {
-          if (event.pointerType !== "mouse") return;
-          cancelFlyoutClose();
-          if (!isOpen && !flyoutRef.current?.contains(document.activeElement)) {
-            openFlyout(group.id, event.currentTarget, true);
-          }
-        }}
-        onFocus={(event) => {
-          if (!returningFocus.current && event.currentTarget.matches(":focus-visible") && !isOpen) {
-            openFlyout(group.id, event.currentTarget, false);
-          }
-        }}
         onBlur={(event) => handleFlyoutBlur(event.relatedTarget)}
         onClick={(event) => {
-          if (!isOpen) {
-            openFlyout(group.id, event.currentTarget, event.detail > 0);
-          } else if (event.detail === 0) {
-            getFlyoutLinks(flyoutRef.current, group.id)[0]?.focus();
-          }
+          if (isOpen) setFlyout(null);
+          else openFlyout(group.id, event.currentTarget, event.detail === 0);
         }}
         onKeyDown={(event) => {
           if (event.key !== "ArrowDown" && event.key !== "ArrowRight" &&
@@ -596,15 +554,17 @@ export default function AdminSidebar({
           if (isOpen) {
             getFlyoutLinks(flyoutRef.current, group.id)[0]?.focus();
           } else {
-            openFlyout(group.id, event.currentTarget, false);
-            window.requestAnimationFrame(() => getFlyoutLinks(flyoutRef.current, group.id)[0]?.focus());
+            openFlyout(group.id, event.currentTarget, true);
           }
         }}
       >
         <span className={styles.navIcon} aria-hidden="true">
-          <item.icon size={16} strokeWidth={1.9} />
+          <item.icon size={18} strokeWidth={1.7} />
         </span>
-        <span className={styles.navLabel}>{group.label}</span>
+        <span className={styles.navLabel}>
+          {item.label}
+          {group.currentItem && <span className={styles.currentChild}>{group.currentItem.label}</span>}
+        </span>
         <ChevronRight className={styles.flyoutChevron} size={15} aria-hidden="true" />
       </button>
     );
@@ -646,12 +606,12 @@ export default function AdminSidebar({
           <div className={styles.brand}>
             <div className={styles.brandStart}>
               <div className={styles.brandMark} aria-hidden="true">
-                <Image src="/PAGE-favicon.png" alt="" width={30} height={30} />
+                <Image src="/PAGE-favicon.png" alt="" width={36} height={36} />
               </div>
 
               <div className={styles.identity}>
-                <div className={styles.brandName}>PAGE</div>
-                <div className={styles.brandTagline}>Admin</div>
+                <div className={styles.brandName}>PAGE National</div>
+                <div className={styles.brandTagline}>Administration</div>
               </div>
             </div>
 
@@ -677,10 +637,6 @@ export default function AdminSidebar({
               hideTooltip();
               updateFlyoutPosition();
             }}
-            onPointerEnter={cancelFlyoutClose}
-            onPointerLeave={(event) => {
-              if (event.pointerType === "mouse") scheduleFlyoutClose();
-            }}
             onKeyDown={(event) => {
               if (event.key === "Escape") hideTooltip();
             }}
@@ -700,22 +656,16 @@ export default function AdminSidebar({
           >
             {adminSections.map((section) => {
               return (
-                <section key={section.title} className={styles.section}>
-                  <div className={styles.sectionLabel}>{section.title}</div>
+                <section key={section.title} className={styles.section} aria-label={section.title}>
+                  {section.title !== "Dashboard" && <div className={styles.sectionLabel}>{section.title}</div>}
 
                   <div className={styles.sectionItems}>
                     {section.items.map((item) => {
-                      const isActive = item.href === "/admin-dashboard"
-                        ? pathname === "/admin-dashboard"
-                        : item.href !== "#create-posts" && pathname.startsWith(item.href);
-
-                      if (item.href === "#create-posts" || item.href === "#documents") {
+                      if (item.href === "#website-content" || item.href === "#documents") {
                         return renderGroup(item, groups[item.href]);
                       }
 
-                      if (item.isIndented) {
-                        return null;
-                      }
+                      const isActive = matchesDestination(pathname, item.href);
 
                       return (
                         <Link
@@ -727,7 +677,7 @@ export default function AdminSidebar({
                           onNavigate={() => navigateFromSidebar(item.href)}
                         >
                           <span className={styles.navIcon} aria-hidden="true">
-                            <item.icon size={16} strokeWidth={1.9} />
+                            <item.icon size={18} strokeWidth={1.7} />
                           </span>
                           <span className={styles.navLabel}>{item.label}</span>
                         </Link>
@@ -739,9 +689,13 @@ export default function AdminSidebar({
             })}
           </nav>
 
-          <div className={styles.footer} aria-label="System version">
+          <div className={styles.footer}>
+            <Link href="/" className={styles.siteLink} aria-label="View public site" title={isCollapsed ? "View public site" : undefined}>
+              <ArrowUpRight size={17} aria-hidden="true" />
+              <span className={styles.navLabel}>View public site</span>
+            </Link>
             <span className={styles.versionText}>
-              {isCollapsed ? currentVersionShort : `Version ${currentVersion}`}
+              {isCollapsed ? currentVersionShort : currentVersion}
             </span>
           </div>
         </div>
@@ -752,18 +706,9 @@ export default function AdminSidebar({
             ref={flyoutRef}
             className={styles.flyoutPosition}
             data-sidebar-flyout
-            data-open={flyout?.open || undefined}
-            data-animate={flyout?.animate || undefined}
-            data-slide={flyout?.slide || undefined}
-            style={{
-              transform: `translateY(${flyout?.top ?? 0}px)`,
-              "--flyout-origin": `${flyout?.origin ?? 26}px`,
-            } as CSSProperties}
-            inert={!flyout?.open}
-            onPointerEnter={cancelFlyoutClose}
-            onPointerLeave={(event) => {
-              if (event.pointerType === "mouse") scheduleFlyoutClose();
-            }}
+            data-open={Boolean(flyout) || undefined}
+            style={{ top: flyout?.top ?? 0 }}
+            inert={!flyout}
             onBlur={(event) => handleFlyoutBlur(event.relatedTarget)}
             onKeyDown={handleFlyoutTab}
           >
@@ -773,23 +718,24 @@ export default function AdminSidebar({
                   key={group.id}
                   id={group.id}
                   role="dialog"
-                  aria-label={group.label}
+                  aria-labelledby={`${group.id}-title`}
                   className={styles.flyoutPanel}
                   data-active={flyout?.id === group.id || undefined}
-                  inert={!flyout?.open || flyout.id !== group.id}
+                  aria-hidden={flyout?.id !== group.id || undefined}
+                  inert={flyout?.id !== group.id}
                 >
-                  <p className={styles.flyoutLabel} aria-hidden="true">{group.label}</p>
-                  {group.items.map(({ href, label, badgeCount }: SidebarDropdownItem) => (
+                  <p id={`${group.id}-title`} className={styles.flyoutLabel}>{group.label}</p>
+                  {group.items.map(({ href, label, badgeCount, icon: Icon }: SidebarDropdownItem) => (
                     <Link
                       key={href}
                       href={href}
                       className={styles.flyoutLink}
-                      aria-current={pathname.startsWith(href) ? "page" : undefined}
+                      aria-current={matchesDestination(pathname, href) ? "page" : undefined}
                       onNavigate={() => navigateFromSidebar(href)}
                     >
+                      <Icon size={16} strokeWidth={1.7} aria-hidden="true" />
                       <span>{label}</span>
                       {badgeCount !== undefined && <span className={styles.flyoutBadge}>{badgeCount}</span>}
-                      <ChevronRight className={styles.flyoutLinkChevron} size={14} aria-hidden="true" />
                     </Link>
                   ))}
                 </section>

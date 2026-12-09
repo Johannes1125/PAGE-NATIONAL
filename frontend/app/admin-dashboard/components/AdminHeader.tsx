@@ -337,7 +337,7 @@ export default function AdminHeader({
                     </radialGradient>
                   </defs>
                 </svg>
-              ) : title === "All Conventions" ? (
+              ) : title === "Conventions" ? (
                 <svg
                   width="320"
                   height="220"
@@ -397,7 +397,7 @@ export default function AdminHeader({
                     {/* Calendar rings */}
                     <rect x="44" y="86" width="4" height="8" rx="2" fill="#475569" />
                     <rect x="68" y="86" width="4" height="8" rx="2" fill="#475569" />
-                    <text x="60" y="128" fill="#1E538E" fontSize="18" fontWeight="800" textAnchor="middle">20</text>
+                    <path d="M47 113h4m7 0h4m7 0h4m-26 10h4m7 0h4m7 0h4" stroke="#1E538E" strokeWidth="3" strokeLinecap="round" />
                   </g>
 
                   {/* Microphone on Right */}

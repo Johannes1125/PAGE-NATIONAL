@@ -82,7 +82,7 @@ export function getDocumentLibraryState(): DocumentLibraryState {
       : publishedDocuments.length - archivedCountDelta;
   const restoredArchiveIds =
     "restoredArchiveIds" in parsed
-      ? [...new Set(parsed.restoredArchiveIds)]
+      ? [...new Set(parsed.restoredArchiveIds as string[])]
       : [];
   return {
     archivedIds,

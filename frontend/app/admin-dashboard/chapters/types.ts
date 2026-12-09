@@ -9,6 +9,7 @@ export interface Officer {
 }
 
 export interface Chapter {
+  coverUrl?: string;
   id: string;
   name: string;             // mapped from API's `title`
   islandGroup: "Luzon" | "Visayas" | "Mindanao"; // mapped from `island_group`
@@ -176,6 +177,7 @@ export interface WizardFormData {
 /** Helper to map a ChapterFull API record to the dashboard Chapter type */
 export function mapChapterFullToChapter(ch: ChapterFull): Chapter {
   return {
+    coverUrl: ch.images?.[0]?.file_url,
     id: ch.id,
     name: ch.title,
     islandGroup: ch.island_group,
@@ -195,6 +197,7 @@ export function mapChapterFullToChapter(ch: ChapterFull): Chapter {
 
 /** Helper to map a list API record to the dashboard Chapter type */
 export function mapApiChapterToChapter(ch: {
+  images?: Pick<ChapterImage, "file_url">[];
   id: string;
   title: string;
   island_group: string;
@@ -206,6 +209,7 @@ export function mapApiChapterToChapter(ch: {
   updated_at: string;
 }): Chapter {
   return {
+    coverUrl: ch.images?.[0]?.file_url,
     id: ch.id,
     name: ch.title,
     islandGroup: ch.island_group as "Luzon" | "Visayas" | "Mindanao",

@@ -3,29 +3,15 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Archive,
-  CalendarDays,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  FileText,
-  Info,
-  LockKeyhole,
-  MoreHorizontal,
-  RotateCcw,
-  Search,
-  SlidersHorizontal,
-  X,
+  Archive, BookOpen, ChevronLeft, ChevronRight, FileBarChart2, Files, LibraryBig,
+  LockKeyhole, Mic2, NotebookPen, RotateCcw, Search, X,
 } from "lucide-react";
 import { gooeyToast } from "goey-toast";
-import "goey-toast/styles.css";
+import ArchiveFolderShelf from "../components/ArchiveFolderShelf";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
 import {
-  getDocumentLibraryState,
-  restoreDefaultArchiveDocuments,
-  saveArchivedDocumentIds,
-  type DocumentLibraryState,
-  type PublishedLibraryDocument,
+  DOCUMENT_LIBRARY_STATE_EVENT, getDocumentLibraryState, restoreDefaultArchiveDocuments,
+  saveArchivedDocumentIds, type PublishedLibraryDocument,
 } from "./document-library-state";
 import { documents as libraryDocuments } from "./DocumentLibrary";
 import styles from "./DocumentArchive.module.css";
@@ -124,690 +110,229 @@ const initialArchiveRecords: ArchiveRecord[] = [
   },
 ];
 
-const publicationTypes: DocumentType[] = [
-  "Journal",
-  "Research paper",
-  "Report",
-  "Conference paper",
-];
+const publicationTypes = [
+  { type: "all", label: "All publications", icon: Files },
+  { type: "Journal", label: "Journals", icon: BookOpen },
+  { type: "Research paper", label: "Research papers", icon: NotebookPen },
+  { type: "Report", label: "Reports", icon: FileBarChart2 },
+  { type: "Conference paper", label: "Conference papers", icon: Mic2 },
+] as const;
 
-const archiveHeaderAction = (
-  <Link href="/admin-dashboard/documents/library" className={styles.backButton}>
-    <ChevronLeft size={16} aria-hidden="true" />
-    Back to library
+const backToLibrary = (
+  <Link href="/admin-dashboard/documents/library" className={styles.back}>
+    <ChevronLeft size={16} aria-hidden="true" /> Back to library
   </Link>
 );
 
-function initialState(): DocumentLibraryState {
-  return {
-    archivedIds: [],
-    archivedCountDelta: 0,
-    libraryCountDelta: 0,
-    publishedDocuments: [],
-    restoredArchiveIds: [],
-    libraryCount: 128,
-    archiveCount: 24,
-  };
+type Dialog = { kind: "details"; record: ArchiveRecord } | { kind: "restore"; ids: string[] };
+const pageSize = 6;
+
+function archiveDay(record: ArchiveRecord) {
+  if (/^\d{4}-\d{2}-\d{2}/.test(record.archivedAt)) return record.archivedAt.slice(0, 10);
+  const date = new Date(record.archivedAt);
+  return Number.isFinite(date.getTime())
+    ? [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-")
+    : "";
 }
 
 export default function DocumentArchive() {
-  const [libraryState, setLibraryState] = useState(initialState);
+  const [library, setLibrary] = useState(getDocumentLibraryState);
   const [search, setSearch] = useState("");
-  const [selectedType, setSelectedType] = useState<DocumentType | "all">("all");
-  const [dateFilter, setDateFilter] = useState("");
-  const [typeMenuOpen, setTypeMenuOpen] = useState(false);
-  const [dateMenuOpen, setDateMenuOpen] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [isAllSelected, setIsAllSelected] = useState(false);
-  const [excludedIds, setExcludedIds] = useState<string[]>([]);
-  const [actionMenuId, setActionMenuId] = useState<string | null>(null);
-  const [restoreDialogIds, setRestoreDialogIds] = useState<string[] | null>(null);
-  const [restoreDialogCount, setRestoreDialogCount] = useState(0);
-  const [detailsRecord, setDetailsRecord] = useState<ArchiveRecord | null>(null);
+  const [type, setType] = useState<DocumentType | "all">("all");
+  const [day, setDay] = useState("");
   const [page, setPage] = useState(1);
-  const headerCheckboxRef = useRef<HTMLInputElement>(null);
-  const selectionCheckboxRef = useRef<HTMLInputElement>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const modal = useRef<HTMLDialogElement>(null);
+  const selectPage = useRef<HTMLInputElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    setLibraryState(getDocumentLibraryState());
-    const syncState = () => setLibraryState(getDocumentLibraryState());
-    window.addEventListener("storage", syncState);
-    window.addEventListener("page-admin-document-library-state-change", syncState);
+    const sync = () => setLibrary(getDocumentLibraryState());
+    window.addEventListener("storage", sync);
+    window.addEventListener(DOCUMENT_LIBRARY_STATE_EVENT, sync);
+    sync();
     return () => {
-      window.removeEventListener("storage", syncState);
-      window.removeEventListener("page-admin-document-library-state-change", syncState);
+      window.removeEventListener("storage", sync);
+      window.removeEventListener(DOCUMENT_LIBRARY_STATE_EVENT, sync);
     };
   }, []);
 
-  const archiveRecords = useMemo<ArchiveRecord[]>(() => {
-    const restoredIds = new Set(libraryState.restoredArchiveIds);
-    const initialRecords = initialArchiveRecords.filter((record) => !restoredIds.has(record.id));
-    const dynamicallyArchived = [...libraryState.publishedDocuments, ...libraryDocuments]
-      .filter((document) => libraryState.archivedIds.includes(document.id))
-      .map((document) => ({
-        ...document,
-        archivedBy: document.archivedBy || "Alex Morgan",
-        archivedAt: document.archivedAt || document.uploaded,
-      }));
-    return [...initialRecords, ...dynamicallyArchived];
-  }, [
-    libraryState.archivedIds,
-    libraryState.publishedDocuments,
-    libraryState.restoredArchiveIds,
-  ]);
+  useEffect(() => {
+    const element = modal.current;
+    if (!dialog || !element) return;
+    element.showModal();
+    return () => element.close();
+  }, [dialog]);
 
-  const filteredRecords = useMemo(() => {
-    const normalizedSearch = search.trim().toLocaleLowerCase();
-    return archiveRecords.filter((record) => {
-      const matchesSearch =
-        !normalizedSearch ||
-        `${record.title} ${record.author} ${record.archivedBy} ${record.type}`
-          .toLocaleLowerCase()
-          .includes(normalizedSearch);
-      const matchesType = selectedType === "all" || record.type === selectedType;
-      const matchesDate = !dateFilter || record.uploadedIso === dateFilter;
-      return matchesSearch && matchesType && matchesDate;
-    });
-  }, [archiveRecords, dateFilter, search, selectedType]);
+  const records = useMemo(() => {
+    const initial = initialArchiveRecords.filter(record => !library.restoredArchiveIds.includes(record.id));
+    const documents: PublishedLibraryDocument[] = [...library.publishedDocuments, ...libraryDocuments];
+    const added = documents.filter(doc => library.archivedIds.includes(doc.id)).map(doc => ({
+      ...doc, isInitialRecord: false, archivedBy: doc.archivedBy || "Unrecorded",
+      archivedAt: doc.archivedAt || "Date unavailable",
+    }));
+    return [...initial, ...added].sort((a, b) => archiveDay(b).localeCompare(archiveDay(a)));
+  }, [library]);
 
-  const isSelected = (id: string) =>
-    isAllSelected ? !excludedIds.includes(id) : selectedIds.includes(id);
-  const pageSize = 6;
-  const pageCount = Math.max(1, Math.ceil(libraryState.archiveCount / pageSize));
-  const currentPageRecords = filteredRecords.slice((page - 1) * pageSize, page * pageSize);
-  const selectedVisibleIds = currentPageRecords
-    .filter((record) => isSelected(record.id))
-    .map((record) => record.id);
-  const allVisibleSelected =
-    currentPageRecords.length > 0 && selectedVisibleIds.length === currentPageRecords.length;
+  const query = search.trim().toLowerCase();
+  const matches = records.filter(record =>
+    (type === "all" || record.type === type) && (!day || archiveDay(record) === day) &&
+    [record.title, record.author, record.archivedBy, record.type].some(text => text.toLowerCase().includes(query)),
+  );
+  const pages = Math.max(1, Math.ceil(matches.length / pageSize));
+  const current = Math.min(page, pages);
+  const shown = matches.slice((current - 1) * pageSize, current * pageSize);
+  const selectedMatches = matches.filter(record => selected.includes(record.id)).map(record => record.id);
+  const checkedOnPage = shown.filter(record => selected.includes(record.id)).length;
+  const hasFilters = Boolean(query || day || type !== "all");
 
   useEffect(() => {
-    const isIndeterminate = selectedVisibleIds.length > 0 && !allVisibleSelected;
-    if (headerCheckboxRef.current) {
-      headerCheckboxRef.current.indeterminate = isIndeterminate;
-    }
-    if (selectionCheckboxRef.current) {
-      selectionCheckboxRef.current.indeterminate = isIndeterminate;
-    }
-  }, [allVisibleSelected, selectedVisibleIds.length]);
+    if (selectPage.current) selectPage.current.indeterminate = checkedOnPage > 0 && checkedOnPage < shown.length;
+  }, [checkedOnPage, shown.length]);
 
-  const selectedCount = isAllSelected
-    ? Math.max(0, libraryState.archiveCount - excludedIds.length)
-    : selectedIds.length;
-  const selectedRecordIds = isAllSelected
-    ? archiveRecords
-        .filter((record) => !excludedIds.includes(record.id))
-        .map((record) => record.id)
-    : selectedIds;
-
-  const toggleVisibleSelection = () => {
-    const visibleIds = currentPageRecords.map((record) => record.id);
-    if (isAllSelected) {
-      setExcludedIds((current) =>
-        allVisibleSelected
-          ? [...new Set([...current, ...visibleIds])]
-          : current.filter((id) => !visibleIds.includes(id)),
-      );
-      return;
-    }
-    setSelectedIds((current) =>
-      allVisibleSelected
-        ? current.filter((id) => !visibleIds.includes(id))
-        : [...new Set([...current, ...visibleIds])],
-    );
-  };
-
-  const confirmRestore = () => {
-    if (!restoreDialogIds?.length) {
-      return;
-    }
-
-    const selected = archiveRecords.filter((record) => restoreDialogIds.includes(record.id));
-    const initialRecords = selected.filter((record) => record.isInitialRecord);
-    const dynamicIds = selected
-      .filter((record) => !record.isInitialRecord)
-      .map((record) => record.id);
-
-    let nextState = libraryState;
-    if (dynamicIds.length > 0) {
-      nextState = saveArchivedDocumentIds(
-        nextState.archivedIds.filter((id) => !dynamicIds.includes(id)),
-      );
-    }
-    if (initialRecords.length > 0) {
-      nextState = restoreDefaultArchiveDocuments(initialRecords);
-    }
-    const additionalCount = Math.max(
-      0,
-      restoreDialogCount - dynamicIds.length - initialRecords.length,
-    );
-    if (additionalCount > 0) {
-      nextState = restoreDefaultArchiveDocuments([], additionalCount);
-    }
-
-    setLibraryState(nextState);
-    setSelectedIds((current) => current.filter((id) => !restoreDialogIds.includes(id)));
-    setIsAllSelected(false);
-    setExcludedIds([]);
-    setRestoreDialogIds(null);
-    setRestoreDialogCount(0);
+  function resetSelection() {
     setPage(1);
-    gooeyToast.success(
-      `${restoreDialogCount} ${restoreDialogCount === 1 ? "document" : "documents"} restored to the library.`,
-    );
-  };
+    setSelected([]);
+  }
 
-  const clearFilters = () => {
+  function clearFilters() {
     setSearch("");
-    setSelectedType("all");
-    setDateFilter("");
-    setPage(1);
-  };
+    setType("all");
+    setDay("");
+    resetSelection();
+    searchInput.current?.focus();
+  }
 
-  const displayedStart = currentPageRecords.length === 0 ? 0 : (page - 1) * pageSize + 1;
-  const displayedEnd = currentPageRecords.length === 0
-    ? 0
-    : Math.min(displayedStart + currentPageRecords.length - 1, libraryState.archiveCount);
+  function restore(ids: string[]) {
+    const latest = getDocumentLibraryState();
+    const targets = records.filter(record => ids.includes(record.id));
+    const initial = targets.filter(record => record.isInitialRecord && !latest.restoredArchiveIds.includes(record.id));
+    const added = targets.filter(record => !record.isInitialRecord && latest.archivedIds.includes(record.id));
+    const count = initial.length + added.length;
+    if (added.length) {
+      const restored = new Set(added.map(record => record.id));
+      saveArchivedDocumentIds(latest.archivedIds.filter(id => !restored.has(id)));
+    }
+    if (initial.length) restoreDefaultArchiveDocuments(initial);
+    setDialog(null);
+    resetSelection();
+    if (count) gooeyToast.success(`${count} ${count === 1 ? "document" : "documents"} restored to the library.`);
+    else gooeyToast.info("These documents have already been restored.");
+    searchInput.current?.focus();
+  }
 
   return (
-    <AdminSidebarLayout
-      pageClassName=""
-      mainClassName=""
-      title="Archive"
-      subtitle="Review archived publications and restore them to the document library."
-      eyebrow="Content"
-      headerActions={archiveHeaderAction}
-      centerHeaderActions
-    >
-      <main className={`admin-shell admin-shell--main ${styles.page}`}>
-        <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <span>Content</span>
-          <span aria-hidden="true">&gt;</span>
-          <Link href="/admin-dashboard/documents/library">Documents</Link>
-          <span aria-hidden="true">&gt;</span>
-          <span aria-current="page">Archive</span>
-        </nav>
-
-        <section className={styles.summaryCard} aria-label="Archive summary">
-          <div className={styles.summaryLeft}>
-            <span className={styles.summaryIcon} aria-hidden="true">
-              <Archive size={21} />
-            </span>
-            <div>
-              <strong className={styles.summaryCount}>{libraryState.archiveCount} documents</strong>
-              <span className={styles.summaryMuted}>Stored securely in your archive</span>
-            </div>
+    <AdminSidebarLayout pageClassName="" mainClassName="" title="Document archive"
+      subtitle="Find archived publications and restore them to the document library." headerActions={backToLibrary}>
+      <div className={styles.page}>
+        <section className={styles.index} aria-labelledby="publication-index">
+          <div className={styles.indexHeading}>
+            <LibraryBig size={26} aria-hidden="true" />
+            <h2 id="publication-index">Publication index</h2>
           </div>
-          <div className={styles.summaryRight}>
-            <strong>Not visible to readers</strong>
-            <span>Original files and metadata are retained. Nothing is permanently deleted.</span>
-          </div>
+          <ArchiveFolderShelf
+            folders={publicationTypes.map(item => ({
+              key: item.type,
+              label: item.label,
+              icon: item.icon,
+              count: item.type === "all" ? records.length : records.filter(doc => doc.type === item.type).length,
+            }))}
+            selected={type}
+            onSelect={next => { setType(next); resetSelection(); }}
+            label="Publication type"
+            unit="document"
+          />
+          <p className={styles.access}><LockKeyhole size={16} aria-hidden="true" /> Archived files are hidden from readers. Restored files return as view only.</p>
         </section>
 
-        <aside className={styles.infoBanner}>
-          <span className={styles.infoIcon} aria-hidden="true">
-            <LockKeyhole size={17} />
-          </span>
-          <div>
-            <h2>Restore without changing reader permissions</h2>
-            <p>
-              Restored documents return to the library as view only. Download, print and edit
-              permissions remain disabled.
-            </p>
+        <section className={styles.catalog} aria-labelledby="catalog-title">
+          <div className={styles.heading}>
+            <h2 id="catalog-title">{type === "all" ? "Archived publications" : publicationTypes.find(item => item.type === type)?.label}</h2>
+            <p role="status">{matches.length} {matches.length === 1 ? "publication" : "publications"} {hasFilters ? "found" : "in the index"}</p>
           </div>
-        </aside>
-
-        <section className={styles.archiveCard} aria-label="Archived documents">
-          <div className={styles.toolbar}>
-            <label className={styles.searchBox}>
-              <Search size={16} aria-hidden="true" />
-              <input
-                type="search"
-                placeholder="Search archived documents..."
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setPage(1);
-                }}
-              />
+          <div className={styles.tools}>
+            <label className={styles.search}>
+              <Search size={18} aria-hidden="true" />
+              <input ref={searchInput} type="search" aria-label="Search archived publications" placeholder="Search by title or author"
+                value={search} onChange={event => { setSearch(event.target.value); resetSelection(); }} />
             </label>
-
-            <div className={styles.toolbarActions}>
-              <div className={styles.popoverWrap}>
-                <button
-                  type="button"
-                  className={styles.filterButton}
-                  aria-expanded={typeMenuOpen}
-                  onClick={() => setTypeMenuOpen((open) => !open)}
-                >
-                  {selectedType === "all" ? "All types" : selectedType}
-                  <ChevronDown size={14} aria-hidden="true" />
-                </button>
-                {typeMenuOpen ? (
-                  <div className={styles.popover} role="group" aria-label="Filter by type">
-                    {(["all", ...publicationTypes] as const).map((type) => (
-                      <button
-                        type="button"
-                        key={type}
-                        onClick={() => {
-                          setSelectedType(type);
-                          setTypeMenuOpen(false);
-                          setPage(1);
-                        }}
-                      >
-                        {type === "all" ? "All types" : type}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-
-              <div className={styles.popoverWrap}>
-                <button
-                  type="button"
-                  className={styles.filterButton}
-                  aria-expanded={dateMenuOpen}
-                  onClick={() => setDateMenuOpen((open) => !open)}
-                >
-                  <CalendarDays size={14} aria-hidden="true" />
-                  {dateFilter
-                    ? new Date(`${dateFilter}T00:00:00`).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })
-                    : "Date archived"}
-                </button>
-                {dateMenuOpen ? (
-                  <div className={styles.popover} role="group" aria-label="Filter by date archived">
-                    <label htmlFor="archive-date-filter">Archived on</label>
-                    <input
-                      id="archive-date-filter"
-                      type="date"
-                      value={dateFilter}
-                      onChange={(event) => {
-                        setDateFilter(event.target.value);
-                        setPage(1);
-                      }}
-                    />
-                    {dateFilter ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDateFilter("");
-                          setDateMenuOpen(false);
-                          setPage(1);
-                        }}
-                      >
-                        Clear date
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-
-              <button
-                type="button"
-                className={styles.filterButton}
-                aria-expanded={filtersOpen}
-                onClick={() => setFiltersOpen((open) => !open)}
-              >
-                <SlidersHorizontal size={14} aria-hidden="true" />
-                Filters
-              </button>
-            </div>
+            <label className={styles.date}>Archived on
+              <input type="date" value={day} onChange={event => { setDay(event.target.value); resetSelection(); }} />
+            </label>
+            {hasFilters && <button className={styles.linkButton} onClick={clearFilters}>Clear filters</button>}
           </div>
-
-          {filtersOpen ? (
-            <div className={styles.filterSummary}>
-              <span>
-                {selectedType === "all" ? "All publication types" : selectedType}
-                {dateFilter
-                  ? ` · Archived ${new Date(`${dateFilter}T00:00:00`).toLocaleDateString("en-US")}`
-                  : ""}
-              </span>
-              <button type="button" onClick={clearFilters}>Clear filters</button>
+          {shown.length > 0 && (
+            <div className={styles.selection}>
+              <label><input ref={selectPage} type="checkbox" checked={checkedOnPage === shown.length} onChange={event => {
+                const ids = shown.map(record => record.id);
+                setSelected(event.target.checked ? [...new Set([...selected, ...ids])] : selected.filter(id => !ids.includes(id)));
+              }} />Select this page</label>
+              {selectedMatches.length > 0 && <>
+                {selectedMatches.length < matches.length && <button className={styles.linkButton} onClick={() => setSelected(matches.map(record => record.id))}>Select all {matches.length}</button>}
+                <button className={styles.linkButton} onClick={() => setSelected([])}>Clear selection</button>
+                <button className={styles.primary} onClick={() => setDialog({ kind: "restore", ids: selectedMatches })}>Restore selected ({selectedMatches.length})</button>
+              </>}
             </div>
-          ) : null}
-
-          {selectedCount > 0 ? (
-            <div className={styles.selectionBar}>
-              <div className={styles.selectionSummary}>
-                <input
-                  ref={selectionCheckboxRef}
-                  type="checkbox"
-                  checked={allVisibleSelected}
-                  onChange={toggleVisibleSelection}
-                  aria-label="Select visible archived documents"
-                />
-                <strong>{selectedCount} documents selected</strong>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsAllSelected(true);
-                    setSelectedIds([]);
-                    setExcludedIds([]);
-                  }}
-                >
-                  Select all {libraryState.archiveCount}
-                </button>
-              </div>
-              <div className={styles.selectionActions}>
-                <button
-                  type="button"
-                  className={styles.clearSelection}
-                  onClick={() => {
-                    setSelectedIds([]);
-                    setIsAllSelected(false);
-                    setExcludedIds([]);
-                  }}
-                >
-                  Clear selection
-                </button>
-                <button
-                  type="button"
-                  className={styles.restoreSelected}
-                  onClick={() => {
-                    setRestoreDialogIds(selectedRecordIds);
-                    setRestoreDialogCount(selectedCount);
-                  }}
-                >
-                  <RotateCcw size={14} aria-hidden="true" />
-                  Restore selected ({selectedCount})
-                </button>
-              </div>
-            </div>
-          ) : null}
-
-          <div className={styles.tableScroll}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th className={styles.checkboxColumn}>
-                    <input
-                      ref={headerCheckboxRef}
-                      type="checkbox"
-                      checked={allVisibleSelected}
-                      onChange={toggleVisibleSelection}
-                      aria-label="Select all visible archived documents"
-                    />
-                  </th>
-                  <th>Document</th>
-                  <th>Type</th>
-                  <th>Archived by</th>
-                  <th>Date archived</th>
-                  <th className={styles.actionColumn}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {currentPageRecords.map((record) => (
-                  <tr
-                    key={record.id}
-                    className={isSelected(record.id) ? styles.selectedRow : undefined}
-                  >
-                    <td className={styles.checkboxColumn}>
-                      <input
-                        type="checkbox"
-                        checked={isSelected(record.id)}
-                        onChange={(event) =>
-                          isAllSelected
-                            ? setExcludedIds((current) =>
-                                event.target.checked
-                                  ? current.filter((id) => id !== record.id)
-                                  : [...new Set([...current, record.id])],
-                              )
-                            : setSelectedIds((current) =>
-                                event.target.checked
-                                  ? [...new Set([...current, record.id])]
-                                  : current.filter((id) => id !== record.id),
-                              )
-                        }
-                        aria-label={`Select ${record.title}`}
-                      />
-                    </td>
-                    <td>
-                      <div className={styles.documentCell}>
-                        <span className={styles.pdfIcon} aria-hidden="true">
-                          <FileText size={17} />
-                          <small>PDF</small>
-                        </span>
-                        <span className={styles.documentDescription}>
-                          <strong>{record.title}</strong>
-                          <span>
-                            {record.author} · {record.size}
-                            {record.pages ? ` · ${record.pages} pages` : ""}
-                          </span>
-                        </span>
-                      </div>
-                    </td>
-                    <td><span className={styles.typeBadge} data-type={record.type}>{record.type}</span></td>                    <td className={styles.archivedBy}>{record.archivedBy}</td>
-                    <td className={styles.archivedDate}>{record.archivedAt}</td>
-                    <td>
-                      <div className={styles.rowActions}>
-                        <button
-                          type="button"
-                          className={styles.restoreIconButton}
-                          title="Restore to library"
-                          aria-label={`Restore ${record.title} to library`}
-                          onClick={() => {
-                            setRestoreDialogIds([record.id]);
-                            setRestoreDialogCount(1);
-                          }}
-                        >
-                        <RotateCcw size={16} aria-hidden="true" />
-                          Restore
-                        </button>
-                        <div className={styles.popoverWrap}>
-                          <button
-                            type="button"
-                            className={styles.moreButton}
-                            aria-label={`More actions for ${record.title}`}
-                            aria-expanded={actionMenuId === record.id}
-                            onClick={() =>
-                              setActionMenuId((current) => current === record.id ? null : record.id)
-                            }
-                          >
-                            <MoreHorizontal size={18} />
-                          </button>
-                          {actionMenuId === record.id ? (
-                            <div className={styles.actionMenu} role="menu">
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  setDetailsRecord(record);
-                                  setActionMenuId(null);
-                                }}
-                              >
-                                View details
-                              </button>
-                              <button
-                                type="button"
-                                role="menuitem"
-                                onClick={() => {
-                                  setRestoreDialogIds([record.id]);
-                                  setRestoreDialogCount(1);
-                                  setActionMenuId(null);
-                                }}
-                              >
-                                Restore to library
-                              </button>
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-                {currentPageRecords.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className={styles.emptyState}>
-                      No archived documents match these filters.
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
-
-          <footer className={styles.tableFooter}>
-            <span>
-              Showing {displayedStart}-{displayedEnd} of {libraryState.archiveCount} documents
-            </span>
-            <nav className={styles.pagination} aria-label="Archive pagination">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((current) => Math.max(1, current - 1))}
-              >
-                <ChevronLeft size={14} />
-                Previous
-              </button>
-              {Array.from({ length: Math.min(pageCount, 3) }, (_, index) => {
-                const pageNumber = index + 1;
-                return (
-                  <button
-                    type="button"
-                    key={pageNumber}
-                    className={page === pageNumber ? styles.currentPage : undefined}
-                    aria-current={page === pageNumber ? "page" : undefined}
-                    onClick={() => setPage(pageNumber)}
-                  >
-                    {pageNumber}
+          )}
+          <ul className={styles.cards}>
+            {shown.map(record => (
+              <li className={styles.card} key={record.id} data-type={record.type} data-selected={selected.includes(record.id)}>
+                <div className={styles.cardHead}>
+                  <span className={styles.kind}>{record.type}</span>
+                  <input type="checkbox" aria-label={`Select ${record.title}`} checked={selected.includes(record.id)} onChange={event => {
+                    const checked = event.target.checked;
+                    setSelected(previous => checked ? [...previous, record.id] : previous.filter(id => id !== record.id));
+                  }} />
+                </div>
+                <h3><button onClick={() => setDialog({ kind: "details", record })}>{record.title}</button></h3>
+                <p className={styles.author}>{record.author}</p>
+                <p className={styles.file}>PDF · {record.size}{record.pages != null && ` · ${record.pages} pages`}</p>
+                <div className={styles.cardFoot}>
+                  <div><small>Archived</small><span>{record.archivedAt}</span></div>
+                  <button className={styles.restore} aria-label={`Restore ${record.title}`} onClick={() => setDialog({ kind: "restore", ids: [record.id] })}>
+                    <RotateCcw size={15} aria-hidden="true" /> Restore
                   </button>
-                );
-              })}
-              {pageCount > 3 ? <span className={styles.pageEllipsis}>…</span> : null}
-              {pageCount > 3 ? (
-                <button
-                  type="button"
-                  className={page === pageCount ? styles.currentPage : undefined}
-                  aria-current={page === pageCount ? "page" : undefined}
-                  onClick={() => setPage(pageCount)}
-                >
-                  {pageCount}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                disabled={page >= pageCount}
-                onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
-              >
-                Next
-                <ChevronRight size={14} />
-              </button>
-            </nav>
-          </footer>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {!shown.length && <div className={styles.empty}>
+            <Archive size={30} aria-hidden="true" /><h3>{hasFilters ? "No matching publications" : "No publications in the index"}</h3>
+            <p>{hasFilters ? "Try another title, publication type, or archive date." : "Documents archived from the library appear here."}</p>
+            {hasFilters && <button className={styles.restore} onClick={clearFilters}>Show all publications</button>}
+          </div>}
+          {pages > 1 && <nav className={styles.pager} aria-label="Publication pages">
+            <button disabled={current === 1} onClick={() => setPage(current - 1)}><ChevronLeft size={16} /> Previous</button>
+            <span>Page {current} of {pages}</span>
+            <button disabled={current === pages} onClick={() => setPage(current + 1)}>Next <ChevronRight size={16} /></button>
+          </nav>}
         </section>
-
-        <p className={styles.archiveNote}>
-          <Info size={15} aria-hidden="true" />
-          <span>Select documents to restore in bulk, or use the restore icon on an individual record.</span>
-        </p>
-      </main>
-
-      {restoreDialogIds ? (
-        <div
-          className={styles.modalBackdrop}
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setRestoreDialogIds(null);
-              setRestoreDialogCount(0);
-            }
-          }}
-        >
-          <section
-            className={styles.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="restore-dialog-title"
-          >
-            <button
-              type="button"
-              className={styles.modalClose}
-              aria-label="Close dialog"
-              onClick={() => {
-                setRestoreDialogIds(null);
-                setRestoreDialogCount(0);
-              }}
-            >
-              <X size={18} />
-            </button>
-            <span className={styles.modalIcon}><RotateCcw size={20} /></span>
-            <h2 id="restore-dialog-title">Restore documents?</h2>
-            <p>
-              {restoreDialogCount} {restoreDialogCount === 1 ? "document will" : "documents will"} return
-              to the library as view only. Download, print and edit permissions remain disabled.
-            </p>
-            <div className={styles.modalActions}>
-              <button
-                type="button"
-                className={styles.cancelButton}
-                onClick={() => {
-                  setRestoreDialogIds(null);
-                  setRestoreDialogCount(0);
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={styles.restoreSelected}
-                onClick={confirmRestore}
-              >
-                <RotateCcw size={14} />
-                Restore {restoreDialogCount === 1 ? "document" : "documents"}
-              </button>
-            </div>
-          </section>
-        </div>
-      ) : null}
-      {detailsRecord ? (
-        <div
-          className={styles.modalBackdrop}
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setDetailsRecord(null);
-          }}
-        >
-          <section
-            className={styles.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="archive-details-title"
-          >
-            <button
-              type="button"
-              className={styles.modalClose}
-              aria-label="Close dialog"
-              onClick={() => setDetailsRecord(null)}
-            >
-              <X size={18} />
-            </button>
-            <span className={styles.modalIcon}><FileText size={20} /></span>
-            <h2 id="archive-details-title">{detailsRecord.title}</h2>
-            <dl className={styles.detailList}>
-              <div><dt>Author</dt><dd>{detailsRecord.author}</dd></div>
-              <div><dt>Type</dt><dd>{detailsRecord.type}</dd></div>
-              <div><dt>File</dt><dd>{detailsRecord.size} · {detailsRecord.pages} pages</dd></div>
-              <div><dt>Archived by</dt><dd>{detailsRecord.archivedBy}</dd></div>
-              <div><dt>Date archived</dt><dd>{detailsRecord.archivedAt}</dd></div>
-              <div><dt>Reader access</dt><dd>Hidden while archived; view only when restored</dd></div>
-            </dl>
-            <div className={styles.modalActions}>
-              <button
-                type="button"
-                className={styles.cancelButton}
-                onClick={() => setDetailsRecord(null)}
-              >
-                Close
-              </button>
-            </div>
-          </section>
-        </div>
-      ) : null}
+      </div>
+      {dialog && <dialog className={styles.dialog} ref={modal} aria-labelledby="archive-dialog-title" onCancel={() => setDialog(null)}
+        onClick={event => { if (event.target === event.currentTarget) {
+          const box = event.currentTarget.getBoundingClientRect();
+          if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) setDialog(null);
+        } }}>
+        <button className={styles.close} aria-label="Close dialog" onClick={() => setDialog(null)}><X size={19} /></button>
+        {dialog.kind === "details" ? <>
+          <span className={styles.kind}>{dialog.record.type}</span>
+          <h2 id="archive-dialog-title">{dialog.record.title}</h2>
+          <dl>{Object.entries({
+            Author: dialog.record.author, File: [dialog.record.size, dialog.record.pages != null && `${dialog.record.pages} pages`].filter(Boolean).join(" · "),
+            "Archived by": dialog.record.archivedBy, "Date archived": dialog.record.archivedAt, "Reader access": "Hidden while archived",
+          }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+          <button className={styles.primary} onClick={() => setDialog({ kind: "restore", ids: [dialog.record.id] })}>Restore to library</button>
+        </> : <>
+          <h2 id="archive-dialog-title">Restore {dialog.ids.length === 1 ? "publication" : `${dialog.ids.length} publications`}?</h2>
+          {dialog.ids.length === 1 && <strong>{records.find(record => record.id === dialog.ids[0])?.title}</strong>}
+          <p>Readers will be able to view the restored files. Download, print, and edit permissions stay disabled.</p>
+          <div className={styles.dialogActions}>
+            <button className={styles.restore} autoFocus onClick={() => setDialog(null)}>Cancel</button>
+            <button className={styles.primary} onClick={() => restore(dialog.ids)}>Restore to library</button>
+          </div>
+        </>}
+      </dialog>}
     </AdminSidebarLayout>
   );
 }

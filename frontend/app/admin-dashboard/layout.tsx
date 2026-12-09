@@ -111,7 +111,7 @@ function AdminSidebarLayoutShell({ children }: { children: ReactNode }) {
   }, [drawer.focusAfterClose, isMobileNavOpen, pathname]);
 
   const isDesktopCollapsed = !isMobileViewport && isSidebarCollapsed;
-  const desktopSidebarWidth = isDesktopCollapsed ? "88px" : "260px";
+  const desktopSidebarWidth = isDesktopCollapsed ? "88px" : "248px";
 
   const rootStyle = {
     ["--admin-sidebar-width" as never]: isMobileViewport ? "0px" : desktopSidebarWidth,
