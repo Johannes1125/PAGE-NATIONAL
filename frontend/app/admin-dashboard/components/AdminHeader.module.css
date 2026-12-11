@@ -344,7 +344,30 @@
   line-height: 1.6;
 }
 
+:global(.approve-main) .title {
+  font-family: var(--font-poppins), Poppins, sans-serif;
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  color: var(--approve-ink);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+}
+
+:global(.approve-main) .subtitle {
+  margin-top: 6px;
+  color: var(--approve-muted);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
 @media (max-width: 640px) {
+  :global(.approve-main) .title {
+    font-size: 1.875rem;
+  }
+
   .bar {
     flex-wrap: wrap;
     padding: 12px 16px;
