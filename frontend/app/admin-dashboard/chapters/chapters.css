@@ -37,7 +37,7 @@
 }
 
 /* Page header title override */
-.chapters-management-page h1 {
+.chapters-management-page:not(.chapters-index-page) h1 {
   font-size: max(28px, var(--chapters-font-page-title, 28px)) !important;
   font-weight: 700 !important;
   letter-spacing: -0.02em !important;
@@ -159,58 +159,36 @@
 .chapters-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border-radius: 999px;
+  gap: 8px;
+  min-height: 28px;
+  color: #334155;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 20px;
   white-space: nowrap;
-  border: 1px solid transparent;
 }
 
 .chapters-badge--sm {
-  padding: 4px 12px;
-  font-size: 13px;
+  min-height: 24px;
 }
 
 .chapters-badge__dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
 }
 
 .chapters-badge__dot--published {
-  background: #16a34a;
-  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.25);
+  background: #26734d;
 }
 
 .chapters-badge__dot--draft {
-  background: #d97706;
-  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.25);
+  background: #936316;
 }
 
 .chapters-badge__dot--archived {
   background: #64748b;
-  box-shadow: 0 0 0 2px rgba(100, 116, 139, 0.25);
-}
-
-.chapters-badge--published {
-  background: #dcfce7;
-  color: #15803d;
-  border-color: #bbf7d0;
-}
-
-.chapters-badge--draft {
-  background: #fef3c7;
-  color: #b45309;
-  border-color: #fde68a;
-}
-
-.chapters-badge--archived {
-  background: #f1f5f9;
-  color: #475569;
-  border-color: #e2e8f0;
 }
 
 /* Region & Island Group chips */
@@ -440,234 +418,167 @@
   box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
 }
 
-/* ─── Toolbar panel ─── */
+/* ─── Directory controls ─── */
 .chapters-toolbar-panel {
-  background: var(--chapters-card-bg);
-  border: 2px solid var(--chapters-border-light);
+  background: #fff;
+  border: 1px solid var(--chapters-border-light);
   border-radius: var(--chapters-radius);
-  padding: 32px 36px;
-  box-shadow: var(--chapters-shadow-card);
+  padding: clamp(12px, 2.5cqi, 20px);
   min-width: 0;
 }
 
-.chapters-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--chapters-toolbar-gap);
-  width: 100%;
-  min-width: 0;
+.chapters-toolbar-layout {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.chapters-toolbar__search-group {
+  grid-column: 1;
+}
+
+.chapters-toolbar__filter-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  grid-column: 1 / -1;
 }
 
 .chapters-toolbar__field-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  display: block;
+  margin-bottom: 6px;
+  color: #334155;
   font-size: 14px;
   font-weight: 600;
-  color: #475569;
-  margin-bottom: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  line-height: 1.3;
 }
 
-.chapters-toolbar__field-icon {
-  color: #2563eb;
-  flex-shrink: 0;
-}
-
-.chapters-toolbar__active-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #2563eb;
-  margin-left: 4px;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
-}
-
-.chapters-toolbar__search {
-  flex: 1 1 300px;
-  min-width: 0;
-}
-
-.chapters-toolbar__filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--chapters-toolbar-gap);
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.chapters-toolbar__filter {
-  flex: 1 1 0px;
-  min-width: 0;
-  width: 100%;
-}
-
-
-.chapters-toolbar__view {
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
-.chapters-toolbar__control {
-  width: 100%;
-  height: var(--chapters-control-height);
-  padding: 0 16px;
-  font-size: var(--chapters-font-body);
-  font-weight: 600;
-  color: var(--r-text, #0e2340);
-  background: #ffffff;
-  border: 2px solid #e2e8f0;
-  border-radius: 10px;
-  appearance: none;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
-}
-
-.chapters-toolbar__control:focus {
-  outline: none;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
-  background: #ffffff;
-}
-
-.chapters-toolbar__control--active {
-  border-color: #3b82f6 !important;
-  background: #f0f9ff !important;
-  color: #1e40af !important;
-  font-weight: 700 !important;
-}
-
-.chapters-toolbar__search-input {
-  width: 100%;
-  height: var(--chapters-control-height);
-  padding: 0 16px 0 48px;
-  font-size: var(--chapters-font-body);
-  font-weight: 500;
-  color: var(--r-text, #0e2340);
-  background: #ffffff;
-  border: 2px solid #e2e8f0;
-  border-radius: 10px;
-  transition: all 0.2s ease;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
-}
-
-.chapters-toolbar__search-input::placeholder {
-  color: #94a3b8;
-  font-weight: 400;
-}
-
-.chapters-toolbar__search-input:focus {
-  outline: none;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
-  background: #ffffff;
-}
-
-.chapters-toolbar__filter-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 700;
-  background: #dbeafe;
-  color: #1e40af;
-  border: 1.5px solid #93c5fd;
-  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.12);
-}
-
-.chapters-toolbar__reset-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #dc2626;
-  background: #fef2f2;
-  border: 1.5px solid #fecaca;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  box-shadow: 0 2px 4px rgba(220, 38, 38, 0.08);
-}
-
-.chapters-toolbar__reset-btn:active {
-  transform: scale(0.98);
-}
-
+.chapters-toolbar__search-wrap,
 .chapters-toolbar__select-wrap {
   position: relative;
   width: 100%;
 }
 
+.chapters-toolbar__search-icon,
 .chapters-toolbar__select-wrap .chapters-toolbar__chevron {
   position: absolute;
   top: 50%;
-  right: 14px;
   transform: translateY(-50%);
   pointer-events: none;
-  color: var(--r-text-muted, #6b87a4);
+  color: #64748b;
 }
 
-.chapters-toolbar__select-wrap .chapters-toolbar__control {
-  padding-right: 40px;
+.chapters-toolbar__search-icon { left: 12px; }
+.chapters-toolbar__select-wrap .chapters-toolbar__chevron { right: 10px; }
+
+.chapters-toolbar__control,
+.chapters-toolbar__search-input {
+  width: 100%;
+  height: 44px;
+  padding-inline: 12px 30px;
+  border: 1px solid #aebed0;
+  border-radius: 8px;
+  background: #fff;
+  color: #143152;
+  font-size: 15px;
 }
 
-/* View toggle */
+.chapters-toolbar__control {
+  appearance: none;
+  cursor: pointer;
+}
+
+.chapters-toolbar__control--active {
+  background: #eff6ff;
+  border-color: #5280b4;
+  color: #1e538e;
+  font-weight: 600;
+}
+
+.chapters-toolbar__search-input {
+  padding-inline: 38px 44px;
+}
+
+.chapters-toolbar__search-input::placeholder { color: #64748b; }
+
+.chapters-toolbar__search-input:focus,
+.chapters-toolbar__control:focus {
+  border-color: #2563eb;
+}
+
+.chapters-toolbar__clear-search {
+  position: absolute;
+  inset-block: 2px;
+  inset-inline-end: 2px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #475569;
+}
+
+.chapters-toolbar__reset-btn {
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: 8px;
+  color: #1e538e;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chapters-toolbar__reset-btn[aria-disabled="true"] {
+  color: #64748b;
+  cursor: default;
+}
+
 .chapters-view-toggle {
   display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px;
-  height: var(--chapters-control-height);
-  background: var(--r-surface-2, #f1f5f9);
-  border: 1.5px solid var(--r-border-mid, #cbd5e1);
-  border-radius: 999px;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+  gap: 2px;
+  padding: 3px;
+  background: #e4ecf5;
+  border: 1px solid #cbd8e7;
+  border-radius: 10px;
+  width: max-content;
 }
 
 .chapters-view-toggle__btn {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: calc(var(--chapters-control-height) - 10px);
-  padding: 0 18px;
-  border: none;
-  border-radius: 999px;
+  gap: 6px;
+  min-height: 38px;
+  padding-inline: 12px;
+  border-radius: 7px;
+  color: #475569;
   font-size: 14px;
   font-weight: 600;
-  color: var(--r-text-muted, #6b87a4);
-  background: transparent;
   cursor: pointer;
-  transition: all 0.2s ease-in-out;
 }
 
-.chapters-view-toggle__btn:hover:not(.chapters-view-toggle__btn--active) {
-  color: var(--p-navy);
-  background: rgba(20, 49, 82, 0.05);
+.chapters-view-toggle__option input:checked + span {
+  background: #fff;
+  color: #143152;
+  box-shadow: 0 1px 2px #14315226;
 }
 
-.chapters-view-toggle__btn:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(30, 83, 142, 0.2);
+.chapters-view-toggle__option input:focus-visible + span {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
 }
 
-.chapters-view-toggle__btn--active,
-.chapters-view-toggle__btn--active:hover {
-  background: linear-gradient(135deg, #2563eb 0%, #1e538e 100%) !important;
-  color: #ffffff !important;
-  cursor: default;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
-  transform: scale(1.02);
+@media (forced-colors: active) {
+  .chapters-view-toggle__option input:checked + span {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
 }
-
 
 /* ─── Chapter cards grid ─── */
 .chapters-grid {
@@ -682,142 +593,84 @@
   min-width: 0;
 }
 
-/* ─── Modern Compact Chapter Card (v2) ─── */
+/* ─── Registry chapter cards ─── */
 .chapters-card-v2 {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid var(--registry-border);
+  border-radius: 9px;
   background: var(--chapters-card-bg);
-  border: 2px solid var(--chapters-border-light);
-  border-radius: var(--chapters-radius);
-  box-shadow: var(--chapters-shadow-card);
-  overflow: hidden;
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
-}
-
-.chapters-card-v2:focus-within {
-  border-color: var(--chapters-accent-blue);
-  box-shadow: var(--chapters-shadow-elevated);
-}
-
-.chapters-card-v2__body {
-  padding: 28px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  flex: 1;
 }
 
 .chapters-card-v2__header {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.chapters-card-v2__info {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  min-width: 0;
-  flex: 1;
-}
-
-.chapters-card-v2__icon-box {
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
-  background: #eff6ff;
-  border: 2px solid #bfdbfe;
-  color: #1e538e;
-  display: flex;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.12);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  color: var(--registry-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  margin: -15px -15px 4px;
+  padding: 12px 15px;
+  background: var(--p-blue-xpale);
+  border-radius: 8px 8px 0 0;
+  border-bottom: 1px solid var(--registry-border);
 }
 
-.chapters-card-v2__title-block {
-  min-width: 0;
-  flex: 1;
-  padding-top: 4px;
-}
+.chapters-card-v2__location { display: grid; gap: 1px; }
+.chapters-card-v2__location strong { font-size: 14px; color: var(--p-navy); font-weight: 600; }
 
 .chapters-card-v2__title {
-  font-size: 17px;
-  font-weight: 700;
-  color: #0e2340;
-  line-height: 1.3;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  letter-spacing: -0.01em;
-}
-
-.chapters-card-v2__date {
-  font-size: 13px;
-  font-weight: 500;
-  color: #64748b;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.chapters-card-v2__chips {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.chapters-card-v2__desc-box {
-  background: #f8fafc;
-  border: 1.5px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 16px 18px;
-  font-size: 14px;
-  color: #334e6e;
-  line-height: 1.65;
-  width: 100%;
-  box-sizing: border-box;
-  min-height: 80px;
+  margin: 8px 0 0;
+  color: var(--p-navy);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .chapters-card-v2__desc-text {
-  margin: 0;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-
-.chapters-card-v2__desc-empty {
+  margin: 6px 0 0;
+  color: var(--registry-muted);
   font-size: 13px;
-  color: #94a3b8;
-  font-style: italic;
-}
-
-.chapters-card-v2__officers-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  margin-top: auto;
-  padding-top: 8px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
 }
 
 .chapters-card-v2__footer {
-  padding: 20px 24px;
-  background: #f8fafc;
-  border-top: 2px solid #e2e8f0;
   display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: auto;
+  padding-top: 7px;
+  border-top: 1px solid var(--registry-border);
 }
 
+.chapters-card-v2__title,
+.chapters-card-v2__desc-text { margin-bottom: 12px; }
+.chapters-card-v2__title:has(+ .chapters-card-v2__desc-text) { margin-bottom: 0; }
 
+.chapters-card-v2__metadata {
+  display: grid;
+  color: var(--registry-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.chapters-card-v2__metadata button {
+  justify-self: start;
+  min-height: 26px;
+  color: var(--p-blue);
+  font-weight: 550;
+}
+
+.chapters-card-v2__metadata button:hover { text-decoration: underline; }
+.chapters-card-v2__footer .chapters-row-actions { margin-inline-start: auto; }
 
 .chapters-card__header {
   position: relative;
@@ -1016,20 +869,12 @@
   min-height: 40px;
 }
 
-/* ─── Enterprise table ─── */
+/* ─── Chapter list ─── */
 .chapters-table-wrap {
-  background: var(--r-surface, #ffffff);
-  border: 1.5px solid #e2e8f0;
+  background: #fff;
+  border: 1px solid var(--chapters-border-light);
   border-radius: var(--chapters-radius);
-  box-shadow: var(--chapters-shadow-card);
-  overflow: hidden;
   min-width: 0;
-}
-
-.chapters-table-scroll {
-  overflow-x: auto;
-  max-height: 70vh;
-  -webkit-overflow-scrolling: touch;
 }
 
 .chapters-table {
@@ -1037,79 +882,96 @@
   border-collapse: separate;
   border-spacing: 0;
   text-align: left;
+  font-size: 14px;
 }
 
 .chapters-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 50;
-  padding: 18px 24px;
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  padding: 12px 16px;
   color: #475569;
+  font-weight: 600;
   background: #f8fafc;
-  border-bottom: 2px solid #cbd5e1;
+  border-bottom: 1px solid var(--chapters-border-light);
   white-space: nowrap;
-  text-transform: uppercase;
 }
 
-.chapters-table tbody tr {
-  min-height: 72px;
-  height: 72px;
-  transition: background 0.2s ease;
-  background: #ffffff;
-}
+.chapters-table thead th:first-child { border-start-start-radius: calc(var(--chapters-radius) - 1px); }
+.chapters-table thead th:last-child { border-start-end-radius: calc(var(--chapters-radius) - 1px); }
 
-.chapters-table tbody tr.chapters-table__row--selected {
-  background: #eff6ff;
-}
-
-.chapters-table tbody td {
-  padding: 20px 24px;
-  font-size: 15px;
-  color: var(--r-text-mid, #334e6e);
-  border-bottom: 1px solid #e2e8f0;
+.chapters-table tbody :is(th, td) {
+  padding: 12px 16px;
+  color: #334155;
+  border-bottom: 1px solid #edf1f6;
   vertical-align: middle;
 }
 
-.chapters-table__chapter-avatar {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: #eff6ff;
-  color: #1e538e;
-  border: 1.5px solid #bfdbfe;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-shadow: 0 2px 6px rgba(30, 83, 142, 0.08);
-}
+.chapters-table tbody tr:last-child > * { border-bottom: 0; }
+.chapters-table tbody tr:focus-within { background: #f8faff; }
 
+.chapters-table__identity { width: 42%; }
 .chapters-table__chapter-name {
-  font-size: 16px;
+  color: #143152;
+  font-size: 15px;
   font-weight: 700;
-  color: var(--r-text, #0e2340);
   line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .chapters-table__chapter-desc {
-  font-size: 14px;
-  color: var(--r-text-muted, #6b87a4);
-  margin-top: 3px;
-  max-width: 340px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  margin-top: 2px;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 400;
 }
 
-.chapters-table__actions {
+.chapters-table__location { font-weight: 600; overflow-wrap: anywhere; }
+.chapters-table__detail { display: block; color: #64748b; font-size: 13px; font-weight: 400; }
+.chapters-table__date { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chapters-table__date-label { display: none; }
+
+.chapters-row-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
 }
+
+.chapters-row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding-inline: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1e538e;
+  background: #fff;
+  cursor: pointer;
+}
+
+.chapters-row-action--more { width: 40px; padding-inline: 0; }
+.chapters-row-action[aria-expanded="true"] { background: #eaf2fb; color: #143152; }
+
+
+.chapters-card__dropdown.chapters-actions-menu {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  min-width: min(200px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: 150;
+}
+
+.chapters-actions-menu .chapters-card__dropdown-item:focus-visible { outline-offset: -2px !important; }
 
 /* ─── Pagination ─── */
 .chapters-pagination {
@@ -1288,105 +1150,38 @@
 }
 
 
-/* ─── Empty state - Enhanced ─── */
+/* ─── Empty states ─── */
 .chapters-empty {
-  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
-  border: 2px dashed #cbd5e1;
-  border-radius: var(--chapters-radius);
-  padding: 64px 40px;
-  box-shadow: var(--chapters-shadow);
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 8px;
+  padding: 40px 16px;
+  border: 1px solid var(--chapters-border-light);
+  border-radius: var(--chapters-radius);
+  background: #fff;
   text-align: center;
-  max-width: 640px;
-  margin: 0 auto;
-  width: 100%;
-  transition: all 0.3s ease;
 }
 
-.chapters-empty:hover {
-  border-color: #2563eb;
-  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.12);
-}
-
-.chapters-empty__illustration {
-  position: relative;
-  width: 120px;
-  height: 120px;
-  margin-bottom: 32px;
-  animation: float 3s ease-in-out infinite;
-}
-
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
-}
-
-.chapters-empty__icon-ring {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--p-blue, #1e538e);
-  border: 3px solid #bfdbfe;
-  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.15);
-  transition: all 0.3s ease;
-}
-
-.chapters-empty:hover .chapters-empty__icon-ring {
-  background: linear-gradient(135deg, #2563eb 0%, #1e538e 100%);
-  color: #ffffff;
-  transform: scale(1.05);
-}
-
-.chapters-empty__icon-badge {
-  position: absolute;
-  bottom: -4px;
-  right: -8px;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #2563eb 0%, #1e538e 100%);
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 3px solid #ffffff;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
-  animation: pulse 2s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.1); }
+.chapters-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 4px;
+  border-radius: 12px;
+  background: #eaf2fb;
+  color: #1e538e;
 }
 
 .chapters-empty__title {
-  font-size: 24px;
-  font-weight: 800;
-  color: var(--r-text, #0e2340);
-  line-height: 1.25;
+  color: #143152;
+  font-size: 19px;
+  font-weight: 700;
 }
 
-.chapters-empty__subtitle {
-  margin-top: 14px;
-  font-size: var(--chapters-font-body);
-  line-height: 1.6;
-  color: var(--r-text-muted, #6b87a4);
-  max-width: 460px;
-}
-
-.chapters-empty__actions {
-  margin-top: 32px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  justify-content: center;
-}
+.chapters-empty__subtitle { max-width: 40ch; color: #475569; font-size: 14px; }
+.chapters-empty > button { margin-top: 8px; }
 
 /* ─── Responsive ─── */
 @media (max-width: 1024px) {
@@ -1428,31 +1223,6 @@
 @media (max-width: 420px) {
   .chapters-management-page .chapters-btn {
     width: 100%;
-  }
-}
-
-/* 🆕 "All Chapters" list header — title, count chip, and the
-   Card/List view toggle were crowding into one row on mobile.
-   Stack them so each gets its own full-width row. */
-@media (max-width: 640px) {
-  .chapters-section > div.flex.items-center.justify-between {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 14px;
-  }
-
-  .chapters-section > div.flex.items-center.justify-between > div.flex.items-center.gap-3 {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .chapters-section__label {
-    font-size: 18px;
-  }
-
-  .chapters-count-chip {
-    font-size: 12px;
-    padding: 4px 10px;
   }
 }
 
@@ -1509,28 +1279,6 @@
     grid-template-columns: 1fr;
   }
 
-  .chapters-toolbar-panel {
-    padding: 20px;
-  }
-
-  .chapters-toolbar__filter {
-    flex: 1 1 100%;
-    max-width: none;
-  }
-
-  .chapters-toolbar__view {
-    width: 100%;
-    margin-left: 0;
-  }
-
-  .chapters-view-toggle {
-    width: 100%;
-  }
-
-  .chapters-view-toggle__btn {
-    flex: 1;
-  }
-
   /* 🔧 FIX: this used to collapse to grid-template-columns: 1fr, which
      turned every meta block (Island Group / Region / Status / Updated)
      into its own full-width row — that's the "one field per line"
@@ -1552,198 +1300,6 @@
 
   .chapters-card__meta-heading {
     font-size: 13px;
-  }
-
-  /* 🆕 shrink card v2 padding on mobile */
-  .chapters-card-v2__body {
-    padding: 18px;
-    gap: 14px;
-  }
-
-  .chapters-card-v2__footer {
-    padding: 14px 16px;
-  }
-
-  .chapters-card-v2__icon-box {
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-  }
-
-  .chapters-card-v2__title {
-    font-size: 16px;
-  }
-
-  .chapters-card-v2__desc-box {
-    padding: 12px 14px;
-    font-size: 13px;
-    min-height: 0;
-  }
-
-  /* 🔧 Card-view (ChapterCard.tsx) refinements, informed by the real
-     JSX: icon-box + title-block on the left, StatusBadge on the
-     right, in one space-between row. */
-  .chapters-card-v2__header {
-    gap: 10px;
-  }
-
-  .chapters-card-v2__title {
-    white-space: normal;
-    overflow: visible;
-    text-overflow: clip;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-  }
-
-  .chapters-card-v2__date {
-    font-size: 12px;
-  }
-
-  /* The kebab button is a PillButton sized only by inline padding —
-     give it a real touch target on mobile. */
-  .chapters-card-v2__footer .relative > button,
-  .chapters-card-v2__footer button[aria-haspopup="true"] {
-    min-width: 44px;
-    min-height: 44px;
-  }
-
-  .chapters-card-v2__officers-row {
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
-
-  /* 🔧 MOBILE TABLE-AS-CARDS — rebuilt.
-     Previously every <td> became its own full-width flex row with a
-     divider (name, then Luzon, then NCR, then Published, then the
-     date — five stacked rows each with a border-bottom). That's the
-     "one field per line" look in the screenshot.
-
-     New approach: the row becomes a wrapping flex container. The
-     name cell (first child) and the actions cell (last child) each
-     force themselves onto their own full-width line via
-     flex-basis: 100%. Every cell in between (island group, region,
-     status, updated date) is a normal inline flex item, so they
-     pack into one compact row and wrap only if they don't fit —
-     matching how the chips already behave on the card view.
-
-     Also: content: attr(data-label) is dropped. If ChapterTable.tsx
-     doesn't set data-label on every <td>, that pseudo-element renders
-     as blank space (which is what created the empty gap before each
-     chip in the screenshot) while still reserving no room — so it's
-     safe to remove outright. If you *do* want inline labels, re-add
-     the label as a small span inside the badge/chip cells instead of
-     relying on ::before. */
-  .chapters-table-scroll {
-    overflow-x: visible;
-    max-height: none;
-  }
-
-  .chapters-table,
-  .chapters-table thead,
-  .chapters-table tbody {
-    display: block;
-    width: 100%;
-  }
-
-  .chapters-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-
-  .chapters-table tbody {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .chapters-table tbody tr {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 12px;
-    background: #ffffff;
-    border: 1.5px solid var(--chapters-border-light);
-    border-radius: var(--chapters-radius-sm);
-    box-shadow: var(--chapters-shadow-card);
-    padding: 16px;
-    height: auto;
-    min-height: 0;
-  }
-
-  .chapters-table tbody tr.chapters-table__row--selected {
-    border-color: var(--chapters-accent-blue);
-  }
-
-  .chapters-table tbody td {
-    display: inline-flex;
-    align-items: center;
-    width: auto;
-    padding: 0;
-    border-bottom: none;
-    font-size: 14px;
-    position: static;
-    background: transparent !important;
-    box-shadow: none !important;
-  }
-
-  .chapters-table tbody td::before {
-    content: none;
-  }
-
-  /* Name + description: own full-width row up top */
-  .chapters-table tbody td:first-child {
-    flex: 1 1 100%;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid #eef2f7;
-  }
-
-  .chapters-table__chapter-desc {
-    white-space: normal;
-    max-width: 100%;
-  }
-
-  /* Island group / region / status / updated: packed into one
-     wrapping row between the name and the actions */
-  .chapters-table tbody td:not(:first-child):not(:last-child) {
-    flex: 0 0 auto;
-  }
-
-  /* Push the date (last badge-ish cell before Actions) to the right
-     edge of that row, the way "Jul 24, 2026" reads in the original
-     design — remove this rule if that cell isn't actually a date. */
-  .chapters-table tbody td:nth-last-child(2) {
-    margin-left: auto;
-  }
-
-  /* Actions: own full-width row at the bottom */
-  .chapters-table tbody td:last-child {
-    flex: 1 1 100%;
-    justify-content: flex-start;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding-top: 12px;
-    border-top: 1px solid #eef2f7;
-  }
-
-  .chapters-table__actions {
-    justify-content: flex-start;
-    flex-wrap: wrap;
-    width: 100%;
-  }
-
-  .chapters-table__manage-btn,
-  .chapters-table__actions-btn {
-    flex: 1 1 auto;
-    justify-content: center;
   }
 
   /* 🔧 PAGINATION — rebuilt against the real ChapterPagination.tsx.
@@ -1777,7 +1333,7 @@
   .chapters-pagination__controls {
     order: 2;
     display: flex;
-    justify-content: center;
+    justify-content: safe center;
     width: 100%;
     max-width: 100%;
     overflow-x: auto;
@@ -1830,22 +1386,6 @@
   }
 }
 
-/* 🆕 Extra-small phones: chapters-card-v2 header fallback — if a long
-   name + StatusBadge still can't share a row at this width, drop the
-   badge to its own line under the title instead of clipping it. */
-@media (max-width: 400px) {
-  .chapters-card-v2__header {
-    flex-wrap: wrap;
-  }
-
-  .chapters-card-v2__header > .flex-shrink-0 {
-    flex-basis: 100%;
-    display: flex;
-    justify-content: flex-start;
-    margin-left: 60px;
-  }
-}
-
 /* 🆕 Extra-small phones */
 @media (max-width: 480px) {
   :root {
@@ -1866,7 +1406,6 @@
     padding: 5px 10px;
   }
 
-  .chapters-badge,
   .chapters-chip {
     font-size: 12px;
     padding: 5px 10px;
@@ -1878,24 +1417,6 @@
 
   .chapters-stat-card__value {
     font-size: 26px;
-  }
-
-  .chapters-toolbar-panel {
-    padding: 14px;
-  }
-
-  .chapters-toolbar__search-input,
-  .chapters-toolbar__control {
-    font-size: 14px;
-    padding-left: 40px;
-  }
-
-  .chapters-card-v2__body {
-    padding: 14px;
-  }
-
-  .chapters-card-v2__desc-text {
-    -webkit-line-clamp: 3;
   }
 
   .chapters-pagination__btn {
@@ -1910,32 +1431,7 @@
     height: 36px;
   }
 
-  .chapters-empty {
-    padding: 40px 20px;
-  }
 
-  .chapters-empty__illustration {
-    width: 88px;
-    height: 88px;
-    margin-bottom: 20px;
-  }
-
-  .chapters-empty__title {
-    font-size: 19px;
-  }
-
-  .chapters-empty__subtitle {
-    font-size: 14px;
-  }
-
-  .chapters-empty__actions {
-    flex-direction: column;
-    width: 100%;
-  }
-
-  .chapters-empty__actions .chapters-btn {
-    width: 100%;
-  }
 }
 
 /* ─── Custom Scrollbar Styling ─── */
@@ -1965,7 +1461,6 @@
 }
 
 /* ─── Smooth Transitions for All Interactive Elements ─── */
-.chapters-card-v2 *,
 .chapters-stat-card *,
 .chapters-btn *,
 .chapters-toolbar * {
@@ -1999,49 +1494,6 @@
   );
   background-size: 1000px 100%;
 }
-
-/* ─── Toolbar two-row layout with visible labels ─── */
-.chapters-toolbar-layout {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: 100%;
-  min-width: 0;
-}
-
-.chapters-toolbar__field-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.chapters-toolbar__field-label {
-  font-size: var(--chapters-font-label);
-  font-weight: 600;
-  color: var(--r-text-mid, #334e6e);
-  line-height: 1.3;
-  user-select: none;
-}
-
-.chapters-toolbar__search-group {
-  width: 100%;
-}
-
-.chapters-toolbar__filter-row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  width: 100%;
-  min-width: 0;
-}
-
-.chapters-toolbar__filter-row .chapters-toolbar__field-group {
-  width: 100%;
-  min-width: 0;
-  max-width: none;
-}
-
 
 /* ─── Card secondary info strip ─── */
 .chapters-card__secondary-strip {
@@ -2161,13 +1613,6 @@
   border: none;
   cursor: pointer;
   text-align: left;
-  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
-}
-
-.chapters-card__dropdown-item:hover {
-  background: #edf5ff;
-  color: #143152;
-  transform: translateX(2px);
 }
 
 .chapters-card__dropdown-item:active {
@@ -2187,77 +1632,20 @@
   padding-top: 11px;
 }
 
-.chapters-card__dropdown-item--danger:hover {
-  background: #ffe4e9;
-  color: #be123c;
-  transform: translateX(2px);
+@media (hover: hover) and (pointer: fine) {
+  .chapters-card__dropdown-item:hover {
+    background: #edf5ff;
+    color: #143152;
+  }
+
+  .chapters-card__dropdown-item--danger:hover {
+    background: #ffe4e9;
+    color: #be123c;
+  }
 }
 
 .chapters-card__dropdown-item--danger:active {
   background: #fecdd3;
-}
-
-/* ─── Table labeled Manage + Actions buttons ─── */
-.chapters-table__manage-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 600;
-  background: var(--p-blue, #1e538e);
-  color: #ffffff;
-  border: 1.5px solid var(--p-blue);
-  cursor: pointer;
-  transition: all 0.2s ease-in-out;
-  white-space: nowrap;
-}
-
-.chapters-table__manage-btn:hover {
-  background: var(--p-navy);
-  border-color: var(--p-navy);
-}
-
-.chapters-table__manage-btn:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(30, 83, 142, 0.3);
-}
-
-.chapters-table__actions-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 600;
-  background: transparent;
-  color: var(--r-text-mid, #334e6e);
-  border: 1.5px solid var(--r-border-mid, #cbd5e1);
-  cursor: pointer;
-  transition: all 0.2s ease-in-out;
-  white-space: nowrap;
-}
-
-.chapters-table__actions-btn:hover {
-  background: rgba(20, 49, 82, 0.05);
-  color: var(--p-navy);
-  border-color: var(--p-navy);
-}
-
-.chapters-table__actions-btn:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(30, 83, 142, 0.25);
-}
-
-/* ─── Responsive overrides for new layouts ─── */
-@media (max-width: 1023px) {
-  .chapters-toolbar__filter-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 767px) {
@@ -2272,11 +1660,7 @@
   }
 }
 
-@media (max-width: 640px) {
-  .chapters-toolbar__filter-row {
-    grid-template-columns: repeat(1, minmax(0, 1fr));
-  }
-}
+
 
 
 /* ─── About PAGE module card patterns replicated for chapters ─── */
@@ -2399,3 +1783,382 @@
 .chapters-skel--circle  { border-radius: 9999px; }
 .chapters-skel--card    { border-radius: 16px; }
 .chapters-skel--sm      { border-radius: 6px; }
+
+/* ─── All Chapters layout and interaction ─── */
+.chapters-index-page {
+  --chapters-page-padding: clamp(16px, 3vw, 40px);
+}
+
+.chapters-index-page .admin-main-content {
+  background: #f3f7fb;
+}
+
+.chapters-index-page .chapters-container {
+  padding-block: clamp(24px, 3vw, 36px) 48px;
+}
+
+.chapters-index-page .chapters-section { gap: 20px; }
+.chapters-index-page .chapters-section__label {
+  margin: 0;
+  color: var(--p-navy);
+  font-size: clamp(20px, 2.5cqi, 28px);
+  font-weight: 650;
+  letter-spacing: -.025em;
+  line-height: 1.2;
+}
+
+.chapters-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.chapters-index-page .chapters-btn {
+  min-height: 44px;
+  padding-inline: 16px;
+  white-space: nowrap;
+}
+
+.chapters-index-page .chapters-btn:active { transform: none; }
+
+.chapters-header-actions .chapters-btn--primary {
+  background: #fff;
+  color: #10345c;
+  box-shadow: none;
+}
+
+.chapters-header-actions .chapters-btn--secondary {
+  border: 1px solid #ffffff59;
+  background: #ffffff12;
+  color: #fff;
+  box-shadow: none;
+}
+
+.chapters-header-actions .chapters-btn:focus-visible { outline-color: #bde0ff !important; }
+
+.chapters-directory {
+  --registry-border: var(--r-border, #dce5ee);
+  --registry-muted: var(--r-text-mid);
+  --registry-padding: clamp(12px, 2cqi, 22px);
+  container: chapter-directory / inline-size;
+}
+
+.chapters-directory__panel {
+  border: 1px solid var(--registry-border);
+  border-radius: var(--chapters-radius-sm);
+  background: var(--r-surface);
+}
+
+.chapters-directory__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.chapters-directory__heading > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 14px; }
+.chapters-directory__count { color: var(--registry-muted); font-size: 14px; }
+
+.chapters-directory .chapters-toolbar-panel { padding: 14px var(--registry-padding); border: 0; background: transparent; }
+.chapters-directory .chapters-toolbar-layout {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(180px, 300px) auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.chapters-island-filters { display: flex; gap: 3px; align-items: center; }
+.chapters-island-filters button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: var(--r-text-mid);
+  font-size: 14px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.chapters-island-filters button[aria-pressed="true"] { background: var(--p-navy); color: white; }
+.chapters-island-filters button span {
+  min-width: 17px;
+  border-radius: 4px;
+  background: var(--r-bg);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.chapters-island-filters button[aria-pressed="true"] span { background: #ffffff25; }
+.chapters-directory .chapters-toolbar__search-group { grid-column: 2; min-width: 0; }
+.chapters-toolbar__search-group > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.chapters-directory .chapters-toolbar__filter-row {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--registry-border);
+}
+.chapters-toolbar-layout[data-filters-expanded="false"] .chapters-toolbar__filter-row { display: none; }
+.chapters-directory .chapters-toolbar__field-label { margin-bottom: 5px; color: var(--registry-muted); font-size: 13px; }
+
+.chapters-directory :is(.chapters-toolbar__control, .chapters-toolbar__search-input) {
+  height: 42px;
+  border-color: var(--registry-border);
+  border-radius: 7px;
+  font-size: 14px;
+}
+
+.chapters-directory .chapters-toolbar__control { text-overflow: ellipsis; }
+.chapters-directory .chapters-toolbar__control--active { border-color: var(--p-blue-light); }
+.chapters-directory .chapters-toolbar__reset-btn {
+  grid-area: auto;
+  min-height: 42px;
+  padding-inline: 8px;
+  font-size: 13px;
+}
+
+.chapters-toolbar__filters-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 42px;
+  padding-inline: 13px;
+  border: 1px solid var(--r-border-mid);
+  border-radius: 7px;
+  background: white;
+  color: var(--p-navy);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chapters-toolbar__filters-toggle[aria-expanded="true"] { background: var(--p-blue-pale); }
+.chapters-toolbar__filters-toggle > span { font-variant-numeric: tabular-nums; }
+
+.chapters-table__record { display: flex; align-items: center; gap: 12px; }
+.chapters-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 54px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--p-blue-pale);
+  color: var(--p-blue);
+  font-weight: 600;
+  font-size: 16px;
+}
+.chapters-cover img { object-fit: cover; }
+.chapters-card-v2 > .chapters-cover {
+  width: calc(100% + 30px);
+  height: clamp(100px, 12cqi, 155px);
+  margin: -15px -15px 0;
+  border-radius: 8px 8px 0 0;
+  font-size: 28px;
+}
+.chapters-cover + .chapters-card-v2__header { margin-top: 0; border-radius: 0; }
+.chapters-card-v2__desc-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+
+.chapters-directory .chapters-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px var(--registry-padding);
+  border-top: 1px solid var(--registry-border);
+}
+
+@container chapter-directory (max-width: 900px) {
+  .chapters-directory .chapters-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container chapter-directory (max-width: 580px) {
+  .chapters-directory .chapters-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.chapters-directory .chapters-table-wrap {
+  border: 0;
+  border-radius: 0;
+}
+
+.chapters-directory .chapters-table {
+  table-layout: fixed;
+  border-top: 1px solid var(--registry-border);
+}
+
+.chapters-directory .chapters-table thead th {
+  padding: 11px 10px;
+  border-radius: 0;
+  background: #f6f8fb;
+  color: var(--registry-muted);
+  font-size: 12px;
+}
+
+.chapters-directory .chapters-table tbody :is(th, td) { padding: 13px 10px; }
+.chapters-directory .chapters-table__chapter-name { font-size: 15px; font-weight: 600; }
+.chapters-directory .chapters-table__location { font-size: 13px; }
+.chapters-directory :is(.chapters-table__chapter-desc, .chapters-table__detail, .chapters-table__date) {
+  color: var(--registry-muted);
+  font-size: 12px;
+}
+
+.chapters-directory :is(.chapters-table, .chapters-card-v2) .chapters-badge {
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.chapters-directory .chapters-badge--published { background: #eaf5ef; color: #226647; }
+.chapters-directory .chapters-badge--draft { background: #fff3df; color: #855311; }
+.chapters-directory .chapters-badge--archived { background: #eef3f9; color: var(--registry-muted); }
+.chapters-directory .chapters-badge__dot { background: currentColor; }
+
+.chapters-directory .chapters-row-actions { gap: 4px; }
+.chapters-directory .chapters-row-action {
+  min-height: 36px;
+  padding-inline: 7px;
+  border: 0;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.chapters-directory .chapters-row-action--more { width: 32px; padding-inline: 0; color: var(--registry-muted); }
+
+@container chapter-directory (min-width: 781px) {
+  .chapters-table thead th:nth-child(2) { width: 16%; }
+  .chapters-table thead th:nth-child(3) { width: 12%; }
+  .chapters-table thead th:nth-child(4) { width: 13%; }
+  .chapters-table thead th:nth-child(5) { width: 132px; }
+  .chapters-directory .chapters-table tr > :first-child { width: auto; padding-inline-start: var(--registry-padding); }
+  .chapters-directory .chapters-table tr > :last-child { padding-inline-end: var(--registry-padding); }
+}
+
+.chapters-directory .chapters-pagination {
+  gap: 10px;
+  padding: 12px var(--registry-padding);
+  border-top: 1px solid var(--registry-border);
+}
+
+.chapters-directory .chapters-pagination__info { flex: 1 0 auto; }
+.chapters-directory .chapters-pagination__info p { font-size: 12px; }
+.chapters-directory .chapters-pagination__per-page { margin-left: 0; font-size: 12px; }
+.chapters-directory .chapters-pagination__controls { justify-content: safe center; }
+.chapters-directory .chapters-empty { border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
+
+.chapters-table-skeleton {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border-bottom: 1px solid #edf1f6;
+  grid-template-columns: 2fr 1fr 1fr 1fr 1fr;
+}
+
+.chapters-table-skeleton:last-child { border-bottom: 0; }
+.chapters-table-skeleton:first-child { background: #f6f8fb; border-top: 1px solid var(--registry-border); }
+
+@media (hover: hover) {
+  .chapters-table tbody tr:hover { background: #f8faff; }
+
+  .chapters-row-action:hover,
+  .chapters-toolbar__clear-search:hover,
+  .chapters-toolbar__reset-btn:hover,
+  .chapters-island-filters button:not([aria-pressed="true"]):hover,
+  .chapters-view-toggle__option input:not(:checked) + span:hover {
+    background: #eaf2fb;
+    color: #143152;
+  }
+}
+
+.chapters-index-page .chapters-btn,
+.chapters-toolbar__clear-search,
+.chapters-toolbar__reset-btn,
+.chapters-view-toggle__btn,
+.chapters-row-action,
+.chapters-directory .chapters-pagination__btn {
+  transition: scale 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chapters-index-page .chapters-btn:active,
+  .chapters-toolbar__reset-btn:active,
+  .chapters-toolbar__clear-search:active,
+  .chapters-view-toggle__option:active span,
+  .chapters-row-action:active,
+  .chapters-directory .chapters-pagination__btn:enabled:active {
+    scale: 0.98;
+  }
+}
+
+@container chapter-directory (max-width: 830px) {
+  .chapters-directory .chapters-toolbar-layout { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+  .chapters-island-filters { grid-column: 1 / -1; flex-wrap: wrap; }
+  .chapters-directory .chapters-toolbar__search-group { grid-column: 1; }
+  .chapters-directory .chapters-toolbar__filter-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chapters-directory .chapters-toolbar__filter-row > :nth-child(3):last-child { grid-column: 1 / -1; }
+  .chapters-directory :is(.chapters-toolbar__control, .chapters-toolbar__search-input) { min-height: 44px; font-size: 16px; }
+}
+@container chapter-directory (max-width: 480px) {
+  .chapters-island-filters { gap: 2px; }
+  .chapters-island-filters button { font-size: 13px; gap: 4px; padding-inline: 5px; min-height: 44px; }
+  .chapters-directory .chapters-toolbar__search-input { padding-inline-end: 12px; }
+  .chapters-directory .chapters-toolbar__search-input:has(+ .chapters-toolbar__clear-search) { padding-inline-end: 40px; }
+  .chapters-directory .chapters-view-toggle__btn { padding-inline: 8px; }
+}
+
+@container chapter-directory (max-width: 780px) {
+  .chapters-table,
+  .chapters-table tbody {
+    display: block;
+  }
+
+  .chapters-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .chapters-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 7px 10px;
+    padding: 13px var(--registry-padding);
+  }
+
+  .chapters-table tbody tr + tr { border-top: 1px solid var(--registry-border); }
+  .chapters-directory .chapters-table tbody :is(th, td) { padding: 0; border: 0; }
+  .chapters-table__identity { width: auto; grid-column: 1 / -1; }
+  .chapters-table__chapter-desc { -webkit-line-clamp: 2; }
+  .chapters-table__location { grid-column: 1; }
+  .chapters-table__status { grid-column: 2; grid-row: 2; justify-self: end; }
+  .chapters-table__date { grid-column: 1; }
+  .chapters-table__date-label { display: inline; }
+  .chapters-table__action-cell { grid-column: 2; }
+  .chapters-directory .chapters-row-action { min-height: 44px; }
+  .chapters-directory .chapters-row-action--more { width: 44px; }
+
+  .chapters-table-skeleton {
+    grid-template-columns: 2fr 1fr;
+  }
+
+  .chapters-table-skeleton:first-child,
+  .chapters-table-skeleton > :nth-child(n + 3) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chapters-index-page .chapters-skel { animation: none; }
+  .chapters-index-page .chapters-directory :is(button, .chapters-view-toggle__btn),
+  .chapters-index-page .chapters-header-actions button,
+  .chapters-actions-menu .chapters-card__dropdown-item {
+    transition: none;
+    transform: none;
+    scale: 1;
+  }
+}

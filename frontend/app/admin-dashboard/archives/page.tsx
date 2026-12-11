@@ -1,498 +1,180 @@
 "use client";
 
-import { useEffect, useState, useMemo, useCallback } from "react";
-import {
-  Archive,
-  BookOpen,
-  Calendar,
-  RotateCcw,
-  Search,
-  Shield,
-  User,
-  Image as ImageIcon,
-  Loader2,
-  Clock,
-  CheckCircle2,
-  Layers,
-  FileCheck,
-  Building,
-  Info,
-} from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
-import AdminSidebarLayout from "../components/AdminSidebarLayout";
-import StatCard from "../components/StatCard";
-import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
-import { api } from "../../lib/api-client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
+import { Archive, ArrowDownUp, BookOpen, ChevronDown, CircleAlert, FolderClosed, History, Image as ImageIcon, RotateCcw, Search, ShieldCheck, Users, X, type LucideIcon } from "lucide-react";
 import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
+import ArchiveFolderShelf from "../components/ArchiveFolderShelf";
+import AdminSidebarLayout from "../components/AdminSidebarLayout";
+import { api } from "../../lib/api-client";
+import { loadArchive, type ArchivedRecord, type Collection } from "./archive-data";
 import "./archives.css";
-import "../about-page/about-page.css";
-import "../admin-dashboard.css";
 
-export type ArchiveModuleCategory =
-  | "all"
-  | "cbl"
-  | "history"
-  | "officers"
-  | "logos"
-  | "compliance";
+const collections = {
+  all: { label: "All records", icon: Archive },
+  cbl: { label: "Governance", icon: BookOpen },
+  history: { label: "History", icon: History },
+  officers: { label: "Officers", icon: Users },
+  logos: { label: "PAGE logos", icon: ImageIcon },
+  compliance: { label: "SEC & BIR", icon: ShieldCheck },
+} as const satisfies Record<Collection | "all", { label: string; icon: LucideIcon }>;
 
-export interface UnifiedArchivedItem {
-  id: string;
-  title: string;
-  subtitle?: string;
-  category: ArchiveModuleCategory;
-  categoryLabel: string;
-  archivedAt?: string;
-  description?: string;
-  imageUrl?: string | null;
-  endpoint: string; // e.g. /about-page/cbl/articles/123/unarchive
+type Filter = keyof typeof collections;
+const collectionKeys = Object.keys(collections) as Filter[];
+const dateFormat = new Intl.DateTimeFormat("en-PH", { day: "numeric", month: "short", year: "numeric" });
+
+function RecordRow({ record, busy, onRestore }: {
+  record: ArchivedRecord;
+  busy: boolean;
+  onRestore: () => void;
+}) {
+  const Icon = collections[record.collection].icon;
+  const stamp = Date.parse(record.updated || "");
+  const [imageFailed, setImageFailed] = useState(false);
+
+  return (
+    <li className="sa-row">
+      <div className="sa-thumb" aria-hidden="true">
+        {record.imageUrl && !imageFailed
+          ? <Image src={record.imageUrl} alt="" width={56} height={56} unoptimized onError={() => setImageFailed(true)} />
+          : <Icon size={24} strokeWidth={1.5} />}
+      </div>
+      <div className="sa-record">
+        <span className="sa-kind">{record.kind}</span>
+        <h3>{record.title}</h3>
+        {record.subtitle && <p>{record.subtitle}</p>}
+        {record.description && (
+          <details>
+            <summary>Record details <ChevronDown size={14} aria-hidden="true" /></summary>
+            <p>{record.description}</p>
+          </details>
+        )}
+      </div>
+      <div className="sa-row-end">
+        <span className="sa-date">{record.updated && Number.isFinite(stamp) ? <time dateTime={record.updated}>Updated {dateFormat.format(stamp)}</time> : "Date unavailable"}</span>
+        <button className="sa-action" type="button" onClick={onRestore} disabled={busy} aria-label={`Restore ${record.title}`}>
+          <RotateCcw size={15} aria-hidden="true" /> {busy ? "Restoring…" : "Restore"}
+        </button>
+      </div>
+    </li>
+  );
 }
 
 export default function ArchivesPage() {
-  const [items, setItems] = useState<UnifiedArchivedItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<ArchiveModuleCategory>("all");
-  const [unarchivingId, setUnarchivingId] = useState<string | null>(null);
-
-  // Fetch archived items from all modules
-  const fetchArchives = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      const unified: UnifiedArchivedItem[] = [];
-
-      // 1. CBL Articles
-      try {
-        const cblRes = await api.get<{ success: boolean; data: any[] }>("/about-page/cbl/articles/archived");
-        if (cblRes.success && Array.isArray(cblRes.data)) {
-          cblRes.data.forEach((art) => {
-            unified.push({
-              id: `cbl-${art.id}`,
-              title: `${art.article_number || "Article"}: ${art.article_name || "Untitled"}`,
-              subtitle: "Constitution and By-Laws",
-              category: "cbl",
-              categoryLabel: "CBL Article",
-              archivedAt: art.updated_at || art.created_at,
-              description: art.article_description?.replace(/<[^>]*>/g, "").slice(0, 150) + (art.article_description?.length > 150 ? "..." : ""),
-              endpoint: `/about-page/cbl/articles/${art.id}/unarchive`,
-            });
-          });
-        }
-      } catch (e) {
-        console.warn("Could not fetch archived CBL articles", e);
-      }
-
-      // 2. Historical Records
-      try {
-        const histRes = await api.get<{ success: boolean; data: any[] }>("/historical-records/archived");
-        if (histRes.success && Array.isArray(histRes.data)) {
-          histRes.data.forEach((h) => {
-            unified.push({
-              id: `hist-${h.id}`,
-              title: `${h.yearStart || ""} — ${h.title}`,
-              subtitle: `Program: ${h.programType || "Milestone"}`,
-              category: "history",
-              categoryLabel: "Historical Record",
-              archivedAt: h.updatedAt || h.createdAt,
-              description: h.description,
-              endpoint: `/historical-records/${h.id}/unarchive`,
-            });
-          });
-        }
-      } catch (e) {
-        console.warn("Could not fetch archived history", e);
-      }
-
-      // 3. Page Logos
-      try {
-        const logoRes = await api.get<{ success: boolean; data: any[] }>("/page-logo/archived");
-        if (logoRes.success && Array.isArray(logoRes.data)) {
-          logoRes.data.forEach((l) => {
-            unified.push({
-              id: `logo-${l.id}`,
-              title: `${l.sequenceNumber || "Logo"} — ${l.title}`,
-              subtitle: "Official Branding Emblem",
-              category: "logos",
-              categoryLabel: "PAGE Logo",
-              archivedAt: l.updatedAt || l.createdAt,
-              description: l.description,
-              imageUrl: l.imageUrl,
-              endpoint: `/page-logo/${l.id}/unarchive`,
-            });
-          });
-        }
-      } catch (e) {
-        console.warn("Could not fetch archived logos", e);
-      }
-
-      // 4. National Officers
-      try {
-        const offRes = await api.get<{ success: boolean; data: any[] }>("/national-officers/archived");
-        if (offRes.success && Array.isArray(offRes.data)) {
-          offRes.data.forEach((off) => {
-            unified.push({
-              id: `off-${off.id}`,
-              title: off.memberName,
-              subtitle: `${off.role} (${off.positionCategory || "Officer"})`,
-              category: "officers",
-              categoryLabel: "National Officer",
-              archivedAt: off.updatedAt || off.createdAt,
-              description: off.description,
-              imageUrl: off.imageUrl,
-              endpoint: `/national-officers/${off.id}/unarchive`,
-            });
-          });
-        }
-      } catch (e) {
-        console.warn("Could not fetch archived national officers", e);
-      }
-
-      // 5. About Page Officers
-      try {
-        const aboutOffRes = await api.get<{ success: boolean; data: any[] }>("/about-page/officers/archived");
-        if (aboutOffRes.success && Array.isArray(aboutOffRes.data)) {
-          aboutOffRes.data.forEach((off) => {
-            unified.push({
-              id: `about-off-${off.id}`,
-              title: off.name,
-              subtitle: `${off.position} ${off.chapter ? `(${off.chapter})` : ""}`,
-              category: "officers",
-              categoryLabel: "National Officer",
-              archivedAt: off.updated_at || off.created_at,
-              description: off.term_start ? `Term: ${off.term_start} - ${off.term_end || "Present"}` : undefined,
-              imageUrl: off.photo_url,
-              endpoint: `/about-page/officers/${off.id}/unarchive`,
-            });
-          });
-        }
-      } catch (e) {
-        console.warn("Could not fetch archived about page officers", e);
-      }
-
-      // 6. SEC Registrations
-      try {
-        const secRes = await api.get<{ success: boolean; data: any[] }>("/sec-registrations/archived");
-        if (secRes.success && Array.isArray(secRes.data)) {
-          secRes.data.forEach((s) => {
-            unified.push({
-              id: `sec-${s.id}`,
-              title: s.registrationName || "SEC Registration",
-              subtitle: `Reg #: ${s.registrationNumber || "N/A"}`,
-              category: "compliance",
-              categoryLabel: "SEC Document",
-              archivedAt: s.updatedAt || s.createdAt,
-              description: `Classification: ${s.exemptionCategory || "Non-Stock Organization"}`,
-              imageUrl: s.imageUrl,
-              endpoint: `/sec-registrations/${s.id}/unarchive`,
-            });
-          });
-        }
-      } catch (e) {
-        console.warn("Could not fetch archived SEC registrations", e);
-      }
-
-      // 7. BIR Certifications
-      try {
-        const birRes = await api.get<{ success: boolean; data: any[] }>("/bir-certifications/archived");
-        if (birRes.success && Array.isArray(birRes.data)) {
-          birRes.data.forEach((b) => {
-            unified.push({
-              id: `bir-${b.id}`,
-              title: b.registrationName || "BIR Certification",
-              subtitle: `Cert #: ${b.certificationNumber || "N/A"}`,
-              category: "compliance",
-              categoryLabel: "BIR Certificate",
-              archivedAt: b.updatedAt || b.createdAt,
-              description: `TIN: ${b.tinNumber || "N/A"} | Category: ${b.exemptionCategory || "Tax-Exempt"}`,
-              imageUrl: b.imageUrl,
-              endpoint: `/bir-certifications/${b.id}/unarchive`,
-            });
-          });
-        }
-      } catch (e) {
-        console.warn("Could not fetch archived BIR certifications", e);
-      }
-
-      // Sort by newest archived first
-      unified.sort((a, b) => {
-        const dateA = a.archivedAt ? new Date(a.archivedAt).getTime() : 0;
-        const dateB = b.archivedAt ? new Date(b.archivedAt).getTime() : 0;
-        return dateB - dateA;
-      });
-
-      setItems(unified);
-    } catch (err) {
-      console.error(err);
-      gooeyToast.error("Failed to load archive repository.");
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const [archive, setArchive] = useState<Awaited<ReturnType<typeof loadArchive>> | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState("newest");
+  const [restoring, setRestoring] = useState<Set<string>>(new Set());
+  const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    fetchArchives();
-  }, [fetchArchives]);
+    let active = true;
+    loadArchive().then((result) => { if (active) setArchive(result); });
+    return () => { active = false; };
+  }, [attempt]);
 
-  // Handle Unarchive / Restore
-  const handleUnarchive = async (item: UnifiedArchivedItem) => {
-    setUnarchivingId(item.id);
+  async function restore(record: ArchivedRecord) {
+    setRestoring((previous) => new Set(previous).add(record.endpoint));
     try {
-      const res = await api.patch<{ success: boolean; message?: string }>(item.endpoint, {});
-      if (res.success) {
-        gooeyToast.success(`Restored "${item.title}" successfully!`);
-        setItems((prev) => prev.filter((i) => i.id !== item.id));
-      } else {
-        gooeyToast.error("Failed to restore item.");
-      }
-    } catch (err: any) {
-      console.error(err);
-      gooeyToast.error(err.message || "Failed to restore record.");
+      const result = await api.patch<{ success: boolean; message?: string }>(record.endpoint, {});
+      if (!result.success) throw new Error(result.message || "Could not restore this record. Try again.");
+      setArchive((current) => current && ({
+        ...current, records: current.records.filter((r) => r.endpoint !== record.endpoint),
+      }));
+      gooeyToast.success(`Restored “${record.title}”.`);
+    } catch (err) {
+      gooeyToast.error(err instanceof Error ? err.message : "Could not restore this record. Try again.");
     } finally {
-      setUnarchivingId(null);
-    }
-  };
-
-  const filteredItems = useMemo(() => {
-    return items.filter((item) => {
-      const matchesCategory = selectedCategory === "all" || item.category === selectedCategory;
-      const matchesSearch =
-        searchQuery.trim() === "" ||
-        item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (item.subtitle && item.subtitle.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (item.description && item.description.toLowerCase().includes(searchQuery.toLowerCase()));
-      return matchesCategory && matchesSearch;
-    });
-  }, [items, searchQuery, selectedCategory]);
-
-  const formatDate = (dateStr?: string) => {
-    if (!dateStr) return "Archived";
-    try {
-      return new Date(dateStr).toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
+      setRestoring((previous) => {
+        const next = new Set(previous);
+        next.delete(record.endpoint);
+        return next;
       });
-    } catch {
-      return dateStr;
     }
-  };
+  }
 
-  const getCategoryIcon = (category: ArchiveModuleCategory) => {
-    switch (category) {
-      case "cbl":
-        return BookOpen;
-      case "history":
-        return Clock;
-      case "officers":
-        return User;
-      case "logos":
-        return ImageIcon;
-      case "compliance":
-        return Shield;
-      default:
-        return Archive;
-    }
-  };
-
-  const countsByCategory = useMemo(() => {
-    return {
-      all: items.length,
-      cbl: items.filter((i) => i.category === "cbl").length,
-      history: items.filter((i) => i.category === "history").length,
-      officers: items.filter((i) => i.category === "officers").length,
-      logos: items.filter((i) => i.category === "logos").length,
-      compliance: items.filter((i) => i.category === "compliance").length,
-    };
-  }, [items]);
+  const keyword = query.trim().toLowerCase();
+  const rows = useMemo(() => {
+    const visible = (archive?.records ?? []).filter((r) =>
+      (filter === "all" || r.collection === filter) &&
+      [r.title, r.subtitle, r.description, r.kind, collections[r.collection].label].some((s) => s?.toLowerCase().includes(keyword))
+    );
+    return visible.sort((a, b) => {
+      if (sort === "title") return a.title.localeCompare(b.title);
+      const first = Date.parse(a.updated || "");
+      const second = Date.parse(b.updated || "");
+      if (!Number.isFinite(first)) return Number.isFinite(second) ? 1 : 0;
+      if (!Number.isFinite(second)) return -1;
+      return sort === "oldest" ? first - second : second - first;
+    });
+  }, [archive, filter, keyword, sort]);
+  const missing = archive?.unavailable.filter((s) => filter === "all" || s.collection === filter) ?? [];
+  const emptyTitle = keyword ? "No matching records" : filter === "all" ? "The archive is empty" : "This collection is empty";
+  function collectionCount(key: Filter) {
+    if (!archive || archive.unavailable.some((s) => key === "all" || s.collection === key)) return null;
+    return key === "all" ? archive.records.length : archive.records.filter((r) => r.collection === key).length;
+  }
 
   return (
-    <AdminSidebarLayout
-      pageClassName="about-page-container"
-      mainClassName="admin-main"
-      title="System Archives"
-      subtitle="Safely store, review, and restore archived governance records, milestones, officers, logos, and legal compliance filings."
-      eyebrow="Organization Repository"
-      seniorFriendlyHeader={true}
-    >
-      <motion.div
-        className="admin-shell admin-shell--main archives-page-container"
-        initial={{ opacity: 0, y: 15 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-      >
-        {/* Summary Stat Cards Row */}
-        <section className="archives-stats-row admin-summary-grid">
-          <StatCard
-            label="Total Archived"
-            value={items.length}
-            valueUnit="Records"
-            icon={Archive}
-            accent="navy"
-            delay={0.05}
-          />
-          <StatCard
-            label="Governance & History"
-            value={countsByCategory.cbl + countsByCategory.history}
-            valueUnit="Items"
-            icon={BookOpen}
-            accent="amber"
-            delay={0.1}
-          />
-          <StatCard
-            label="Officers & Compliance"
-            value={countsByCategory.officers + countsByCategory.logos + countsByCategory.compliance}
-            valueUnit="Assets"
-            icon={Shield}
-            accent="blue"
-            delay={0.15}
-          />
-        </section>
-
-        {/* Toolbar: Search and Filter Tabs */}
-        <div className="archives-toolbar">
-          <div className="archives-search-wrapper">
-            <Search size={16} className="archives-search-icon" />
-            <input
-              type="text"
-              placeholder="Search archives by keyword, title, or details..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="archives-search-input"
+    <AdminSidebarLayout pageClassName="archives-page" mainClassName="admin-main" title="System Archives"
+      subtitle="Find and restore archived association records." eyebrow="Administration" seniorFriendlyHeader>
+      <div className="admin-shell sa-page">
+        <div className="sa-workspace">
+          <section className="sa-index" aria-labelledby="sa-index-title">
+            <h2 id="sa-index-title"><FolderClosed size={18} aria-hidden="true" /> Collections</h2>
+            <ArchiveFolderShelf
+              folders={collectionKeys.map(key => ({ key, ...collections[key], count: collectionCount(key) }))}
+              selected={filter} onSelect={setFilter} label="Filter by collection" unit="record"
             />
-          </div>
+          </section>
 
-          <div className="archives-filters">
-            {(
-              [
-                { key: "all", label: "All Items", count: countsByCategory.all },
-                { key: "cbl", label: "CBL", count: countsByCategory.cbl },
-                { key: "history", label: "History", count: countsByCategory.history },
-                { key: "officers", label: "Officers", count: countsByCategory.officers },
-                { key: "logos", label: "Logos", count: countsByCategory.logos },
-                { key: "compliance", label: "SEC & BIR", count: countsByCategory.compliance },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                className={`archives-filter-btn ${selectedCategory === tab.key ? "archives-filter-btn--active" : ""}`}
-                onClick={() => setSelectedCategory(tab.key)}
-              >
-                <span>{tab.label}</span>
-                <span className="archives-filter-count">{tab.count}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Archives Cards Grid */}
-        {isLoading ? (
-          <AdminTypewriterLoader label="Loading archived records..." />
-        ) : filteredItems.length === 0 ? (
-          <div className="archives-empty-state">
-            <div className="archives-empty-icon">
-              <CheckCircle2 size={32} />
+          <section className="sa-register" aria-labelledby="sa-register-title">
+            <header className="sa-register-head">
+              <div>
+                <h2 id="sa-register-title">{collections[filter].label}</h2>
+                <p role="status">{archive ? `${rows.length} ${keyword ? "matching " : ""}record${rows.length === 1 ? "" : "s"}${missing.length ? " available" : ""}` : "Loading records…"}</p>
+              </div>
+            </header>
+            <div className="sa-controls">
+              <div className="sa-search">
+                <Search size={18} aria-hidden="true" />
+                <input ref={searchRef} aria-label="Search archived records" placeholder="Search titles, names, or details" value={query} onChange={(e) => setQuery(e.target.value)} />
+                {query && <button type="button" aria-label="Clear search" onClick={() => { setQuery(""); searchRef.current?.focus(); }}><X size={16} /></button>}
+              </div>
+              <label className="sa-sort">
+                <ArrowDownUp size={16} aria-hidden="true" />
+                <select aria-label="Sort records" value={sort} onChange={(e) => setSort(e.target.value)}>
+                  <option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="title">Title A–Z</option>
+                </select>
+                <ChevronDown size={14} aria-hidden="true" />
+              </label>
             </div>
-            <h3 className="archives-empty-title">No archived records found</h3>
-            <p className="archives-empty-desc">
-              {searchQuery
-                ? `No archived items matched your search "${searchQuery}". Try a different keyword or category.`
-                : "When articles, milestones, officers, or compliance certificates are archived from the About Page modules, they will safely appear here for review or instant restoration."}
-            </p>
-          </div>
-        ) : (
-          <div className="archives-cards-grid">
-            <AnimatePresence>
-              {filteredItems.map((item, idx) => {
-                const IconComponent = getCategoryIcon(item.category);
-
-                return (
-                  <motion.article
-                    key={item.id}
-                    className="archive-card"
-                    initial={{ opacity: 0, y: 16 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.95 }}
-                    transition={{ delay: Math.min(idx * 0.04, 0.3), duration: 0.3 }}
-                    whileHover={{
-                      y: -3,
-                      boxShadow: "0 10px 28px rgba(30, 83, 142, 0.08)",
-                      borderColor: "#1e538e",
-                    }}
-                  >
-                    <div className="archive-card-top">
-                      <div className="archive-card-header">
-                        <div className="archive-icon-wrapper">
-                          <IconComponent size={22} />
-                        </div>
-                        <span className="archive-badge-archived">
-                          <Archive size={12} />
-                          <span>Archived</span>
-                        </span>
-                      </div>
-
-                      <div>
-                        <h3 className="archive-card-title">{item.title}</h3>
-                        {item.subtitle && (
-                          <p className="archive-card-subtitle" style={{ marginTop: 4 }}>
-                            {item.subtitle}
-                          </p>
-                        )}
-                      </div>
-
-                      {item.imageUrl && (
-                        <div className="archive-thumbnail-container">
-                          <img
-                            src={item.imageUrl}
-                            alt={item.title}
-                            className="archive-thumbnail-img"
-                            loading="lazy"
-                          />
-                        </div>
-                      )}
-
-                      {item.description && (
-                        <p className="archive-card-desc">{item.description}</p>
-                      )}
-                    </div>
-
-                    <div className="archive-card-middle">
-                      <div className="archive-meta-item">
-                        <span className="archive-meta-label">Category:</span>
-                        <span className="archive-meta-value">{item.categoryLabel}</span>
-                      </div>
-                      <div className="archive-meta-item">
-                        <Calendar size={13} className="text-slate-400" />
-                        <span className="archive-meta-value">{formatDate(item.archivedAt)}</span>
-                      </div>
-                    </div>
-
-                    <div className="archive-card-bottom">
-                      <button
-                        type="button"
-                        className="archive-restore-btn"
-                        onClick={() => handleUnarchive(item)}
-                        disabled={unarchivingId === item.id}
-                        title={`Restore ${item.title} back to active module`}
-                      >
-                        {unarchivingId === item.id ? (
-                          <Loader2 size={16} className="animate-spin" />
-                        ) : (
-                          <RotateCcw size={16} />
-                        )}
-                        <span>
-                          {unarchivingId === item.id ? "Restoring..." : "Restore to Active"}
-                        </span>
-                      </button>
-                    </div>
-                  </motion.article>
-                );
-              })}
-            </AnimatePresence>
-          </div>
-        )}
-      </motion.div>
+            {missing.length > 0 && (
+              <div className="sa-warning" role="status">
+                <CircleAlert size={19} aria-hidden="true" />
+                <p>Couldn’t load these records: {missing.map((s) => s.kind).join(", ")}.</p>
+                <button type="button" className="sa-action" disabled={restoring.size > 0} onClick={() => { setArchive(null); setAttempt((n) => n + 1); }}>Retry</button>
+              </div>
+            )}
+            {!archive ? (
+              <div className="sa-loading" aria-hidden="true">{[0, 1, 2].map((n) => <div key={n}><i /><span /></div>)}</div>
+            ) : rows.length ? (
+              <ul className="sa-list">{rows.map((r) => <RecordRow key={r.endpoint} record={r} busy={restoring.has(r.endpoint)} onRestore={() => restore(r)} />)}</ul>
+            ) : !missing.length && (
+              <div className="sa-empty">
+                {keyword ? <Search size={30} aria-hidden="true" /> : <FolderClosed size={34} strokeWidth={1.4} aria-hidden="true" />}
+                <h3>{emptyTitle}</h3>
+                <p>{keyword ? "Try another title, name, or keyword." : "Records appear here when you archive them in their original section."}</p>
+                {keyword ? <button className="sa-action" onClick={() => { setQuery(""); searchRef.current?.focus(); }}>Clear search</button>
+                  : filter !== "all" && <button className="sa-action" onClick={() => setFilter("all")}>View all records</button>}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
     </AdminSidebarLayout>
   );
 }

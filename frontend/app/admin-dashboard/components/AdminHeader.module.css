@@ -9,7 +9,6 @@
   backdrop-filter: blur(16px);
   border-bottom: 1px solid #e0ebf5;
   box-shadow: 0 2px 8px rgba(30, 83, 142, 0.06), 0 1px 2px rgba(30, 83, 142, 0.03);
-  transition: left 0.28s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: visible;
 }
 
@@ -44,23 +43,15 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.sidebarToggle:hover {
-  background: var(--p-blue-pale);
-  border-color: var(--p-blue);
-  color: var(--p-blue);
-  box-shadow: 0 4px 12px rgba(30, 83, 142, 0.12);
-  transform: scale(1.05);
+  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .sidebarToggle:active {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
 .sidebarToggle:focus-visible {
-  outline: 2px solid rgba(30, 83, 142, 0.4);
+  outline: 2px solid var(--p-blue, #1e538e);
   outline-offset: 2px;
 }
 
@@ -133,24 +124,40 @@
   background: transparent;
   border: 1px solid transparent;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-.profileButton:hover,
 .profileMenuOpen .profileButton {
   background: var(--r-surface-2);
   border-color: #c5d5e5;
-  box-shadow: 0 2px 8px rgba(30, 83, 142, 0.08);
-  transform: translateY(-1px);
 }
 
 .profileButton:active {
-  transform: translateY(0);
+  transform: scale(0.97);
 }
 
 .profileButton:focus-visible {
-  outline: 2px solid rgba(30, 83, 142, 0.4);
+  outline: 2px solid var(--p-blue, #1e538e);
   outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sidebarToggle,
+  .profileButton {
+    transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1),
+      background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .sidebarToggle:hover {
+    background-color: var(--p-blue-pale);
+    border-color: var(--p-blue);
+    color: var(--p-blue);
+  }
+
+  .profileButton:hover {
+    background-color: var(--r-surface-2);
+    border-color: #c5d5e5;
+  }
 }
 
 .profileAvatar {
@@ -194,17 +201,7 @@
   border: 1px solid rgba(30, 83, 142, 0.08);
   background: var(--r-surface);
   box-shadow: 0 12px 30px rgba(30, 83, 142, 0.08);
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-6px);
-  transition: opacity 0.18s ease, transform 0.18s ease;
   z-index: 260;
-}
-
-.profileMenuOpen .profileDropdown {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateY(0);
 }
 
 .profileMenuItem {
@@ -219,11 +216,29 @@
   font-size: 12.5px;
   font-weight: 500;
   text-decoration: none;
-  transition: background 0.14s ease;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
 }
 
-.profileMenuItem:hover {
+.profileMenuItem:active {
   background: var(--r-surface-2);
+}
+
+.profileMenuItem:focus-visible {
+  outline: 2px solid var(--p-blue, #1e538e);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profileMenuItem {
+    transition: background-color 120ms ease;
+  }
+
+  .profileMenuItem:hover {
+    background-color: var(--r-surface-2);
+  }
 }
 
 .profileMenuItemDanger {
@@ -269,18 +284,6 @@
   filter: blur(32px);
   pointer-events: none;
   z-index: 0;
-  animation: floatGlow 8s ease-in-out infinite;
-}
-
-@keyframes floatGlow {
-  0%, 100% {
-    transform: translateY(0) scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: translateY(-15px) scale(1.05);
-    opacity: 0.8;
-  }
 }
 
 .intro::after {
@@ -295,7 +298,6 @@
   filter: blur(36px);
   pointer-events: none;
   z-index: 0;
-  animation: floatGlow 10s ease-in-out infinite reverse;
 }
 
 .eyebrow {
@@ -342,7 +344,30 @@
   line-height: 1.6;
 }
 
+:global(.approve-main) .title {
+  font-family: var(--font-poppins), Poppins, sans-serif;
+  font-size: 2.25rem;
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  color: var(--approve-ink);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+}
+
+:global(.approve-main) .subtitle {
+  margin-top: 6px;
+  color: var(--approve-muted);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
 @media (max-width: 640px) {
+  :global(.approve-main) .title {
+    font-size: 1.875rem;
+  }
+
   .bar {
     flex-wrap: wrap;
     padding: 12px 16px;
@@ -517,6 +542,10 @@
   z-index: 1;
 }
 
+.introActionsCentered {
+  align-self: center;
+}
+
 .introSeniorFriendly .introActions,
 .introActionsSeniorFriendly {
   margin-top: 34px;
@@ -542,6 +571,68 @@
   max-height: 220px;
 }
 
+:global(.chapters-index-page) .intro.introPremium {
+  border-top: 0 !important;
+  border-bottom: 1px solid #274b70 !important;
+  padding: clamp(24px, 3.5vw, 48px) var(--chapters-page-padding) !important;
+  background: #102e50 !important;
+  box-shadow: none;
+}
+
+:global(.chapters-index-page) .introPremium::before,
+:global(.chapters-index-page) .introPremium::after {
+  content: none;
+}
+
+:global(.chapters-index-page) .introContent {
+  flex-direction: row;
+  align-items: center;
+  gap: clamp(24px, 4vw, 64px);
+}
+
+:global(.chapters-index-page) .introLeft {
+  min-width: 0;
+}
+
+:global(.chapters-index-page) .title.titleSeniorFriendly {
+  background: none !important;
+  color: #fff;
+  -webkit-text-fill-color: currentColor !important;
+  font-size: clamp(32px, 3.6vw, 48px) !important;
+}
+
+:global(.chapters-index-page) .titleIconWrap {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border: 1px solid #ffffff38;
+  background: #ffffff14;
+  color: #e4f1ff;
+  box-shadow: none;
+}
+
+:global(.chapters-index-page) .titleIconWrap svg {
+  width: 24px;
+  height: 24px;
+}
+
+:global(.chapters-index-page) .subtitle.subtitleSeniorFriendly {
+  max-width: 52ch;
+  color: #d6e6f7 !important;
+  font-size: 16px !important;
+}
+
+:global(.chapters-index-page) .introIllustration {
+  width: clamp(184px, 23vw, 320px);
+  height: auto;
+}
+
+@media (max-width: 640px) {
+  :global(.chapters-index-page) .introIllustration {
+    display: none;
+  }
+}
+
 @media (max-width: 980px) {
   .introPremium {
     padding: 36px 24px !important;
@@ -559,6 +650,10 @@
     margin-top: 0;
     width: 100%;
   }
+
+  .introActionsCentered {
+    align-self: stretch;
+  }
   
   .introIllustration {
     align-self: center;
@@ -566,5 +661,4 @@
     height: 190px;
   }
 }
-
 

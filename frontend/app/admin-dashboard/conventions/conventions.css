@@ -25,7 +25,7 @@
 }
 
 /* Page header title override */
-.conv-management-page h1 {
+.conv-management-page:not(.convention-index) h1 {
   font-size: max(26px, var(--conv-font-page-title, 26px)) !important;
   font-weight: 700 !important;
 }

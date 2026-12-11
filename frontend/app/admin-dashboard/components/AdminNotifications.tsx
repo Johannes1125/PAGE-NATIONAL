@@ -71,6 +71,7 @@ export default function AdminNotifications({
 }: AdminNotificationsProps) {
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<AdminNotificationItem[]>([]);
@@ -79,10 +80,8 @@ export default function AdminNotifications({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [mountedPanel, setMountedPanel] = useState(false);
-  const [isClosing, setIsClosing] = useState(false);
-  const closeTimerRef = useRef<number | null>(null);
+  const [animatePanel, setAnimatePanel] = useState(false);
   const prevCloseSignalRef = useRef(closeSignal);
-  const closePanelRef = useRef<() => void>(() => undefined);
 
   // Check admin session on mount
   useEffect(() => {
@@ -118,9 +117,9 @@ export default function AdminNotifications({
     try {
       const response = await fetchAllAdminNotifications();
       setItems(response);
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to load notifications:", err);
-      setErrorMessage(err?.message || "Failed to load live notifications.");
+      setErrorMessage(err instanceof Error && err.message ? err.message : "Failed to load live notifications.");
     } finally {
       setIsLoading(false);
     }
@@ -139,29 +138,20 @@ export default function AdminNotifications({
     }
   }, [isAdmin, loadNotifications]);
 
-  const closePanel = useCallback(() => {
-    if (!mountedPanel) return;
+  const closePanel = useCallback((animate = false) => {
+    if (!open) return;
 
+    setAnimatePanel(animate);
     setOpen(false);
-    setIsClosing(true);
     onOpenChange?.(false);
-
-    if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
-    closeTimerRef.current = window.setTimeout(() => {
-      setIsClosing(false);
-      setMountedPanel(false);
-      closeTimerRef.current = null;
-    }, 180);
-  }, [mountedPanel, onOpenChange]);
-
-  closePanelRef.current = closePanel;
+  }, [open, onOpenChange]);
 
   useEffect(() => {
     if (closeSignal === prevCloseSignalRef.current) return;
 
     prevCloseSignalRef.current = closeSignal;
-    closePanelRef.current();
-  }, [closeSignal]);
+    closePanel();
+  }, [closePanel, closeSignal]);
 
   useEffect(() => {
     const onClickOutside = (event: MouseEvent) => {
@@ -171,20 +161,12 @@ export default function AdminNotifications({
       if (!(target instanceof Node)) return;
       if (containerRef.current.contains(target)) return;
 
-      if (mountedPanel && open) {
-        closePanel();
-      }
+      closePanel(true);
     };
 
     document.addEventListener("mousedown", onClickOutside);
     return () => document.removeEventListener("mousedown", onClickOutside);
-  }, [closePanel, mountedPanel, open]);
-
-  useEffect(() => {
-    return () => {
-      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
-    };
-  }, []);
+  }, [closePanel]);
 
   // Derived visible items and unread count from real server data
   const visibleItems = useMemo(() => items.filter((item) => !item.isDeleted), [items]);
@@ -290,10 +272,10 @@ export default function AdminNotifications({
     }
   };
 
-  const openPanel = () => {
+  const openPanel = (animate: boolean) => {
     loadNotifications();
-    if (!mountedPanel) setMountedPanel(true);
-    setIsClosing(false);
+    setMountedPanel(true);
+    setAnimatePanel(animate);
     setOpen(true);
     onOpenChange?.(true);
   };
@@ -333,29 +315,34 @@ export default function AdminNotifications({
   }
 
   return (
-    <div className={styles.wrap} ref={containerRef} data-admin-notifications>
+    <div
+      className={styles.wrap}
+      ref={containerRef}
+      data-admin-notifications
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          event.preventDefault();
+          closePanel();
+          triggerRef.current?.focus();
+        }
+      }}
+    >
       <button
         type="button"
+        ref={triggerRef}
         className={`${styles.button} ${compact ? styles.buttonCompact : ""} ${open ? styles.buttonOpen : ""}`}
-        onMouseDown={(event) => event.stopPropagation()}
-        onClick={() => {
-          if (!mountedPanel) {
-            openPanel();
-            return;
-          }
-          if (open) {
-            closePanel();
-            return;
-          }
-          openPanel();
+        onClick={(event) => {
+          const animate = event.detail > 0;
+          if (open) closePanel(animate);
+          else openPanel(animate);
         }}
         aria-label={
           unreadCount > 0
-            ? `Open admin notifications, ${unreadCount} unread`
-            : "Open admin notifications"
+            ? `Admin notifications, ${unreadCount} unread`
+            : "Admin notifications"
         }
         aria-expanded={open}
-        aria-haspopup="dialog"
+        aria-controls={mountedPanel ? "admin-notifications-panel" : undefined}
       >
         <span className={styles.buttonIcon} aria-hidden="true">
           <Bell size={18} strokeWidth={2} />
@@ -365,8 +352,10 @@ export default function AdminNotifications({
 
       {mountedPanel && (
         <section
-          className={`${styles.panel} ${isClosing ? styles.panelClosing || "" : ""}`}
-          aria-label="Admin notifications menu"
+          className={`${styles.panel} ${open ? styles.panelOpen : ""} ${animatePanel ? styles.panelAnimated : ""}`}
+          id="admin-notifications-panel"
+          aria-label="Admin notifications"
+          inert={!open}
         >
           <header className={styles.head}>
             <div>

@@ -2,9 +2,7 @@
   position: relative;
   min-height: 100vh;
   padding-left: var(--admin-sidebar-width);
-  transition: padding-left 0.26s cubic-bezier(0.4, 0, 0.2, 1);
 }
-
 .shellCollapsed {
   padding-left: var(--admin-sidebar-collapsed-width);
 }
@@ -57,9 +55,4 @@
   :global(.chapters-management-page).shellCollapsed {
     padding-left: 0;
   }
-}
-
-.noTransition,
-.noTransition * {
-  transition: none !important;
 }

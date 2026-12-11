@@ -1,467 +1,600 @@
-"use client";
+﻿"use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createElement, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  CalendarDays,
+  AlertCircle,
+  ArrowLeft,
+  ArrowUpRight,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  UserRound,
+  ClipboardCheck,
   FileText,
-  BookOpen,
-  Check
+  Inbox,
+  MessageSquareText,
+  Paperclip,
+  RotateCw,
+  Search,
 } from "lucide-react";
+import { gooeyToast } from "goey-toast";
+import { Bricolage_Grotesque } from "next/font/google";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
-import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
-import { gooeyToast } from "goey-toast"; 
-import "goey-toast/styles.css";
-import "./approve-post.css";
-import "../admin-dashboard.css";
-
 import { api } from "../../lib/api-client";
+import "./approve-post.css";
 
-type PostStatus = "pending" | "approved" | "rejected";
+const bricolageGrotesque = Bricolage_Grotesque({
+  subsets: ["latin"],
+  weight: "variable",
+  axes: ["opsz"],
+  variable: "--font-bricolage-grotesque",
+  display: "swap",
+});
+
+const PAGE_SIZE = 5;
+const STACKED_LAYOUT = "(max-width: 1100px)";
+
+const dateFormat = new Intl.DateTimeFormat("en-PH", {
+  dateStyle: "medium",
+  timeZone: "Asia/Manila",
+});
+
+const attachmentLabels: Record<string, string> = {
+  featured_image: "Featured image",
+  proof_of_payment: "Proof of payment",
+  supporting: "Supporting file",
+};
+
+const bodyElements = new Set([
+  "b", "blockquote", "br", "code", "dd", "div", "dl", "dt", "em", "h2", "h3", "h4",
+  "h5", "h6", "hr", "i", "li", "ol", "p", "pre", "s", "strong", "sub", "sup", "u", "ul",
+]);
+const omittedElements = new Set(["iframe", "object", "script", "style", "svg", "template"]);
+
+type Attachment = {
+  id: string | number;
+  file_name: string;
+  file_path: string;
+  file_type: string;
+};
 
 type PendingPost = {
-  id: string;
-  date: string;
+  id: string | number;
   title: string;
-  summary: string;
-  author: string;
-  organization: string;
-  category: string;
+  author?: string | null;
+  category?: string | null;
+  created_at: string;
+  excerpt?: string | null;
+  content_html?: string | null;
+  user?: { university?: string | null };
+  attachments?: Attachment[];
 };
 
-type PostModerationState = {
-  status: PostStatus;
-  feedback: string;
-};
+type Decision = "approve" | "decline";
+type QueueState =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "ready"; posts: PendingPost[] };
+
+function categoryOf(post: PendingPost) {
+  return post.category?.trim().toLowerCase() || "general";
+}
+
+function dateLabel(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Date unavailable" : dateFormat.format(date);
+}
+
+function externalUrl(value: string | null) {
+  if (!value) return null;
+
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function renderPostBody(html: string): ReactNode {
+  // Parse in an inert template and rebuild the editor's formatting without its attributes.
+  const template = document.createElement("template");
+  template.innerHTML = html;
+
+  function renderNode(node: ChildNode, index: number): ReactNode {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent;
+    if (!(node instanceof Element)) return null;
+
+    const tag = node.localName;
+    if (omittedElements.has(tag)) return null;
+
+    const children = Array.from(node.childNodes, renderNode);
+    if (tag === "a") {
+      const href = externalUrl(node.getAttribute("href"));
+      if (href) {
+        return <a key={index} href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+      }
+    }
+    if (tag === "img") {
+      const href = externalUrl(node.getAttribute("src"));
+      if (href) {
+        return (
+          <a key={index} href={href} target="_blank" rel="noopener noreferrer">
+            {node.getAttribute("alt") || "Open inline image"}
+          </a>
+        );
+      }
+    }
+    if (!bodyElements.has(tag)) return children;
+    if (tag === "br" || tag === "hr") return createElement(tag, { key: index });
+    return createElement(tag, { key: index }, children);
+  }
+
+  if (!template.content.textContent?.trim() && !template.content.querySelector("img")) return null;
+  return Array.from(template.content.childNodes, renderNode);
+}
 
 export default function ApprovePostPage() {
-  const [pendingPosts, setPendingPosts] = useState<PendingPost[]>([]);
-  const [postStateById, setPostStateById] = useState<Record<string, PostModerationState>>({});
-  const [selectedPostId, setSelectedPostId] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState<PostStatus | "all">("all");
-  const [feedbackInput, setFeedbackInput] = useState("");
+  const [queue, setQueue] = useState<QueueState>({ status: "loading" });
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("all");
+  const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<PendingPost["id"] | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [decision, setDecision] = useState<Decision | null>(null);
+  const [feedback, setFeedback] = useState("");
   const [feedbackError, setFeedbackError] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
+  const [submissionError, setSubmissionError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 4; // 4 items per page
 
-  const detailRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const fetchPending = async () => {
-      try {
-        const response = await api.get('/posts?status=pending');
-        const postsList: PendingPost[] = (response.posts || []).map((post: any) => {
-          const cat = post.category || "general";
-          return {
-            id: post.id.toString(),
-            date: new Date(post.created_at).toLocaleDateString("en-US", {
-              month: "long",
-              day: "numeric",
-              year: "numeric"
-            }),
-            title: post.title,
-            summary: post.excerpt || "No summary provided.",
-            author: post.author || "Institutional Writer",
-            organization: post.user?.university || "Graduate Council Affiliate",
-            category: cat.charAt(0).toUpperCase() + cat.slice(1),
-          };
-        });
-        
-        setPendingPosts(postsList);
-        
-        const initialStates: Record<string, PostModerationState> = {};
-        postsList.forEach((post) => {
-          initialStates[post.id] = { status: "pending", feedback: "" };
-        });
-        setPostStateById(initialStates);
-
-        if (postsList.length > 0) {
-          setSelectedPostId(postsList[0].id);
-        }
-      } catch (err) {
-        console.error("Failed to fetch pending moderation posts", err);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchPending();
-  }, []);
-
-  const filteredPosts = useMemo(
-    () =>
-      pendingPosts.filter((post) => {
-        const status = postStateById[post.id]?.status ?? "pending";
-        const categoryMatch = categoryFilter === "all" || post.category.toLowerCase() === categoryFilter.toLowerCase();
-        const statusMatch = statusFilter === "all" || status === statusFilter;
-        return categoryMatch && statusMatch;
-      }),
-    [categoryFilter, pendingPosts, postStateById, statusFilter],
-  );
-
-  const selectedPost = useMemo(
-    () => filteredPosts.find((post) => post.id === selectedPostId) ?? filteredPosts[0] ?? null,
-    [filteredPosts, selectedPostId],
-  );
-
-  const categories = useMemo(() => {
-    const set = new Set<string>();
-    pendingPosts.forEach((p) => set.add(p.category));
-    return Array.from(set);
-  }, [pendingPosts]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredPosts.length / pageSize));
-
-  const pagedPosts = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredPosts.slice(start, start + pageSize);
-  }, [currentPage, filteredPosts, pageSize]);
-
-  // Logic to limit pagination to exactly 4 visible buttons
-  const visiblePages = useMemo(() => {
-    let start = Math.max(1, currentPage - 1);
-    let end = Math.min(totalPages, start + 3);
-    
-    if (end - start < 3) {
-      start = Math.max(1, end - 3);
-    }
-    
-    const pages = [];
-    for (let i = start; i <= end; i++) {
-      pages.push(i);
-    }
-    return pages;
-  }, [currentPage, totalPages]);
+  const queueHeadingRef = useRef<HTMLHeadingElement>(null);
+  const reviewRef = useRef<HTMLElement>(null);
+  const postHeadingRef = useRef<HTMLHeadingElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const feedbackRef = useRef<HTMLTextAreaElement>(null);
+  const decisionTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const postButtonsRef = useRef(new Map<PendingPost["id"], HTMLButtonElement>());
+  const focusAfterDecision = useRef<"queue" | "post" | null>(null);
 
   useEffect(() => {
-    if (!selectedPost) {
-      setFeedbackInput("");
-      return;
-    }
-    setFeedbackInput(postStateById[selectedPost.id]?.feedback ?? "");
-  }, [postStateById, selectedPost]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [categoryFilter, statusFilter]);
-
-  useEffect(() => {
-    setCurrentPage((page) => Math.min(page, totalPages));
-  }, [totalPages]);
-
-  const handleSelectPost = (postId: string) => {
-    setSelectedPostId(postId);
-    setFeedbackInput(postStateById[postId]?.feedback ?? "");
-    setFeedbackError("");
-
-    // On mobile/tablet the detail panel stacks below the list, so bring
-    // it into view once the user picks a post instead of leaving them
-    // to scroll down and guess whether the selection worked.
-    if (typeof window !== "undefined" && window.innerWidth <= 1080) {
-      requestAnimationFrame(() => {
-        detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    }
-  };
-
-  const handleApprove = async () => {
-    if (!selectedPost || isSubmitting) return;
-    setIsSubmitting(true);
-    setFeedbackError("");
-    try {
-      await api.post(`/posts/${selectedPost.id}/approve`, {});
-      
-      setPostStateById((current) => ({
-        ...current,
-        [selectedPost.id]: {
-          status: "approved",
-          feedback: "",
-        },
-      }));
-
-      gooeyToast.success(`"${selectedPost.title}" approved successfully.`);
-      
-      setPendingPosts((prev) => prev.filter((p) => p.id !== selectedPost.id));
-    } catch (err: any) {
-      setFeedbackError(err.message || "Failed to approve post.");
-      gooeyToast.error(err.message || "Failed to approve post.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleReject = async () => {
-    if (!selectedPost || isSubmitting) return;
-
-    const trimmedFeedback = feedbackInput.trim();
-    if (!trimmedFeedback) {
-      setFeedbackError("Rejection feedback is required.");
-      gooeyToast.error("Rejection feedback is required.");
-      return;
-    }
-
-    setIsSubmitting(true);
-    setFeedbackError("");
-    try {
-      await api.post(`/posts/${selectedPost.id}/reject`, { feedback: trimmedFeedback });
-
-      setPostStateById((current) => ({
-        ...current,
-        [selectedPost.id]: {
-          status: "rejected",
-          feedback: trimmedFeedback,
-        },
-      }));
-
-      gooeyToast.success(`Post rejected. Feedback sent to ${selectedPost.organization}.`);
-
-      setPendingPosts((prev) => prev.filter((p) => p.id !== selectedPost.id));
-    } catch (err: any) {
-      setFeedbackError(err.message || "Failed to reject post.");
-      gooeyToast.error(err.message || "Failed to reject post.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  if (isLoading) {
-    return (
-      <AdminSidebarLayout
-        pageClassName="approve-page"
-        mainClassName="approve-main"
-        title="Post Approval"
-        subtitle="Review and approve posts submitted by the Post Reviewer (Organization Panel)."
-        eyebrow="Admin Panel"
-      >
-        <AdminTypewriterLoader label="Processing Submissions..." />
-      </AdminSidebarLayout>
+    let active = true;
+    api.get<{ posts: PendingPost[] }>("/posts?status=pending").then(
+      ({ posts }) => {
+        if (active) setQueue({ status: "ready", posts: posts ?? [] });
+      },
+      () => {
+        if (active) setQueue({ status: "error" });
+      },
     );
+    return () => { active = false; };
+  }, [loadAttempt]);
+
+  useLayoutEffect(() => {
+    if (focusAfterDecision.current === "post") {
+      postHeadingRef.current?.focus({ preventScroll: true });
+      reviewRef.current?.scrollIntoView({ block: "start" });
+    } else if (focusAfterDecision.current === "queue") {
+      queueHeadingRef.current?.focus();
+    }
+    focusAfterDecision.current = null;
+  }, [queue]);
+
+  const posts = queue.status === "ready" ? queue.posts : [];
+  const categories = Array.from(new Set([
+    ...posts.map(categoryOf),
+    ...(category === "all" ? [] : [category]),
+  ])).sort();
+  const search = query.trim().toLowerCase();
+  const filteredPosts = posts.filter((post) => (
+    (category === "all" || categoryOf(post) === category)
+    && [post.title, post.author, post.user?.university].some((field) => field?.toLowerCase().includes(search))
+  ));
+  const totalPages = Math.max(1, Math.ceil(filteredPosts.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const visiblePosts = filteredPosts.slice(start, start + PAGE_SIZE);
+  const visibleRange = visiblePosts.length === 1
+    ? String(start + 1)
+    : `${start + 1}–${start + visiblePosts.length}`;
+  const selectedPost = visiblePosts.find((post) => post.id === selectedId) ?? visiblePosts[0];
+  const selectedIndex = selectedPost ? filteredPosts.indexOf(selectedPost) : -1;
+  const hasFilters = Boolean(query) || category !== "all";
+
+  function resetFilters() {
+    setQuery("");
+    setCategory("all");
+    setPage(1);
   }
+
+  function reloadQueue() {
+    setReviewOpen(false);
+    setQueue({ status: "loading" });
+    setLoadAttempt((attempt) => attempt + 1);
+    queueHeadingRef.current?.focus();
+  }
+
+  function selectPost(post: PendingPost, fromQueue = false) {
+    setSelectedId(post.id);
+    setReviewOpen(true);
+
+    requestAnimationFrame(() => {
+      if (window.matchMedia(STACKED_LAYOUT).matches) {
+        if (fromQueue) postHeadingRef.current?.focus({ preventScroll: true });
+        reviewRef.current?.scrollIntoView({ block: "start" });
+      } else if (reviewRef.current && reviewRef.current.getBoundingClientRect().top < 96) {
+        reviewRef.current.scrollIntoView({ block: "start" });
+      }
+    });
+  }
+
+  function navigatePost(index: number) {
+    const post = filteredPosts[index];
+    if (!post) return;
+    setPage(Math.floor(index / PAGE_SIZE) + 1);
+    selectPost(post);
+  }
+
+  function returnToQueue() {
+    setReviewOpen(false);
+    requestAnimationFrame(() => {
+      const selectedButton = selectedPost && postButtonsRef.current.get(selectedPost.id);
+      (selectedButton || queueHeadingRef.current)?.focus();
+    });
+  }
+
+  function openDecision(nextDecision: Decision, trigger: HTMLButtonElement) {
+    decisionTriggerRef.current = trigger;
+    setDecision(nextDecision);
+    setFeedback("");
+    setFeedbackError("");
+    setSubmissionError("");
+  }
+
+  useEffect(() => {
+    if (decision && !dialogRef.current?.open) dialogRef.current?.showModal();
+  }, [decision]);
+
+  function closeDecision() {
+    if (isSubmitting) return;
+    dialogRef.current?.close();
+    setDecision(null);
+    decisionTriggerRef.current?.focus();
+  }
+
+  async function submitDecision(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedPost || !decision || isSubmitting) return;
+
+    const note = feedback.trim();
+    if (decision === "decline" && note.length < 5) {
+      setFeedbackError("Enter at least 5 characters of feedback.");
+      feedbackRef.current?.focus();
+      return;
+    }
+
+    const post = selectedPost;
+    setIsSubmitting(true);
+    setSubmissionError("");
+    try {
+      const action = decision === "decline" ? "reject" : "approve";
+      await api.post(`/posts/${post.id}/${action}`, decision === "decline" ? { feedback: note } : {});
+      const nextPost = filteredPosts[selectedIndex + 1] ?? filteredPosts[selectedIndex - 1];
+      const nextIndex = Math.max(0, Math.min(selectedIndex, filteredPosts.length - 2));
+      focusAfterDecision.current = nextPost ? "post" : "queue";
+      setQueue({ status: "ready", posts: posts.filter(({ id }) => id !== post.id) });
+      setPage(Math.floor(nextIndex / PAGE_SIZE) + 1);
+      setSelectedId(nextPost?.id ?? null);
+      setReviewOpen(Boolean(nextPost));
+      dialogRef.current?.close();
+      setDecision(null);
+
+      gooeyToast.success(decision === "approve" ? "Post approved and published." : "Post declined. Feedback saved.");
+    } catch {
+      setSubmissionError(decision === "approve"
+        ? "Couldn’t approve the post. Try again."
+        : "Couldn’t decline the post. Your feedback is still here. Try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  const postBody = selectedPost?.content_html ? renderPostBody(selectedPost.content_html) : null;
+  const isApproval = decision === "approve";
 
   return (
     <AdminSidebarLayout
       pageClassName="approve-page"
-      mainClassName="approve-main"
-      title="Post Approval"
-      subtitle="Review and moderate academic submissions prior to publication."
-      eyebrow="Editorial Dashboard"
+      mainClassName={`approve-main ${bricolageGrotesque.variable}`}
+      title="Approve posts"
+      subtitle="Review submissions before they appear on the PAGE website."
     >
-      <section className="approve-content" style={{ opacity: isSubmitting ? 0.7 : 1, pointerEvents: isSubmitting ? 'none' : 'auto', transition: 'opacity 0.2s ease' }}>
-        {/* Minimal Academic Toolbar */}
-        <div className="approve-toolbar">
-          <div className="approve-toolbar__left">
-            <span className="approve-toolbar__count">
-              Showing <strong>{filteredPosts.length}</strong> submission{filteredPosts.length !== 1 ? 's' : ''}
-            </span>
-          </div>
+      <div className="approve-content">
+        <div
+          className="approve-workspace"
+          data-review-open={reviewOpen && Boolean(selectedPost)}
+          data-has-posts={posts.length > 0}
+        >
+          <section className="approve-queue" aria-labelledby="approve-queue-title">
+            <header className="approve-queue__header">
+              <span className="approve-queue__icon"><Inbox size={21} aria-hidden="true" /></span>
+              <h2 id="approve-queue-title" ref={queueHeadingRef} tabIndex={-1}>Review queue</h2>
+              {queue.status === "ready" && (
+                <span className="approve-queue__count" aria-label={`${posts.length} pending`}>{posts.length}</span>
+              )}
+              {posts.length > 0 && (
+                <button type="button" className="approve-queue__refresh" aria-label="Refresh queue" onClick={reloadQueue}>
+                  <RotateCw size={16} aria-hidden="true" />
+                </button>
+              )}
+            </header>
 
-          <div className="approve-toolbar__filters" role="region" aria-label="Approval filters">
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              aria-label="Filter by Category"
-              className="approve-select"
-            >
-              <option value="all">All Categories</option>
-              {categories.map((c) => (
-                <option key={c} value={c.toLowerCase()}>{c}</option>
-              ))}
-            </select>
-
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as PostStatus | "all")}
-              aria-label="Filter by Status"
-              className="approve-select"
-            >
-              <option value="all">All Statuses</option>
-              <option value="pending">Pending</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Rejected</option>
-            </select>
-          </div>
-        </div>
-
-        <section className="approve-layout">
-          
-          {/* Master List (Research Inbox Style) */}
-          <section className="approve-list" aria-label="Pending post list">
-            {pagedPosts.map((post) => (
-              <article
-                key={post.id}
-                role="button"
-                tabIndex={0}
-                className={`approve-card ${selectedPost?.id === post.id ? "approve-card--active" : ""}`}
-                onClick={() => handleSelectPost(post.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    handleSelectPost(post.id);
-                  }
-                }}
-              >
-                <div className="approve-card__header">
-                  <span className="approve-card__category">{post.category}</span>
-                  <span className={`approve-status-dot approve-status-dot--${postStateById[post.id]?.status ?? "pending"}`} title={postStateById[post.id]?.status}>
-                    {(postStateById[post.id]?.status ?? "pending").toUpperCase()}
-                  </span>
+            {posts.length > 0 && (
+              <>
+                <div className="approve-filters">
+                  <label className="approve-field">
+                    <span className="sr-only">Search by title or author</span>
+                    <Search size={17} aria-hidden="true" />
+                    <input
+                      type="search"
+                      placeholder="Search title or author"
+                      value={query}
+                      onChange={(event) => {
+                        setQuery(event.target.value);
+                        setPage(1);
+                      }}
+                    />
+                  </label>
+                  <label className="approve-field approve-field--category">
+                    <span className="sr-only">Filter by category</span>
+                    <select
+                      value={category}
+                      onChange={(event) => {
+                        setCategory(event.target.value);
+                        setPage(1);
+                      }}
+                    >
+                      <option value="all">All categories</option>
+                      {categories.map((value) => <option key={value} value={value}>{value}</option>)}
+                    </select>
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </label>
                 </div>
 
-                <h2>{post.title}</h2>
-                <p className="approve-card__summary">{post.summary}</p>
-                
-                <div className="approve-card__footer">
-                  <div className="approve-card__meta">
-                    <UserRound size={13} />
-                    <span>{post.author}</span>
-                    <span className="approve-card__divider">•</span>
-                    <CalendarDays size={13} />
-                    <span>{post.date}</span>
-                  </div>
+                <div className="approve-queue__range">
+                  <p role="status">
+                    {filteredPosts.length
+                      ? `${visibleRange} of ${filteredPosts.length} pending`
+                      : "No matching posts"}
+                  </p>
+                  {totalPages > 1 && (
+                    <nav className="approve-pagination" aria-label={`Review queue, page ${currentPage} of ${totalPages}`}>
+                      <button
+                        type="button"
+                        aria-label="Previous page"
+                        disabled={currentPage === 1}
+                        onClick={() => setPage(currentPage - 1)}
+                      >
+                        <ChevronLeft size={18} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Next page"
+                        disabled={currentPage === totalPages}
+                        onClick={() => setPage(currentPage + 1)}
+                      >
+                        <ChevronRight size={18} aria-hidden="true" />
+                      </button>
+                    </nav>
+                  )}
+                  {hasFilters && <button type="button" onClick={resetFilters}>Clear filters</button>}
                 </div>
-              </article>
-            ))}
 
-            {filteredPosts.length === 0 && (
-              <div className="approve-empty-state">
-                <BookOpen size={32} className="approve-empty-icon" />
-                <p>No submissions found in this queue.</p>
-              </div>
+                <ul className="approve-queue__list">
+                  {visiblePosts.map((post) => (
+                    <li key={post.id}>
+                      <button
+                        type="button"
+                        className="approve-post-row"
+                        aria-current={post.id === selectedPost?.id ? "true" : undefined}
+                        aria-controls="approve-post-review"
+                        onClick={() => selectPost(post, true)}
+                        ref={(button) => {
+                          if (button) postButtonsRef.current.set(post.id, button);
+                          else postButtonsRef.current.delete(post.id);
+                        }}
+                      >
+                        <span className="approve-post-row__category">{categoryOf(post)}</span>
+                        <span className="approve-post-row__title">{post.title}</span>
+                        <span className="approve-post-row__metadata">
+                          {post.author && <span>{post.author}</span>}
+                          <span>{dateLabel(post.created_at)}</span>
+                        </span>
+                        <ChevronRight size={17} aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+
+              </>
             )}
           </section>
 
-          {/* Detail Panel (Manuscript Review Style) */}
-          <aside className="approve-detail" ref={detailRef}>
-            <div className="approve-detail__inner">
-              <div className="approve-detail__header">
-                <h3>Manuscript Details</h3>
-                {selectedPost && (
-                  <span className={`approve-status-badge approve-status-badge--${postStateById[selectedPost.id]?.status ?? "pending"}`}>
-                    {(postStateById[selectedPost.id]?.status ?? "pending").toUpperCase()}
-                  </span>
+          {selectedPost ? (
+            <article className="approve-review" id="approve-post-review" aria-labelledby="approve-post-title" ref={reviewRef}>
+              <header className="approve-review__masthead">
+                <div className="approve-review__top">
+                  <button type="button" className="approve-back" onClick={returnToQueue}>
+                    <ArrowLeft size={17} aria-hidden="true" /> Back to queue
+                  </button>
+                  <span className="approve-review__category"><FileText size={16} aria-hidden="true" /> {categoryOf(selectedPost)}</span>
+                  <nav className="approve-post-nav" aria-label="Browse submissions">
+                    <button
+                      type="button"
+                      aria-label="Previous submission"
+                      disabled={selectedIndex === 0}
+                      onClick={() => navigatePost(selectedIndex - 1)}
+                    >
+                      <ChevronLeft size={18} aria-hidden="true" />
+                    </button>
+                    <span role="status">{selectedIndex + 1} of {filteredPosts.length}</span>
+                    <button
+                      type="button"
+                      aria-label="Next submission"
+                      disabled={selectedIndex === filteredPosts.length - 1}
+                      onClick={() => navigatePost(selectedIndex + 1)}
+                    >
+                      <ChevronRight size={18} aria-hidden="true" />
+                    </button>
+                  </nav>
+                </div>
+                <h2 id="approve-post-title" ref={postHeadingRef} tabIndex={-1}>{selectedPost.title}</h2>
+                <dl className="approve-review__metadata">
+                  <div><dt>Submitted by</dt><dd>{selectedPost.author || "Author unavailable"}</dd></div>
+                  {selectedPost.user?.university && <div><dt>Institution</dt><dd>{selectedPost.user.university}</dd></div>}
+                  <div><dt>Submitted on</dt><dd>{dateLabel(selectedPost.created_at)}</dd></div>
+                </dl>
+              </header>
+
+              <div className="approve-review__paper">
+                {selectedPost.excerpt?.trim() && (
+                  <section className="approve-review__summary">
+                    <h3>Summary</h3>
+                    <p>{selectedPost.excerpt}</p>
+                  </section>
+                )}
+
+                <section className="approve-review__body">
+                  <h3>Post content</h3>
+                  {postBody ? <div className="approve-prose">{postBody}</div> : <p>No post content was submitted.</p>}
+                </section>
+
+                {Boolean(selectedPost.attachments?.length) && (
+                  <section className="approve-review__attachments">
+                    <h3>Attachments <span>{selectedPost.attachments?.length}</span></h3>
+                    <ul>
+                      {selectedPost.attachments?.map((file) => {
+                        const href = externalUrl(file.file_path);
+                        const label = attachmentLabels[file.file_type] || "Attachment";
+                        return (
+                          <li key={file.id}>
+                            <Paperclip size={18} aria-hidden="true" />
+                            {href ? (
+                              <a href={href} target="_blank" rel="noopener noreferrer">
+                                {file.file_name || label}
+                                <ArrowUpRight size={16} aria-hidden="true" />
+                              </a>
+                            ) : <span>{file.file_name || label} (link unavailable)</span>}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
                 )}
               </div>
 
-              {!selectedPost && (
-                <div className="approve-empty-text">
-                  Select a manuscript from the queue to review and moderate.
-                </div>
-              )}
-
-              {selectedPost && (
-                <div className="approve-detail__body">
-                  <div className="approve-detail__block">
-                    <p className="approve-detail__label">Title</p>
-                    <p className="approve-detail__title-value">{selectedPost.title}</p>
-                  </div>
-
-                  <div className="approve-detail__row">
-                    <div className="approve-detail__block">
-                      <p className="approve-detail__label">Category</p>
-                      <p className="approve-detail__value capitalize">{selectedPost.category}</p>
-                    </div>
-                    <div className="approve-detail__block">
-                      <p className="approve-detail__label">Submission Date</p>
-                      <p className="approve-detail__value">{selectedPost.date}</p>
-                    </div>
-                  </div>
-
-                  <div className="approve-detail__row">
-                    <div className="approve-detail__block">
-                      <p className="approve-detail__label">Primary Author</p>
-                      <p className="approve-detail__value">{selectedPost.author}</p>
-                    </div>
-                    <div className="approve-detail__block">
-                      <p className="approve-detail__label">Institution / Organization</p>
-                      <p className="approve-detail__value">{selectedPost.organization}</p>
-                    </div>
-                  </div>
-
-                  <div className="approve-detail__block">
-                    <p className="approve-detail__label">Abstract</p>
-                    <p className="approve-detail__abstract">
-                      {selectedPost.summary}
-                    </p>
-                  </div>
-
-                  <div className="approve-detail__block approve-detail__feedback-block">
-                    <p className="approve-detail__label">Editorial Feedback <span className="approve-required">*</span></p>
-                    <textarea
-                      className="approve-feedback"
-                      placeholder="Required if rejecting. Provide actionable feedback to the author/institution."
-                      value={feedbackInput}
-                      disabled={isSubmitting}
-                      onChange={(event) => {
-                        setFeedbackInput(event.target.value);
-                        if (feedbackError) setFeedbackError("");
-                      }}
-                      rows={4}
-                    />
-                    {feedbackError && <p className="approve-error" style={{ color: '#ef4444', fontSize: '0.825rem', marginTop: '0.25rem' }}>{feedbackError}</p>}
-                    {postStateById[selectedPost.id]?.feedback && (
-                      <div className="approve-saved-feedback">
-                        <strong>Previous Feedback:</strong> {postStateById[selectedPost.id].feedback}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="approve-detail__actions">
-                    <button type="button" className="approve-btn approve-btn--accept" disabled={isSubmitting} onClick={handleApprove}>
-                      <Check size={16} /> {isSubmitting ? "Approving..." : "Approve Manuscript"}
-                    </button>
-                    <button type="button" className="approve-btn approve-btn--reject" disabled={isSubmitting} onClick={handleReject}>
-                      {isSubmitting ? "Declining..." : "Request Revisions (Decline)"}
-                    </button>
-                  </div>
-                </div>
+              <footer className="approve-review__actions">
+                <span className="approve-review__status">Awaiting review</span>
+                <button
+                  type="button"
+                  className="approve-button"
+                  onClick={(event) => openDecision("decline", event.currentTarget)}
+                >
+                  <MessageSquareText size={17} aria-hidden="true" /> Decline
+                </button>
+                <button
+                  type="button"
+                  className="approve-button approve-button--primary"
+                  onClick={(event) => openDecision("approve", event.currentTarget)}
+                >
+                  <Check size={18} aria-hidden="true" /> Approve and publish
+                </button>
+              </footer>
+            </article>
+          ) : (
+            <div className={`approve-state${posts.length ? " approve-state--filtered" : ""}`}>
+              {queue.status === "loading" ? (
+                <p role="status"><RotateCw className="approve-spinner" size={19} aria-hidden="true" /> Loading submissions…</p>
+              ) : queue.status === "error" ? (
+                <>
+                  <span className="approve-state__icon"><AlertCircle size={30} aria-hidden="true" /></span>
+                  <h2 role="alert">Couldn’t load submissions</h2>
+                  <p>Try loading the review queue again.</p>
+                  <button type="button" className="approve-button" onClick={reloadQueue}>Try again</button>
+                </>
+              ) : posts.length > 0 ? (
+                <>
+                  <span className="approve-state__icon"><Search size={30} aria-hidden="true" /></span>
+                  <h2>No matching posts</h2>
+                  <p>Try another search or choose a different category.</p>
+                </>
+              ) : (
+                <>
+                  <span className="approve-state__icon"><ClipboardCheck size={31} aria-hidden="true" /></span>
+                  <h2>You’re all caught up</h2>
+                  <p>New submissions will appear here when they’re ready for review.</p>
+                  <button type="button" className="approve-button" onClick={reloadQueue}>
+                    <RotateCw size={16} aria-hidden="true" /> Refresh queue
+                  </button>
+                </>
               )}
             </div>
-          </aside>
-           {/* Pagination — now a sibling, renders AFTER the detail panel in mobile stack */}
-  {filteredPosts.length > 0 && (
-    <nav className="approve-pagination" aria-label="Approve post pagination">
-      <button
-        type="button"
-        className="approve-pagination__nav"
-        onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-        disabled={currentPage === 1 || isSubmitting}
-        aria-label="Previous page"
-      >
-        <ChevronLeft size={16} />
-      </button>
-
-      <div className="approve-pagination__pages">
-        {visiblePages.map((page) => (
-          <button
-            key={page}
-            type="button"
-            className={`approve-pagination__page ${page === currentPage ? "approve-pagination__page--active" : ""}`}
-            onClick={() => setCurrentPage(page)}
-            disabled={isSubmitting}
-            aria-current={page === currentPage ? "page" : undefined}
-          >
-            {page}
-          </button>
-        ))}
+          )}
+        </div>
       </div>
 
-      <button
-        type="button"
-        className="approve-pagination__nav"
-        onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-        disabled={currentPage === totalPages || isSubmitting}
-        aria-label="Next page"
+      <dialog
+        ref={dialogRef}
+        className="approve-dialog"
+        data-decline={decision === "decline"}
+        aria-labelledby="approve-dialog-title"
+        aria-describedby="approve-dialog-description"
+        onCancel={(event) => {
+          event.preventDefault();
+          closeDecision();
+        }}
       >
-        <ChevronRight size={16} />
-      </button>
-    </nav>
-  )}
-        </section>
-      </section>
+        {decision && selectedPost && (
+          <form onSubmit={submitDecision}>
+            <h2 id="approve-dialog-title">{isApproval ? "Approve and publish?" : "Decline this post?"}</h2>
+            <p className="approve-dialog__post">{selectedPost.title}</p>
+            <p id="approve-dialog-description">
+              {isApproval
+                ? "This post will be published immediately on the PAGE website."
+                : "The post will stay off the PAGE website. Your feedback will be saved with the submission."}
+            </p>
+            {!isApproval && (
+              <div className="approve-feedback">
+                <label htmlFor="approve-feedback">Feedback for the author</label>
+                <p id="approve-feedback-hint">Enter at least 5 characters.</p>
+                <textarea
+                  id="approve-feedback"
+                  ref={feedbackRef}
+                  rows={4}
+                  value={feedback}
+                  autoFocus
+                  disabled={isSubmitting}
+                  aria-required="true"
+                  aria-invalid={Boolean(feedbackError)}
+                  aria-describedby={feedbackError ? "approve-feedback-hint approve-feedback-error" : "approve-feedback-hint"}
+                  onChange={(event) => {
+                    setFeedback(event.target.value);
+                    setFeedbackError("");
+                  }}
+                />
+                {feedbackError && <p id="approve-feedback-error" className="approve-error" role="alert">{feedbackError}</p>}
+              </div>
+            )}
+            {submissionError && <p className="approve-error" role="alert">{submissionError}</p>}
+            <div className="approve-dialog__actions">
+              <button type="button" className="approve-button" disabled={isSubmitting} onClick={closeDecision}>Cancel</button>
+              <button type="submit" className={`approve-button ${isApproval ? "approve-button--primary" : "approve-button--decline"}`} disabled={isSubmitting}>
+                {isSubmitting ? (isApproval ? "Publishing…" : "Declining…") : (isApproval ? "Approve and publish" : "Decline post")}
+              </button>
+            </div>
+          </form>
+        )}
+      </dialog>
     </AdminSidebarLayout>
   );
 }

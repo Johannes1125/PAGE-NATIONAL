@@ -1,9 +1,9 @@
-"use client";
+﻿"use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Landmark, EyeOff, Globe } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { EyeOff, Globe, Plus, Search } from "lucide-react";
 import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
 
@@ -18,240 +18,161 @@ import type { Convention } from "./types";
 import { conventionsApi } from "../../lib/api-client";
 import "../admin-dashboard.css";
 import "./conventions.css";
+import "./convention-index.css";
+
+const publicationFilters = [
+  { value: "all", label: "All" },
+  { value: "draft", label: "Drafts" },
+  { value: "published", label: "Published" },
+] as const;
 
 export default function ConventionsPage() {
   const router = useRouter();
-
+  const searchField = useRef<HTMLInputElement>(null);
   const [conventions, setConventions] = useState<Convention[]>([]);
   const [viewMode, setViewMode] = useState<"card" | "list">("card");
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<"all" | Convention["status"]>("all");
+  const [attempt, setAttempt] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Convention | null>(null);
   const [publishTarget, setPublishTarget] = useState<Convention | null>(null);
 
-  const fetchConventions = useCallback(async (showSkeleton = false) => {
-    if (showSkeleton) setIsLoading(true);
-    setError(null);
-
-    try {
-      const res = await conventionsApi.list();
-      if (res?.success && Array.isArray(res.data)) {
-        setConventions(res.data);
-      } else if (res?.success && res.data) {
-        setConventions(Array.isArray(res.data) ? res.data : [res.data]);
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to load conventions.";
-      setError(msg);
-      gooeyToast.error(msg);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    fetchConventions(true);
-  }, [fetchConventions]);
-
-  const handleOpenCreate = () => {
-    router.push("/admin-dashboard/conventions/create");
-  };
-
-  const handleOpenEdit = (convention: Convention) => {
-    router.push(`/admin-dashboard/conventions/${convention.id}/edit`);
-  };
-
-  const handleTogglePublishRequest = (convention: Convention) => {
-    setPublishTarget(convention);
-  };
-
-  const handlePublishConfirm = async () => {
-    if (!publishTarget) return;
-    const isPublished = publishTarget.status === "published";
-    try {
-      const res = isPublished
-        ? await conventionsApi.unpublish(publishTarget.id)
-        : await conventionsApi.publish(publishTarget.id);
-
-      if (res?.success && res.data) {
-        setConventions((prev) =>
-          prev.map((c) => (c.id === publishTarget.id ? res.data : c)),
-        );
-        gooeyToast.success(
-          isPublished
-            ? `"${publishTarget.title}" set to Draft.`
-            : `"${publishTarget.title}" Published ✓`,
-        );
+    let active = true;
+    async function load() {
+      try {
+        const res = await conventionsApi.list();
+        if (!res.success || !res.data) throw new Error(res.message || "The convention directory is unavailable.");
+        if (active) setConventions(Array.isArray(res.data) ? res.data : [res.data]);
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : "The convention directory is unavailable.");
+      } finally {
+        if (active) setIsLoading(false);
       }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to update status.";
-      gooeyToast.error(msg);
-    } finally {
-      setPublishTarget(null);
     }
-  };
+    void load();
+    return () => { active = false; };
+  }, [attempt]);
 
-  const handleDeleteRequest = (convention: Convention) => {
-    setDeleteTarget(convention);
-  };
-
-  const handleDeleteConfirm = async () => {
-    if (!deleteTarget) return;
-
-    try {
-      await conventionsApi.delete(deleteTarget.id);
-      setConventions((prev) => prev.filter((c) => c.id !== deleteTarget.id));
-      gooeyToast.success(`"${deleteTarget.title}" deleted successfully.`);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to delete convention.";
-      gooeyToast.error(msg);
-    } finally {
-      setDeleteTarget(null);
-    }
-  };
-
-  const handleDeleteCancel = () => {
-    setDeleteTarget(null);
-  };
-
-  const headerActionsBlock = (
-    <div className="flex items-center gap-3 flex-wrap">
-      <button
-        type="button"
-        onClick={handleOpenCreate}
-        className="conv-btn conv-btn--primary"
-        style={{ minHeight: "52px", fontSize: "18px", fontWeight: 600, padding: "0 28px", borderRadius: "8px" }}
-        aria-label="Create new convention"
-      >
-        <Plus size={24} strokeWidth={3} aria-hidden="true" />
-        <span>Create New Convention</span>
-      </button>
-    </div>
+  const normalizedQuery = query.trim().toLowerCase();
+  const results = conventions.filter(c =>
+    (status === "all" || c.status === status) &&
+    [c.title, c.convention_number, c.location].some(value => value?.toLowerCase().includes(normalizedQuery))
   );
+  const counts = {
+    all: conventions.length,
+    draft: conventions.filter(c => c.status === "draft").length,
+    published: conventions.filter(c => c.status === "published").length,
+  };
+
+  const actions = {
+    onEdit: (c: Convention) => router.push(`/admin-dashboard/conventions/${c.id}/edit`),
+    onTogglePublish: setPublishTarget,
+    onDelete: setDeleteTarget,
+  };
+
+  async function confirmPublication() {
+    if (!publishTarget) return;
+    const target = publishTarget;
+    setPublishTarget(null);
+    const published = target.status === "published";
+    try {
+      const res = published ? await conventionsApi.unpublish(target.id) : await conventionsApi.publish(target.id);
+      if (!res.success || !res.data) throw new Error(res.message || "Could not update publication status.");
+      setConventions(prev => prev.map(c => c.id === target.id ? res.data : c));
+      gooeyToast.success(published ? `“${target.title}” moved to drafts.` : `“${target.title}” published.`);
+    } catch (err) {
+      gooeyToast.error(err instanceof Error ? err.message : "Could not update publication status.");
+    }
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    try {
+      await conventionsApi.delete(target.id);
+      setConventions(prev => prev.filter(c => c.id !== target.id));
+      gooeyToast.success(`“${target.title}” deleted.`);
+    } catch (err) {
+      gooeyToast.error(err instanceof Error ? err.message : "Could not delete the convention.");
+    }
+  }
+
+  function clearFilters() {
+    setQuery("");
+    setStatus("all");
+    searchField.current?.focus();
+  }
 
   return (
     <>
       <AdminSidebarLayout
-        pageClassName="conv-management-page"
+        pageClassName="conv-management-page convention-index"
         mainClassName="admin-main-content"
-        eyebrow="CONVENTION MANAGEMENT"
-        title="All Conventions"
-        subtitle="Manage all PAGE conventions — create, edit, publish, and track convention records from one centralized dashboard."
-        seniorFriendlyHeader={true}
-        headerActions={headerActionsBlock}
-        titleIcon={<Landmark size={28} strokeWidth={2.2} aria-hidden="true" />}
-        premiumHeader={true}
+        title="Conventions"
+        subtitle="Prepare convention programs, update speakers and venues, and choose which editions appear on the PAGE website."
+        seniorFriendlyHeader
+        premiumHeader
       >
-        <motion.div
-          className="conv-container pb-12"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.25, ease: "easeOut" }}
-        >
-          {isLoading ? (
-            <LoadingSkeleton type={viewMode === "card" ? "cards" : "table"} />
-          ) : error ? (
-            <div className="conv-empty">
-              <h3 className="conv-empty__title">Failed to Load</h3>
-              <p className="conv-empty__subtitle">{error}</p>
-              <div className="conv-empty__actions">
-                <button
-                  type="button"
-                  className="conv-btn conv-btn--primary"
-                  onClick={() => fetchConventions(true)}
-                  style={{ minHeight: "52px", fontSize: "18px", padding: "0 28px" }}
-                >
-                  Try Again
-                </button>
-              </div>
+        <section className="edition-directory" aria-labelledby="edition-directory-title">
+          <header className="edition-directory__header">
+            <div className="edition-directory__title">
+              <h2 id="edition-directory-title">Convention directory</h2>
+              {!isLoading && !error && <span className="edition-count" role="status">
+                <span className="sr-only">Matching conventions </span>{results.length}
+              </span>}
             </div>
-          ) : conventions.length === 0 ? (
-            <EmptyState onCreateConvention={handleOpenCreate} />
-          ) : (
-            <section className="conv-section" aria-label="Conventions list">
-              <div className="flex items-center justify-between gap-4 flex-wrap">
-                <h2 className="conv-section__label">
-                  All Conventions
-                  <span className="ml-3 text-slate-400 text-[16px] font-normal">
-                    ({conventions.length})
-                  </span>
-                </h2>
+            <Link className="edition-create" href="/admin-dashboard/conventions/create"><Plus size={18} aria-hidden="true" /> Create convention</Link>
+          </header>
+          {isLoading ? <LoadingSkeleton /> : error ? (
+            <div className="edition-state" role="alert">
+              <h3>Couldn’t load conventions</h3>
+              <p>{error}</p>
+              <button type="button" onClick={() => { setError(""); setIsLoading(true); setAttempt(value => value + 1); }}>Try again</button>
+            </div>
+          ) : conventions.length === 0 ? <EmptyState /> : (
+            <>
+              <div className="edition-toolbar">
+                <div className="edition-filters" role="group" aria-label="Publication status">
+                  {publicationFilters.map(filter => (
+                    <button key={filter.value} type="button" aria-pressed={status === filter.value} onClick={() => setStatus(filter.value)}>
+                      {filter.label} <span>{counts[filter.value]}</span>
+                    </button>
+                  ))}
+                </div>
+                <label className="edition-search">
+                  <Search size={18} aria-hidden="true" />
+                  <span className="sr-only">Search by title, edition, or venue</span>
+                  <input ref={searchField} type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search title, edition, or venue" />
+                </label>
                 <ViewToggle viewMode={viewMode} onChange={setViewMode} />
               </div>
-
-              <AnimatePresence mode="wait">
-                {viewMode === "card" ? (
-                  <motion.div
-                    key="card-view"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.2, ease: "easeOut" }}
-                    className="conv-grid"
-                  >
-                    {conventions.map((convention) => (
-                      <ConventionCard
-                        key={convention.id}
-                        convention={convention}
-                        onEdit={handleOpenEdit}
-                        onDelete={handleDeleteRequest}
-                        onTogglePublish={handleTogglePublishRequest}
-                      />
-                    ))}
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key="list-view"
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.2, ease: "easeOut" }}
-                  >
-                    <ConventionTable
-                      conventions={conventions}
-                      onEdit={handleOpenEdit}
-                      onDelete={handleDeleteRequest}
-                      onTogglePublish={handleTogglePublishRequest}
-                    />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </section>
+              {results.length === 0 ? (
+                <div className="edition-state">
+                  <h3>No matching conventions</h3>
+                  <p>Try another title, edition, or venue, or clear the publication filter.</p>
+                  <button type="button" onClick={clearFilters}>Clear filters</button>
+                </div>
+              ) : viewMode === "card" ? (
+                <div className="edition-grid">
+                  {results.map(c => <ConventionCard key={c.id} convention={c} {...actions} />)}
+                </div>
+              ) : <ConventionTable conventions={results} {...actions} />}
+            </>
           )}
-        </motion.div>
+        </section>
       </AdminSidebarLayout>
 
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        title="Delete Convention?"
-        message={
-          deleteTarget
-            ? `Are you sure you want to delete "${deleteTarget.title}"? This action cannot be undone.`
-            : ""
-        }
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
-        variant="danger"
-        onConfirm={handleDeleteConfirm}
-        onCancel={handleDeleteCancel}
-      />
-
-      <ConfirmDialog
-        open={publishTarget !== null}
-        title={publishTarget?.status === "published" ? "Unpublish Convention?" : "Publish Convention?"}
-        message={
-          publishTarget
-            ? publishTarget.status === "published"
-              ? `Are you sure you want to unpublish "${publishTarget.title}"? It will be set to Draft.`
-              : `Are you sure you want to publish "${publishTarget.title}"? It will become visible on the public website.`
-            : ""
-        }
-        confirmLabel={publishTarget?.status === "published" ? "Unpublish" : "Publish"}
-        variant="primary"
+      <ConfirmDialog open={Boolean(deleteTarget)} title="Delete convention?" message={`Permanently delete “${deleteTarget?.title}” and its program details?`}
+        confirmLabel="Delete convention" onConfirm={confirmDelete} onCancel={() => setDeleteTarget(null)} />
+      <ConfirmDialog open={Boolean(publishTarget)} title={publishTarget?.status === "published" ? "Unpublish convention?" : "Publish convention?"}
+        message={publishTarget?.status === "published" ? `Move “${publishTarget.title}” to drafts and hide it from the public website?` : `Make “${publishTarget?.title}” visible on the public website?`}
+        confirmLabel={publishTarget?.status === "published" ? "Unpublish" : "Publish"} variant="primary"
         icon={publishTarget?.status === "published" ? <EyeOff size={28} /> : <Globe size={28} />}
-        onConfirm={handlePublishConfirm}
-        onCancel={() => setPublishTarget(null)}
-      />
+        onConfirm={confirmPublication} onCancel={() => setPublishTarget(null)} />
     </>
   );
 }
