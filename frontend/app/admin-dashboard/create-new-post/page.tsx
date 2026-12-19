@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { CalendarDays, Eye, FileUp, Image as ImageIcon, Link2, List, ListOrdered, X, Check, Loader2 } from "lucide-react";
+import { CalendarDays, Eye, FileUp, Image as ImageIcon, Link2, List, ListOrdered, X, Loader2 } from "lucide-react";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
 import { gooeyToast } from "goey-toast"; 
 import "goey-toast/styles.css";
@@ -34,7 +33,6 @@ const referenceTag = (record: PostRecord) => {
 };
 
 export default function CreateNewPostPage() {
-  const router = useRouter();
 
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("article");

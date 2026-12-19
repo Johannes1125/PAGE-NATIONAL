@@ -29,7 +29,7 @@ export default function SecRegistrationPage() {
         day: "numeric",
         year: "numeric",
       });
-    } catch (e) {
+    } catch {
       return dateStr;
     }
   };

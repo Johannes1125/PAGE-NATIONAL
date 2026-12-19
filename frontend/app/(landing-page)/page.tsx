@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import { listActivities } from "./activities/catalog";
 import { api } from "../lib/api-client";
 import "./(home)/home-page.css";
 
@@ -122,55 +122,6 @@ const CalendarIcon = () => (
     <line x1="16" y1="2" x2="16" y2="6" />
     <line x1="8" y1="2" x2="8" y2="6" />
     <line x1="3" y1="10" x2="21" y2="10" />
-  </svg>
-);
-
-const MapPinIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-    <circle cx="12" cy="10" r="3" />
-  </svg>
-);
-
-const PhoneIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.4A2 2 0 0 1 3.6 1.21h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.86a16 16 0 0 0 6 6l.92-.92a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 21.73 16z" />
-  </svg>
-);
-
-const MailIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-    <polyline points="22,6 12,13 2,6" />
-  </svg>
-);
-
-const GlobeIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <circle cx="12" cy="12" r="10" />
-    <line x1="2" y1="12" x2="22" y2="12" />
-    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10z" />
-  </svg>
-);
-
-const FacebookIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
-  </svg>
-);
-
-const LinkedinIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
-    <rect x="2" y="9" width="4" height="12" />
-    <circle cx="4" cy="4" r="2" />
-  </svg>
-);
-
-const MailLargeIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-    <polyline points="22,6 12,13 2,6" />
   </svg>
 );
 
@@ -401,7 +352,7 @@ function MembershipSection() {
               <AwardIcon />
             </div>
             <h3 className="benefit-title">Recognition and Visibility</h3>
-            <p className="benefit-description">Gain recognition and showcase your institution's excellence</p>
+            <p className="benefit-description">Gain recognition and showcase your institution&apos;s excellence</p>
           </div>
         </div>
       </div>
@@ -418,9 +369,8 @@ function NewsEventsSection() {
     let mounted = true;
     async function loadData() {
       try {
-        const [postsRes, eventsRes, conventionsRes] = await Promise.allSettled([
+        const [postsRes, conventionsRes] = await Promise.allSettled([
           api.get<{ success: boolean; posts: any[] }>("/public/posts"),
-          api.get<{ success: boolean; data?: any[]; activities?: any[] }>("/public/activities"),
           api.get<{ success: boolean; data?: any[] }>("/conventions/public")
         ]);
 
@@ -429,15 +379,9 @@ function NewsEventsSection() {
             setPosts(postsRes.value.posts.slice(0, 3));
           }
 
-          let combinedEvents: any[] = [];
-          if (eventsRes.status === "fulfilled" && eventsRes.value) {
-            const list = eventsRes.value.data || eventsRes.value.activities || [];
-            if (Array.isArray(list)) {
-              combinedEvents = combinedEvents.concat(list);
-            }
-          }
+          const combinedEvents = [...listActivities().activities];
           if (conventionsRes.status === "fulfilled" && conventionsRes.value?.data && Array.isArray(conventionsRes.value.data)) {
-            combinedEvents = combinedEvents.concat(conventionsRes.value.data);
+            combinedEvents.push(...conventionsRes.value.data);
           }
           setEvents(combinedEvents.slice(0, 3));
         }
@@ -552,12 +496,12 @@ function NewsEventsSection() {
 
 export default function PAGELandingPage() {
   return (
-    <main className="landing-main">
+    <div className="landing-main">
       <HeroSection />
       <AboutSection />
       <ResourcesSection />
       <MembershipSection />
       <NewsEventsSection />
-    </main>
+    </div>
   );
 }

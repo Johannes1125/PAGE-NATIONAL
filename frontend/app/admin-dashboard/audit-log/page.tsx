@@ -61,90 +61,6 @@ type AuditLogEntry = {
   postData: PostData;
 };
 
-const initialLogs: AuditLogEntry[] = [
-  {
-    id: "log-1042",
-    date: "Jun 01, 2026",
-    time: "14:05 PST",
-    adminName: "National Admin",
-    actionType: "INSTANT PUBLISH",
-    status: "Published",
-    targetEntity: "National Guidelines for 2026 Academic Submissions",
-    logCategory: "instant",
-    postData: {
-      title: "National Guidelines for 2026 Academic Submissions",
-      category: "news",
-      author: "National Admin",
-      date: "2026-06-01T14:00",
-      assigned: "none",
-      visibility: "public",
-      excerpt: "An overview of the new submission guidelines for the upcoming academic year.",
-      contentHtml: "<p>These are the official national guidelines...</p>",
-    }
-  },
-  {
-    id: "log-1041",
-    date: "Jun 01, 2026",
-    time: "11:30 PST",
-    adminName: "Dr. Reyes (Editor)",
-    actionType: "MODERATION",
-    status: "Approved",
-    targetEntity: "Innovative Approaches to Online Education",
-    logCategory: "approval",
-    postData: {
-      title: "Innovative Approaches to Online Education",
-      category: "article",
-      author: "Dr. Elena Rodriguez",
-      date: "2026-05-20T09:00",
-      assigned: "board-a",
-      visibility: "public",
-      excerpt: "A peer-reviewed study examining mentorship challenges...",
-      contentHtml: "<p>Mentorship in online spaces requires...</p>",
-    }
-  },
-  {
-    id: "log-1040",
-    date: "May 31, 2026",
-    time: "09:15 PST",
-    adminName: "System Automation",
-    actionType: "INSTANT PUBLISH",
-    status: "Published",
-    targetEntity: "Annual Symposium 2026",
-    logCategory: "instant",
-    postData: {
-      title: "Annual Symposium 2026",
-      category: "events",
-      author: "IT Infrastructure",
-      date: "2026-06-05T09:00",
-      endDate: "2026-06-07T17:00",
-      assigned: "none",
-      visibility: "public",
-      excerpt: "Join us for the 2026 National Symposium on Scientific Research.",
-      contentHtml: "<p>Please ensure all pending reviews are saved...</p>",
-    }
-  },
-  {
-    id: "log-1039",
-    date: "May 30, 2026",
-    time: "16:45 PST",
-    adminName: "National Admin",
-    actionType: "MODERATION",
-    status: "Approved",
-    targetEntity: "AI-Assisted Literature Mapping",
-    logCategory: "approval",
-    postData: {
-      title: "AI-Assisted Literature Mapping",
-      category: "research",
-      author: "Dr. Angela Reyes",
-      date: "2026-05-18T10:30",
-      assigned: "peer-review",
-      visibility: "members",
-      excerpt: "Explores guided AI workflows for early-stage literature mapping...",
-      contentHtml: "<p>Integrating AI into literature reviews...</p>",
-    }
-  }
-];
-
 type WizardStepId = 1 | 2 | 3;
 const wizardSteps = [
   { id: 1 as WizardStepId, label: "Metadata", description: "Authorship & timeline." },
@@ -268,7 +184,7 @@ export default function AuditLogPage() {
 
   const visiblePages = useMemo(() => {
     let start = Math.max(1, currentPage - 1);
-    let end = Math.min(totalPages, start + 3);
+    const end = Math.min(totalPages, start + 3);
     if (end - start < 3) start = Math.max(1, end - 3);
     const pages = [];
     for (let i = start; i <= end; i++) pages.push(i);
@@ -442,12 +358,6 @@ export default function AuditLogPage() {
       case 'journal': return <BookOpen size={14} />;
       default: return <FileText size={14} />;
     }
-  };
-
-  const formatDateTimeStr = (isoStr: string) => {
-    if (!isoStr) return { date: "—", time: "" };
-    const parts = isoStr.split("T");
-    return { date: parts[0], time: parts[1] ? ` @ ${parts[1]}` : "" };
   };
 
   if (isLoading) {
@@ -639,7 +549,7 @@ export default function AuditLogPage() {
                 <div className="audit-empty-state">
                   <ShieldAlert size={40} className="audit-empty-icon" />
                   <h3>No records found</h3>
-                  <p>Try adjusting your search or filter settings to find what you're looking for.</p>
+                  <p>Try adjusting your search or filter settings to find what you&apos;re looking for.</p>
                 </div>
               )}
             </div>

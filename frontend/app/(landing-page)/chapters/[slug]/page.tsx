@@ -2,9 +2,9 @@
 import { useState, useEffect, use, useMemo } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence, type Variants } from "framer-motion";
-import { chaptersApi } from "../../../lib/api-client";
+import { getPublishedChapter } from "../../../lib/chapters-api";
 import Lightbox from "../../components/Lightbox";
-import { FileText, FileImage, Presentation, Download, Info, Calendar, MapPin, ChevronDown, Award, Users, BookOpen, AlertCircle } from "lucide-react";
+import { FileText, FileImage, Presentation, Download, Calendar, ChevronDown, Award, Users, BookOpen, AlertCircle } from "lucide-react";
 import "./chapter-detail.css";
 
 // ── Detail page animations ──────────────────────────────────────────────────
@@ -68,7 +68,7 @@ export default function ChapterDetailPage({
     async function fetchChapter() {
       try {
         setLoading(true);
-        const res = await chaptersApi.get(slug);
+        const res = await getPublishedChapter(slug);
         if (res.success && res.data) {
           setChapter(res.data);
         } else {
@@ -154,7 +154,7 @@ export default function ChapterDetailPage({
   if (!loading && !chapter) {
     return (
       <>
-        <main className="chapter-detail-error container">
+        <div className="chapter-detail-error container">
           <div className="acts-error" style={{ padding: "120px 0", textAlign: "center" }}>
             <div className="acts-error__icon" style={{ display: "inline-block", color: "var(--accent)", marginBottom: 16 }}><AlertCircle /></div>
             <h1 className="acts-error__title" style={{ fontFamily: "var(--serif)", fontSize: 32, marginBottom: 12 }}>Chapter Not Found</h1>
@@ -165,7 +165,7 @@ export default function ChapterDetailPage({
               Back to Chapters Directory
             </Link>
           </div>
-        </main>
+        </div>
       </>
     );
   }
@@ -188,7 +188,7 @@ export default function ChapterDetailPage({
         </div>
       </section>
 
-      <main style={{ paddingBottom: "100px" }}>
+      <div style={{ paddingBottom: "100px" }}>
         {loading || !chapter ? (
           <DetailSkeleton />
         ) : (
@@ -210,7 +210,7 @@ export default function ChapterDetailPage({
                   {/* Right Column: Key Details */}
                   <div className="ch-hero__content">
                     <h1 className="ch-hero__title">{chapter.title}</h1>
-                    <p className="ch-hero__tagline">"{taglineText}"</p>
+                    <p className="ch-hero__tagline">&quot;{taglineText}&quot;</p>
                     <div className="ch-hero__stats">
                       <div className="ch-hero__stat-pill">
                         <Award size={15} />
@@ -342,10 +342,10 @@ export default function ChapterDetailPage({
                           <div key={act.id} className="ch-activity-item">
                             <div
                               className="ch-activity-item__header"
-                              onClick={() => setExpandedActivity(isExpanded ? null : act.id)}
+                              onClick={() => toggleActivity(act.id)}
                               role="button"
                               tabIndex={0}
-                              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setExpandedActivity(isExpanded ? null : act.id); }}
+                              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleActivity(act.id); }}
                             >
                               <div className="ch-activity-item__title-col">
                                 <span className="ch-activity-badge ch-activity-badge--conference">
@@ -404,10 +404,10 @@ export default function ChapterDetailPage({
                           <div key={ann.id} className="ch-ann-item">
                             <div
                               className="ch-ann-item__header"
-                              onClick={() => setExpandedAnnouncement(isExpanded ? null : ann.id)}
+                              onClick={() => toggleAnnouncement(ann.id)}
                               role="button"
                               tabIndex={0}
-                              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setExpandedAnnouncement(isExpanded ? null : ann.id); }}
+                              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") toggleAnnouncement(ann.id); }}
                             >
                               <div>
                                 <h3 className="ch-ann-item__title">{ann.title}</h3>
@@ -518,7 +518,7 @@ export default function ChapterDetailPage({
             </AnimatePresence>
           </motion.div>
         )}
-      </main>
+      </div>
     </>
   );
 }

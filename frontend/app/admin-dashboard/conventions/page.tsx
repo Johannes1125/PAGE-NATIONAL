@@ -15,7 +15,7 @@ import EmptyState from "./components/EmptyState";
 import LoadingSkeleton from "./components/LoadingSkeleton";
 import ConfirmDialog from "./components/ConfirmDialog";
 import type { Convention } from "./types";
-import { conventionsApi } from "../../lib/api-client";
+import { conventionsApi } from "../../lib/conventions-api";
 import "../admin-dashboard.css";
 import "./conventions.css";
 import "./convention-index.css";

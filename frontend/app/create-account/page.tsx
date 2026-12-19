@@ -46,7 +46,7 @@ export default function CreateAccountPage() {
 
     setIsLoading(true);
     try {
-      const data = await api.post('/register', {
+      await api.post('/register', {
         name,
         email,
         password,

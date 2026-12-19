@@ -20,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 
-import { conventionsApi } from "../../../lib/api-client";
+import { conventionsApi } from "../../../lib/conventions-api";
 import type {
   ConventionFull,
   WizardFormData,

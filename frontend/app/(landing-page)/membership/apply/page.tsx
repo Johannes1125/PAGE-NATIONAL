@@ -6,28 +6,20 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   User,
-  Mail,
-  Phone,
   Building2,
-  MapPin,
   Users,
   UserCheck,
   UserPlus,
-  Upload,
   FileText,
   Trash2,
-  CheckCircle,
   ArrowRight,
   ArrowLeft,
   Briefcase,
   GraduationCap,
   BookOpen,
   ShieldCheck,
-  Download,
   AlertTriangle,
-  FileCheck,
 } from "lucide-react";
-import Navbar from "../../components/Navbar";
 import { ApplicationFormState, MembershipApplication } from "../../../lib/membership-types";
 import {
   createMembershipDraft,
@@ -500,7 +492,6 @@ function ApplyContent() {
   
   const [currentStep, setCurrentStep] = useState(1);
   const [direction, setDirection] = useState<"forward" | "backward">("forward");
-  const [scrolled, setScrolled] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploading, setIsUploading] = useState<Record<string, boolean>>({});
   const [consentChecked, setConsentChecked] = useState(false);
@@ -511,13 +502,6 @@ function ApplyContent() {
 
   /** Respects prefers-reduced-motion for step completion animation */
   const prefersReducedMotion = useReducedMotion() ?? false;
-
-  // 1. Scroll effect
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 30);
-    window.addEventListener("scroll", onScroll);
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
 
   // 2. Load draft application on mount if exists
   useEffect(() => {
@@ -808,7 +792,7 @@ function ApplyContent() {
 
     if (!stepId) return false;
 
-    let stepName = stepId;
+    const stepName = stepId;
     let stepData: Record<string, any> = {};
 
     if (stepId === "profile") {
@@ -1057,14 +1041,6 @@ function ApplyContent() {
     }
   };
 
-  const formatBytes = (bytes?: number) => {
-    if (!bytes) return "";
-    const k = 1024;
-    const sizes = ["Bytes", "KB", "MB"];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-  };
-
   const setField = (field: keyof Omit<ApplicationFormState, "documents">, value: string) => {
     dispatch({ type: "SET_FIELD", field, value });
     if (errors[field]) setErrors((p) => ({ ...p, [field]: null }));
@@ -1205,7 +1181,6 @@ function ApplyContent() {
   if (!draftId) {
     return (
       <div className="apply-page">
-        <Navbar scrolled={scrolled} />
         <div className="af-hero">
           <div className="af-hero__content">
             <h1 className="af-hero__title">PAGE Membership Registration</h1>
@@ -1216,7 +1191,7 @@ function ApplyContent() {
           </div>
         </div>
 
-        <main className="af-main screen-only-wrapper" style={{ padding: "48px 24px 80px", maxWidth: "1200px", margin: "0 auto" }}>
+        <div className="af-main screen-only-wrapper" style={{ padding: "48px 24px 80px", maxWidth: "1200px", margin: "0 auto" }}>
           {/* Section heading */}
           <div style={{ textAlign: "center", marginBottom: "44px" }}>
             <span style={{ display: "inline-block", fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "3px", color: "var(--af-gold)", marginBottom: "12px" }}>
@@ -1278,14 +1253,13 @@ function ApplyContent() {
               );
             })}
           </div>
-        </main>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="apply-page">
-      <Navbar scrolled={scrolled} />
 
       {/* ── Hero ──────────────────────────────────────────────────────── */}
       <div className="af-hero screen-only">
@@ -1317,7 +1291,7 @@ function ApplyContent() {
       </div>
 
       {/* ── Main ──────────────────────────────────────────────────────── */}
-      <main className="af-main screen-only-wrapper" style={{ paddingBottom: "72px" }}>
+      <div className="af-main screen-only-wrapper" style={{ paddingBottom: "72px" }}>
 
         {/* ─ Dossier Tab Banner ─ Replaces amber 'Applying as X' warning ─ */}
         <div className="af-dossier-tab">
@@ -1741,7 +1715,7 @@ function ApplyContent() {
                       <div>
                         <div style={{ border: "1px solid var(--af-border-light)", padding: "16px 20px", borderRadius: "12px", background: "var(--af-cream)", marginBottom: "24px" }}>
                           <p style={{ fontSize: "14px", color: "var(--af-text-muted)", margin: 0, fontWeight: 500 }}>
-                            ℹ️ Individual professional experience is not applicable for Institutional memberships. Please record the institution's professional affiliations below.
+                            ℹ️ Individual professional experience is not applicable for Institutional memberships. Please record the institution&apos;s professional affiliations below.
                           </p>
                         </div>
 
@@ -2784,7 +2758,7 @@ function ApplyContent() {
             </div>
           )}
         </AnimatePresence>
-      </main>
+      </div>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import {
   BadRequestException,
   Logger,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SupabaseService } from '../supabase/supabase.service';
 import { CreateChapterDto } from './dto/create-chapter.dto';
@@ -84,11 +85,16 @@ export class ChaptersService {
       .substring(0, 200);
   }
 
-  private async ensureUniqueSlug(baseSlug: string, excludeId?: string): Promise<string> {
+  private async ensureUniqueSlug(
+    baseSlug: string,
+    excludeId?: string,
+  ): Promise<string> {
     let slug = baseSlug;
     let counter = 0;
     while (true) {
-      const existing = await this.prisma.chapter.findUnique({ where: { slug } });
+      const existing = await this.prisma.chapter.findUnique({
+        where: { slug },
+      });
       if (!existing || existing.id === excludeId) break;
       counter++;
       slug = `${baseSlug}-${counter}`;
@@ -100,9 +106,17 @@ export class ChaptersService {
 
   private validateImageFile(file: Express.Multer.File): void {
     if (!file) throw new BadRequestException('Image file is required.');
-    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif'];
+    const allowed = [
+      'image/jpeg',
+      'image/jpg',
+      'image/png',
+      'image/webp',
+      'image/gif',
+    ];
     if (!allowed.includes(file.mimetype)) {
-      throw new BadRequestException('Invalid image format. Only JPG, PNG, WEBP, GIF are allowed.');
+      throw new BadRequestException(
+        'Invalid image format. Only JPG, PNG, WEBP, GIF are allowed.',
+      );
     }
     if (file.size > 10 * 1024 * 1024) {
       throw new BadRequestException('Image exceeds 10 MB limit.');
@@ -121,7 +135,9 @@ export class ChaptersService {
       'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     ];
     if (!allowed.includes(file.mimetype)) {
-      throw new BadRequestException('Invalid document format. Allowed: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX.');
+      throw new BadRequestException(
+        'Invalid document format. Allowed: PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX.',
+      );
     }
     if (file.size > 20 * 1024 * 1024) {
       throw new BadRequestException('Document exceeds 20 MB limit.');
@@ -130,8 +146,13 @@ export class ChaptersService {
 
   async uploadImage(file: Express.Multer.File) {
     this.validateImageFile(file);
-    const url = await this.supabase.upload(file, 'governance', 'chapters/images');
-    if (!url) throw new BadRequestException('Image upload failed. Please try again.');
+    const url = await this.supabase.upload(
+      file,
+      'governance',
+      'chapters/images',
+    );
+    if (!url)
+      throw new BadRequestException('Image upload failed. Please try again.');
     return {
       success: true,
       data: { url, fileName: file.originalname },
@@ -141,8 +162,15 @@ export class ChaptersService {
 
   async uploadDocument(file: Express.Multer.File) {
     this.validateDocumentFile(file);
-    const url = await this.supabase.upload(file, 'governance', 'chapters/documents');
-    if (!url) throw new BadRequestException('Document upload failed. Please try again.');
+    const url = await this.supabase.upload(
+      file,
+      'governance',
+      'chapters/documents',
+    );
+    if (!url)
+      throw new BadRequestException(
+        'Document upload failed. Please try again.',
+      );
     return {
       success: true,
       data: { url, fileName: file.originalname },
@@ -152,12 +180,17 @@ export class ChaptersService {
 
   // ── Stats ───────────────────────────────────────────────────────────────────
 
-  async getStats() {
+  async getStats(includeUnpublished = false) {
+    const where = includeUnpublished ? {} : { status: 'published' };
     const [total, luzon, visayas, mindanao] = await Promise.all([
-      this.prisma.chapter.count(),
-      this.prisma.chapter.count({ where: { island_group: 'Luzon' } }),
-      this.prisma.chapter.count({ where: { island_group: 'Visayas' } }),
-      this.prisma.chapter.count({ where: { island_group: 'Mindanao' } }),
+      this.prisma.chapter.count({ where }),
+      this.prisma.chapter.count({ where: { ...where, island_group: 'Luzon' } }),
+      this.prisma.chapter.count({
+        where: { ...where, island_group: 'Visayas' },
+      }),
+      this.prisma.chapter.count({
+        where: { ...where, island_group: 'Mindanao' },
+      }),
     ]);
     return {
       success: true,
@@ -168,21 +201,27 @@ export class ChaptersService {
 
   // ── List ────────────────────────────────────────────────────────────────────
 
-  async findAll(query: {
-    search?: string;
-    island_group?: string;
-    region?: string;
-    status?: string;
-    sort?: string;
-    page?: string;
-    limit?: string;
-  }) {
-    const page = Math.max(1, parseInt(query.page || '1', 10));
-    const limit = Math.min(100, Math.max(1, parseInt(query.limit || '10', 10)));
+  async findAll(
+    query: {
+      search?: string;
+      island_group?: string;
+      region?: string;
+      status?: string;
+      sort?: string;
+      page?: string;
+      limit?: string;
+    },
+    includeUnpublished = false,
+  ) {
+    const page = Math.max(1, parseInt(query.page ?? '', 10) || 1);
+    const requestedLimit = parseInt(query.limit ?? '', 10);
+    const limit = Number.isNaN(requestedLimit)
+      ? 10
+      : Math.min(100, Math.max(1, requestedLimit));
     const skip = (page - 1) * limit;
 
     // Build where clause
-    const where: any = {};
+    const where: Prisma.ChapterWhereInput = {};
 
     if (query.search?.trim()) {
       const q = query.search.trim();
@@ -198,30 +237,56 @@ export class ChaptersService {
     if (query.region && query.region !== 'All') {
       where.region = query.region;
     }
-    if (query.status && query.status !== 'All') {
+    if (!includeUnpublished) {
+      where.status = 'published';
+    } else if (query.status && query.status !== 'All') {
       where.status = query.status;
     }
 
     // Build orderBy
-    let orderBy: any = { updated_at: 'desc' };
+    let orderBy: Prisma.ChapterOrderByWithRelationInput;
     switch (query.sort) {
-      case 'name-asc':      orderBy = { title: 'asc' }; break;
-      case 'name-desc':     orderBy = { title: 'desc' }; break;
-      case 'updated-asc':   orderBy = { updated_at: 'asc' }; break;
-      case 'island-asc':    orderBy = { island_group: 'asc' }; break;
-      case 'island-desc':   orderBy = { island_group: 'desc' }; break;
-      case 'region-asc':    orderBy = { region: 'asc' }; break;
-      case 'region-desc':   orderBy = { region: 'desc' }; break;
-      case 'status-asc':    orderBy = { status: 'asc' }; break;
-      case 'status-desc':   orderBy = { status: 'desc' }; break;
-      // officers-asc/desc: requires post-sort since it's a count of relations
-      default:              orderBy = { updated_at: 'desc' };
+      case 'name-asc':
+        orderBy = { title: 'asc' };
+        break;
+      case 'name-desc':
+        orderBy = { title: 'desc' };
+        break;
+      case 'updated-asc':
+        orderBy = { updated_at: 'asc' };
+        break;
+      case 'island-asc':
+        orderBy = { island_group: 'asc' };
+        break;
+      case 'island-desc':
+        orderBy = { island_group: 'desc' };
+        break;
+      case 'region-asc':
+        orderBy = { region: 'asc' };
+        break;
+      case 'region-desc':
+        orderBy = { region: 'desc' };
+        break;
+      case 'status-asc':
+        orderBy = { status: 'asc' };
+        break;
+      case 'status-desc':
+        orderBy = { status: 'desc' };
+        break;
+      case 'officers-asc':
+        orderBy = { officers: { _count: 'asc' } };
+        break;
+      case 'officers-desc':
+        orderBy = { officers: { _count: 'desc' } };
+        break;
+      default:
+        orderBy = { updated_at: 'desc' };
     }
 
     const [chapters, total] = await Promise.all([
       this.prisma.chapter.findMany({
         where,
-        orderBy,
+        orderBy: [orderBy, { id: 'asc' }],
         skip,
         take: limit,
         include: CHAPTER_LIST_INCLUDE,
@@ -229,25 +294,9 @@ export class ChaptersService {
       this.prisma.chapter.count({ where }),
     ]);
 
-    // Handle officers sort in memory (relational count sorts not supported directly in Prisma)
-    let result = chapters;
-    if (query.sort === 'officers-desc' || query.sort === 'officers-asc') {
-      // For officer count sort we fetch all matching records (up to limit) then sort
-      const all = await this.prisma.chapter.findMany({
-        where,
-        include: CHAPTER_LIST_INCLUDE,
-      });
-      all.sort((a, b) =>
-        query.sort === 'officers-desc'
-          ? (b.officers?.length ?? 0) - (a.officers?.length ?? 0)
-          : (a.officers?.length ?? 0) - (b.officers?.length ?? 0),
-      );
-      result = all.slice(skip, skip + limit);
-    }
-
     return {
       success: true,
-      data: result,
+      data: chapters,
       meta: {
         total,
         page,
@@ -260,23 +309,30 @@ export class ChaptersService {
 
   // ── Single ──────────────────────────────────────────────────────────────────
 
-  async findOne(idOrSlug: string) {
+  async findOne(idOrSlug: string, includeUnpublished = false) {
     const chapter = await this.prisma.chapter.findFirst({
       where: {
-        OR: [
-          { id: idOrSlug },
-          { slug: idOrSlug },
-        ],
+        ...(includeUnpublished ? {} : { status: 'published' }),
+        OR: [{ id: idOrSlug }, { slug: idOrSlug }],
       },
       include: CHAPTER_INCLUDE,
     });
-    if (!chapter) throw new NotFoundException(`Chapter with identifier "${idOrSlug}" not found.`);
-    return { success: true, data: chapter, message: 'Chapter retrieved successfully.' };
+    if (!chapter)
+      throw new NotFoundException(
+        `Chapter with identifier "${idOrSlug}" not found.`,
+      );
+    return {
+      success: true,
+      data: chapter,
+      message: 'Chapter retrieved successfully.',
+    };
   }
 
   // ── Create ──────────────────────────────────────────────────────────────────
 
-  private validateOfficers(officers?: { name: string; year_joined: number; year_end?: number }[]) {
+  private validateOfficers(
+    officers?: { name: string; year_joined: number; year_end?: number }[],
+  ) {
     if (!officers) return;
     for (const off of officers) {
       if (off.year_end && Number(off.year_end) < Number(off.year_joined)) {
@@ -353,16 +409,30 @@ export class ChaptersService {
       return ch;
     });
 
-    await this.logActivity(user.id, `Created chapter: ${chapter.title}`, ipAddress);
+    await this.logActivity(
+      user.id,
+      `Created chapter: ${chapter.title}`,
+      ipAddress,
+    );
 
-    return { success: true, data: chapter, message: 'Chapter created successfully.' };
+    return {
+      success: true,
+      data: chapter,
+      message: 'Chapter created successfully.',
+    };
   }
 
   // ── Update ──────────────────────────────────────────────────────────────────
 
-  async update(id: string, dto: UpdateChapterDto, user: { id: bigint }, ipAddress: string) {
+  async update(
+    id: string,
+    dto: UpdateChapterDto,
+    user: { id: bigint },
+    ipAddress: string,
+  ) {
     const existing = await this.prisma.chapter.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException(`Chapter with id "${id}" not found.`);
+    if (!existing)
+      throw new NotFoundException(`Chapter with id "${id}" not found.`);
 
     // Validate region/island_group if provided
     const island_group = dto.island_group ?? existing.island_group;
@@ -400,7 +470,8 @@ export class ChaptersService {
         data: {
           title: dto.title ?? existing.title,
           slug,
-          short_description: dto.short_description ?? existing.short_description,
+          short_description:
+            dto.short_description ?? existing.short_description,
           island_group,
           region,
           overview: dto.overview ?? existing.overview,
@@ -462,15 +533,29 @@ export class ChaptersService {
       return ch;
     });
 
-    await this.logActivity(user.id, `Updated chapter: ${chapter.title}`, ipAddress);
-    return { success: true, data: chapter, message: 'Chapter updated successfully.' };
+    await this.logActivity(
+      user.id,
+      `Updated chapter: ${chapter.title}`,
+      ipAddress,
+    );
+    return {
+      success: true,
+      data: chapter,
+      message: 'Chapter updated successfully.',
+    };
   }
 
   // ── Status Toggle ───────────────────────────────────────────────────────────
 
-  async updateStatus(id: string, dto: ChapterStatusDto, user: { id: bigint }, ipAddress: string) {
+  async updateStatus(
+    id: string,
+    dto: ChapterStatusDto,
+    user: { id: bigint },
+    ipAddress: string,
+  ) {
     const existing = await this.prisma.chapter.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException(`Chapter with id "${id}" not found.`);
+    if (!existing)
+      throw new NotFoundException(`Chapter with id "${id}" not found.`);
 
     const chapter = await this.prisma.chapter.update({
       where: { id },
@@ -481,8 +566,8 @@ export class ChaptersService {
           dto.status === 'published' && existing.status !== 'published'
             ? new Date()
             : dto.status !== 'published'
-            ? null
-            : existing.published_at,
+              ? null
+              : existing.published_at,
       },
     });
 
@@ -491,24 +576,37 @@ export class ChaptersService {
       `${dto.status === 'published' ? 'Published' : 'Unpublished'} chapter: ${chapter.title}`,
       ipAddress,
     );
-    return { success: true, data: chapter, message: `Chapter status updated to "${dto.status}".` };
+    return {
+      success: true,
+      data: chapter,
+      message: `Chapter status updated to "${dto.status}".`,
+    };
   }
 
   // ── Delete ──────────────────────────────────────────────────────────────────
 
   async remove(id: string, user: { id: bigint }, ipAddress: string) {
     const existing = await this.prisma.chapter.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException(`Chapter with id "${id}" not found.`);
+    if (!existing)
+      throw new NotFoundException(`Chapter with id "${id}" not found.`);
 
     await this.prisma.chapter.delete({ where: { id } });
-    await this.logActivity(user.id, `Deleted chapter: ${existing.title}`, ipAddress);
+    await this.logActivity(
+      user.id,
+      `Deleted chapter: ${existing.title}`,
+      ipAddress,
+    );
 
     return { success: true, message: 'Chapter deleted successfully.' };
   }
 
   // ── Activity Logger ─────────────────────────────────────────────────────────
 
-  private async logActivity(userId: bigint, action: string, ipAddress: string): Promise<void> {
+  private async logActivity(
+    userId: bigint,
+    action: string,
+    ipAddress: string,
+  ): Promise<void> {
     try {
       await this.prisma.user_activities.create({
         data: { user_id: userId, action, ip_address: ipAddress },

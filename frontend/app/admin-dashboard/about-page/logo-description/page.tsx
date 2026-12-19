@@ -2,10 +2,9 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Save, Globe, Upload, Trash, Eye, Plus, Archive } from "lucide-react";
+import { ArrowLeft, Globe, Upload, Eye, Plus, Archive } from "lucide-react";
 import AdminSidebarLayout from "../../components/AdminSidebarLayout";
-import { api, PaginatedResponse, PaginationMeta } from "../../../lib/api-client";
-import Pagination from "../components/Pagination";
+import { api } from "../../../lib/api-client";
 import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
 import "../about-page.css";
@@ -81,7 +80,7 @@ export default function LogoDescriptionManagement() {
         initialDescription = section.content || "";
         initialPhilosophy = "";
       }
-    } catch (e) {
+    } catch {
       initialDescription = section.content || "";
       initialPhilosophy = "";
     }
@@ -110,7 +109,7 @@ export default function LogoDescriptionManagement() {
         window.location.href = "/admin-login";
         return;
       }
-    } catch (e) {
+    } catch {
       window.location.href = "/admin-login";
       return;
     }
@@ -140,7 +139,7 @@ export default function LogoDescriptionManagement() {
               setSymbolBreakdown([]);
               setColorPalette([]);
             }
-          } catch (e) {
+          } catch {
             setDescription(secRes.data.content);
             setDesignPhilosophy("");
             setSymbolBreakdown([]);
@@ -478,7 +477,7 @@ export default function LogoDescriptionManagement() {
                 ))}
                 {symbolBreakdown.length === 0 && (
                   <p style={{ fontSize: "14px", color: "var(--r-text-muted)", margin: 0, textAlign: "center", padding: "16px 0" }}>
-                    No symbol breakdown items configured. Click 'Add Symbol' to register one.
+                    No symbol breakdown items configured. Click &apos;Add Symbol&apos; to register one.
                   </p>
                 )}
               </div>
@@ -550,7 +549,7 @@ export default function LogoDescriptionManagement() {
                 ))}
                 {colorPalette.length === 0 && (
                   <p style={{ fontSize: "14px", color: "var(--r-text-muted)", margin: 0, textAlign: "center", padding: "16px 0" }}>
-                    No color palette items configured. Click 'Add Color' to register one.
+                    No color palette items configured. Click &apos;Add Color&apos; to register one.
                   </p>
                 )}
               </div>

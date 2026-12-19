@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { gooeyToast } from "goey-toast";
@@ -29,8 +29,7 @@ import {
   WizardActivityEntry,
   WizardAnnouncementEntry,
 } from "../types";
-import { chaptersApi } from "../../../lib/api-client";
-import { getOfficerAvatar } from "./OfficerPreview";
+import { chaptersApi } from "../../../lib/chapters-api";
 import "./ChapterWizard.css";
 
 // ── REGIONS_MAP — canonical source, matches ChapterToolbar.tsx ───────────────
@@ -373,7 +372,6 @@ export default function ChapterWizard({ mode, chapterId, initialData }: ChapterW
           {step === 4 && (
             <Step4
               data={formData.step4}
-              errors={errors}
               onChange={(s4) => setFormData((f) => ({ ...f, step4: s4 }))}
             />
           )}
@@ -1035,11 +1033,9 @@ function Step3({
 // ═════════════════════════════════════════════════════════════════════════════
 function Step4({
   data,
-  errors,
   onChange,
 }: {
   data: WizardStep4;
-  errors: Record<string, string>;
   onChange: (d: WizardStep4) => void;
 }) {
   const [uploadingActivity, setUploadingActivity] = useState<string | null>(null);

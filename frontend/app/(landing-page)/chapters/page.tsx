@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, Suspense, type KeyboardEvent
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence, type Variants } from "framer-motion";
-import { chaptersApi } from "../../lib/api-client";
+import { listPublishedChapters } from "../../lib/chapters-api";
 import {
   Search,
   Calendar,
@@ -159,10 +159,7 @@ function ChaptersPageContent() {
     async function fetchChapters() {
       try {
         setLoading(true);
-        const res = await chaptersApi.list({ status: "published" });
-        if (res && res.success && Array.isArray(res.data)) {
-          setChapters(res.data as PublishedChapter[]);
-        }
+        setChapters(await listPublishedChapters());
       } catch (err) {
         console.error("Failed to fetch chapters:", err);
       } finally {
@@ -224,7 +221,7 @@ function ChaptersPageContent() {
   const totalInSelectedRegion = regionCounts[activeRegion];
 
   return (
-    <main className="chapters-main">
+    <div className="chapters-main">
       <ChaptersHero />
 
       <section className="cbl-content-section" aria-label="Regional Chapters Directory">
@@ -472,21 +469,21 @@ function ChaptersPageContent() {
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }
 
 export default function ChaptersPage() {
   return (
     <Suspense fallback={
-      <main className="chapters-main">
+      <div className="chapters-main">
         <ChaptersHero />
         <section className="cbl-content-section">
           <div className="cbl-container">
             <SkeletonGrid />
           </div>
         </section>
-      </main>
+      </div>
     }>
       <ChaptersPageContent />
     </Suspense>

@@ -70,7 +70,7 @@ export class ArticlesService {
     if (typeof keywords === 'string') {
       try {
         parsedKeywords = JSON.parse(keywords);
-      } catch (e) {
+      } catch {
         parsedKeywords = [keywords];
       }
     }

@@ -1,5 +1,5 @@
 import { api } from './api-client';
-import { ApplicationFormState, MembershipApplication } from './membership-types';
+import { MembershipApplication } from './membership-types';
 
 export interface MembershipApiResponse<T = any> {
   success: boolean;

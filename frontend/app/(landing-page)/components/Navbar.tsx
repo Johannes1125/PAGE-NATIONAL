@@ -1,5 +1,6 @@
 "use client";
 import "./navbar.css";
+import type { PublishedChapter } from "../chapters/types";
 import { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -30,27 +31,6 @@ const ChevronDownIcon = () => (
 const ChevronRightIcon = () => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <polyline points="9 18 15 12 9 6" />
-  </svg>
-);
-
-const FacebookIconHeader = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
-  </svg>
-);
-
-const LinkedinIconHeader = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" />
-    <rect x="2" y="9" width="4" height="12" />
-    <circle cx="4" cy="4" r="2" />
-  </svg>
-);
-
-const MailIconHeader = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-    <polyline points="22,6 12,13 2,6" />
   </svg>
 );
 
@@ -147,7 +127,7 @@ function NavbarContent({ scrolled }: { scrolled: boolean }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [user, setUser] = useState<any>(null);
-  const [publishedChapters, setPublishedChapters] = useState<any[]>([]);
+  const [publishedChapters, setPublishedChapters] = useState<PublishedChapter[]>([]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -167,12 +147,10 @@ function NavbarContent({ scrolled }: { scrolled: boolean }) {
   // Fetch published chapters for real-time dynamic navbar listings
   useEffect(() => {
     let isMounted = true;
-    import("../../lib/api-client")
-      .then(({ chaptersApi }) => chaptersApi.list({ status: "published" }))
-      .then((res) => {
-        if (isMounted && res && res.success && Array.isArray(res.data)) {
-          setPublishedChapters(res.data);
-        }
+    import("../../lib/chapters-api")
+      .then(({ listPublishedChapters }) => listPublishedChapters())
+      .then((chapters) => {
+        if (isMounted) setPublishedChapters(chapters);
       })
       .catch((err) => {
         console.error("Failed to load chapters for navbar:", err);
@@ -279,7 +257,6 @@ function NavbarContent({ scrolled }: { scrolled: boolean }) {
 
   return (
     <div className="navbar-wrapper">
-
 
       {/* Main Header / Navbar */}
       <header className={`navbar${scrolled ? " navbar--scrolled" : ""}${menuOpen ? " navbar--open" : ""}`}>
@@ -804,10 +781,19 @@ function NavbarContent({ scrolled }: { scrolled: boolean }) {
   );
 }
 
-export default function Navbar(props: { scrolled: boolean }) {
+export default function Navbar() {
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 30);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   return (
     <Suspense fallback={
-      <header className={`navbar${props.scrolled ? " navbar--scrolled" : ""}`}>
+      <header className={`navbar${scrolled ? " navbar--scrolled" : ""}`}>
         <nav className="navbar__inner">
           <div className="navbar__logo">
             <div className="navbar__logo-mark">
@@ -827,7 +813,7 @@ export default function Navbar(props: { scrolled: boolean }) {
         </nav>
       </header>
     }>
-      <NavbarContent {...props} />
+      <NavbarContent scrolled={scrolled} />
     </Suspense>
   );
 }

@@ -29,7 +29,7 @@ export class SupabaseService {
       // Ensure bucket exists (optional, errors silently if unauthorized or already exists)
       try {
         await this.supabaseClient.storage.createBucket(bucket, { public: true });
-      } catch (err: any) {
+      } catch {
         // Silently ignore
       }
 
@@ -37,7 +37,7 @@ export class SupabaseService {
       const uniqueName = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${fileExt}`;
       const filePath = folder ? `${folder}/${uniqueName}` : uniqueName;
 
-      const { data, error } = await this.supabaseClient.storage
+      const { error } = await this.supabaseClient.storage
         .from(bucket)
         .upload(filePath, file.buffer, {
           contentType: file.mimetype,

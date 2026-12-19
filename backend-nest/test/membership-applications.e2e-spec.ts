@@ -53,7 +53,7 @@ describe('MembershipApplications (e2e)', () => {
         await prisma.membershipApplication.delete({
           where: { id: appId },
         });
-      } catch (err) {
+      } catch {
         // Ignore if already deleted
       }
     }

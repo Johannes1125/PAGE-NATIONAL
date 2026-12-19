@@ -51,8 +51,8 @@ export class BirCertificationsService {
     ipAddress: string,
   ) {
     let imageUrl: string | null = dto.imageUrl || null;
-    let imagePublicId: string | null = null;
-    let receiptUrl: string | null = dto.receiptUrl || null;
+    const imagePublicId: string | null = null;
+    const receiptUrl: string | null = dto.receiptUrl || null;
 
     if (file) {
       this.validateFile(file);
@@ -175,8 +175,8 @@ export class BirCertificationsService {
     }
 
     let imageUrl = dto.imageUrl !== undefined ? dto.imageUrl : existing.imageUrl;
-    let receiptUrl = dto.receiptUrl !== undefined ? dto.receiptUrl : existing.receiptUrl;
-    let imagePublicId = existing.imagePublicId;
+    const receiptUrl = dto.receiptUrl !== undefined ? dto.receiptUrl : existing.receiptUrl;
+    const imagePublicId = existing.imagePublicId;
 
     if (file) {
       this.validateFile(file);

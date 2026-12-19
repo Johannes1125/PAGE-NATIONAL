@@ -2,9 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import {
-  Save,
   Globe,
   Plus,
   Trash,
@@ -20,7 +18,6 @@ import {
   Underline,
   Eye,
   X,
-  ArrowLeft,
   ChevronLeft,
   Cloud,
   AlertTriangle,
@@ -295,9 +292,6 @@ export default function CblInformationManagement() {
   const [showDeletePDFModal, setShowDeletePDFModal] = useState(false);
   const [showDeleteArticleModal, setShowDeleteArticleModal] = useState<string | null>(null);
 
-  const [sortBy, setSortBy] = useState<string>("number-asc");
-  const [filterBy, setFilterBy] = useState<string>("all");
-  const [expandedArticles, setExpandedArticles] = useState<Record<string, boolean>>({});
   const [selectedArticleIds, setSelectedArticleIds] = useState<string[]>([]);
   const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
   const [showPublishModal, setShowPublishModal] = useState(false);
@@ -307,7 +301,6 @@ export default function CblInformationManagement() {
     generalDescription !== (governanceDoc?.general_description || "");
 
   const isPublishButtonDisabled = (section?.status === "published") && !hasUnsavedGeneralInfoChanges;
-
 
   // ── DATA LOADING ─────────────────────────────────────────────────────────
 
@@ -420,7 +413,6 @@ export default function CblInformationManagement() {
 
   const handleCloseDrawer = () => setIsDrawerOpen(false);
 
-
   const handleSaveArticle = async () => {
     if (!articleNumber.trim() || !articleName.trim() || !articleDescription.replace(/<[^>]*>/g, "").trim()) {
       gooeyToast.error("Article Number, Name, and Description are required.");
@@ -462,7 +454,7 @@ export default function CblInformationManagement() {
         setShowDeleteArticleModal(null);
         gooeyToast.success("Article archived successfully!");
       }
-    } catch (err: any) {
+    } catch {
       gooeyToast.error("Failed to archive article.");
     } finally { setIsSaving(false); }
   };
@@ -488,7 +480,7 @@ export default function CblInformationManagement() {
         res = await api.postMultipart("/about-page/cbl/governance", formData);
       }
       if (res.success) { setGovernanceDoc(res.data); gooeyToast.success("Governance PDF linked successfully!"); }
-    } catch (err: any) {
+    } catch {
       gooeyToast.error("Failed to upload governance document PDF.");
     } finally { setIsUploading(false); }
   };
@@ -510,93 +502,17 @@ export default function CblInformationManagement() {
     }
   };
 
-  // ── PUBLISH ──────────────────────────────────────────────────────────────
-
-  const handlePublishToggle = async (publish: boolean) => {
-    setIsSaving(true);
-    try {
-      if (title.trim() === "" || generalDescription.replace(/<[^>]*>/g, "").trim() === "") {
-        gooeyToast.error("CBL Title and General Description are required.");
-        setIsSaving(false);
-        return;
-      }
-
-      if (hasUnsavedGeneralInfoChanges) {
-        let res;
-        if (governanceDoc?.id) {
-          res = await api.patch(`/about-page/cbl/governance/${governanceDoc.id}`, {
-            title, general_description: generalDescription,
-          });
-        } else {
-          res = await api.post("/about-page/cbl/governance", {
-            title: title || "Constitution and By-Laws",
-            general_description: generalDescription || "",
-          });
-        }
-        if (!res.success) {
-          throw new Error("Failed to save general information.");
-        }
-        setGovernanceDoc(res.data);
-      }
-
-      const endpoint = `/about-page/sections/cbl_information/${publish ? "publish" : "unpublish"}`;
-      const res = await api.post(endpoint, {});
-      if (res.success) {
-        setSection(res.data);
-        gooeyToast.success(publish ? "CBL content published!" : "Saved as draft.");
-        router.push("/admin-dashboard/about-page");
-      }
-    } catch (err: any) {
-      console.error("Failed to update status:", err);
-      gooeyToast.error(err.message || "Failed to update publication status.");
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
   // ── HELPERS ──────────────────────────────────────────────────────────────
 
   const formatFileSize = (bytes?: number) => !bytes ? "—" : `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   const formatDate = (dateStr?: string) => !dateStr ? "—" :
     new Date(dateStr).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" });
 
-  const getArticleVersion = (art: CBLArticle) => {
-    const date = new Date(art.updated_at);
-    const major = 1;
-    const minor = (date.getMonth() + date.getDate()) % 10;
-    return `v${major}.${minor}`;
-  };
-
+  const query = searchQueryTable.toLowerCase();
   const filteredArticles = articles
-    .filter((a) => {
-      const matchSearch =
-        a.article_number.toLowerCase().includes(searchQueryTable.toLowerCase()) ||
-        a.article_name.toLowerCase().includes(searchQueryTable.toLowerCase());
-
-      if (!matchSearch) return false;
-
-      if (filterBy === "recent") {
-        const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
-        return new Date(a.updated_at).getTime() > thirtyDaysAgo;
-      }
-
-      return true;
-    })
-    .sort((a, b) => {
-      if (sortBy === "number-asc") {
-        return a.sort_order - b.sort_order;
-      }
-      if (sortBy === "number-desc") {
-        return b.sort_order - a.sort_order;
-      }
-      if (sortBy === "name-asc") {
-        return a.article_name.localeCompare(b.article_name);
-      }
-      if (sortBy === "updated-desc") {
-        return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
-      }
-      return 0;
-    });
+    .filter(article => article.article_number.toLowerCase().includes(query) ||
+      article.article_name.toLowerCase().includes(query))
+    .sort((a, b) => a.sort_order - b.sort_order);
 
   // ── LOADING ──────────────────────────────────────────────────────────────
 
@@ -626,21 +542,6 @@ export default function CblInformationManagement() {
     color: "#0f172a",
     marginBottom: 6,
     letterSpacing: "0.01em",
-    fontFamily: "var(--font-body)",
-  };
-
-  const inputStyle: React.CSSProperties = {
-    width: "100%",
-    height: T.inputH,
-    padding: "0 12px",
-    border: "1px solid var(--r-border-mid)",
-    borderRadius: 10,
-    fontSize: T.fs_base,
-    color: "var(--r-text)",
-    outline: "none",
-    boxSizing: "border-box",
-    background: "var(--r-surface)",
-    transition: "border-color 0.15s, box-shadow 0.15s",
     fontFamily: "var(--font-body)",
   };
 
@@ -1664,7 +1565,6 @@ export default function CblInformationManagement() {
         </>
       )}
 
-
       {/* ── CUSTOM CONFIRM DELETE PDF MODAL ─────────────────────────────────── */}
       {showDeletePDFModal && (
         <>
@@ -1917,7 +1817,7 @@ export default function CblInformationManagement() {
                     setSelectedArticleIds([]);
                     setShowBulkDeleteModal(false);
                     gooeyToast.success("Selected articles archived successfully!");
-                  } catch (err) {
+                  } catch {
                     gooeyToast.error("Failed to archive some articles.");
                   } finally {
                     setIsSaving(false);

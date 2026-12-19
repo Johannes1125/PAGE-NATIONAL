@@ -11,7 +11,7 @@ import AdminSidebarLayout from "../../../components/AdminSidebarLayout";
 import ConventionWizard from "../../components/ConventionWizard";
 import "../../components/ConventionWizard.css";
 import type { ConventionFull } from "../../types";
-import { conventionsApi } from "../../../../lib/api-client";
+import { conventionsApi } from "../../../../lib/conventions-api";
 import "../../conventions.css";
 
 function useAdminAuth(router: ReturnType<typeof useRouter>) {

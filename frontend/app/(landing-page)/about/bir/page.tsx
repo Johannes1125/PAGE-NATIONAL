@@ -33,7 +33,7 @@ export default function BirCertificationPage() {
         day: "numeric",
         year: "numeric",
       });
-    } catch (e) {
+    } catch {
       return dateStr;
     }
   };

@@ -1,7 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException, ConflictException, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
-import { CreateSectionDto } from './dto/create-section.dto';
 import { UpdateSectionDto } from './dto/update-section.dto';
 import { CreateOfficerDto } from './dto/create-officer.dto';
 import { UpdateOfficerDto } from './dto/update-officer.dto';
@@ -32,7 +31,7 @@ export class AboutPageService implements OnModuleInit {
           title: 'Constitution and By-Laws',
         },
       });
-    } catch (e) {
+    } catch {
       // Ignore if database is not seeded/migrated yet
     }
   }

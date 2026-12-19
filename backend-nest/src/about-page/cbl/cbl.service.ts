@@ -417,7 +417,7 @@ export class CblService {
     if (section && section.content) {
       try {
         currentContent = JSON.parse(section.content);
-      } catch (e) {
+      } catch {
         currentContent = {};
       }
     }

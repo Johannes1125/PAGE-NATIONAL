@@ -1,172 +1,81 @@
 #!/usr/bin/env node
 
-const { execSync, spawn, spawnSync } = require('child_process');
-const fs = require('fs');
-const path = require('path');
+const { execSync, spawn, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const { parseEnv } = require('node:util');
+const { createInterface } = require('node:readline');
 
-// Colors
-const colors = {
-  green: '\x1b[92m',
-  aqua: '\x1b[96m',
-  yellow: '\x1b[93m',
-  red: '\x1b[91m',
-  reset: '\x1b[0m',
-  bold: '\x1b[1m'
-};
+const backend = path.join(__dirname, 'backend-nest');
+const frontend = path.join(__dirname, 'frontend');
+const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
-console.clear();
-console.log(`${colors.aqua}======================================================================${colors.reset}`);
-console.log(`${colors.aqua}${colors.bold}             PAGE National - Fullstack Dev Server Launcher            ${colors.reset}`);
-console.log(`${colors.aqua}======================================================================${colors.reset}\n`);
+function checkEnvironment() {
+  const env = path.join(backend, '.env');
+  if (!fs.existsSync(env) && !process.env.DATABASE_URL) {
+    fs.copyFileSync(path.join(backend, '.env.example'), env, fs.constants.COPYFILE_EXCL);
+    console.log('Created backend-nest/.env from the development template.');
+  }
 
-console.log(`${colors.aqua}[1/3] Checking System Requirements...${colors.reset}`);
-
-// Check Node
-try {
-  const nodeVer = execSync('node -v').toString().trim();
-  console.log(`${colors.green} ✔ Node.js is installed (${nodeVer})${colors.reset}`);
-} catch (e) {
-  console.log(`${colors.red}[ERROR] Node.js is not installed or not in your PATH.${colors.reset}`);
-  process.exit(1);
-}
-
-console.log(`\n${colors.aqua}[2/3] Verifying NestJS Backend...${colors.reset}`);
-
-const backendDir = path.join(__dirname, 'backend-nest');
-const envPath = path.join(backendDir, '.env');
-const envExamplePath = path.join(backendDir, '.env.example');
-
-if (!fs.existsSync(envPath)) {
-  if (fs.existsSync(envExamplePath)) {
-    console.log(`${colors.yellow} ⚠ backend-nest/.env not found. Copying .env.example...${colors.reset}`);
-    fs.copyFileSync(envExamplePath, envPath);
-    console.log(`${colors.green} ✔ Created backend-nest/.env successfully.${colors.reset}`);
-  } else {
-    console.log(`${colors.red} [ERROR] backend-nest/.env and .env.example are missing.${colors.reset}`);
+  const local = fs.existsSync(env) ? parseEnv(fs.readFileSync(env, 'utf8')) : {};
+  if (!(process.env.DATABASE_URL ?? local.DATABASE_URL)?.trim()) {
+    console.error('Set DATABASE_URL in backend-nest/.env or your shell, then run node run.js again.');
     process.exit(1);
   }
-} else {
-  console.log(`${colors.green} ✔ backend-nest/.env exists.${colors.reset}`);
 }
 
-const nodeModulesDir = path.join(backendDir, 'node_modules');
-if (!fs.existsSync(nodeModulesDir)) {
-  console.log(`${colors.yellow} ⚠ backend-nest/node_modules is missing. Installing npm dependencies...${colors.reset}`);
-  try {
-    execSync(process.platform === 'win32' ? 'npm.cmd install' : 'npm install', { cwd: backendDir, stdio: 'inherit' });
-    console.log(`${colors.green} ✔ NestJS dependencies installed.${colors.reset}`);
-  } catch (e) {
-    console.log(`${colors.red} [ERROR] npm install in backend-nest failed.${colors.reset}`);
-    process.exit(1);
-  }
-} else {
-  console.log(`${colors.green} ✔ NestJS dependencies already installed.${colors.reset}`);
+function installIfMissing(cwd) {
+  if (fs.existsSync(path.join(cwd, 'node_modules'))) return;
+  console.log('Installing dependencies in ' + path.basename(cwd));
+  execSync(npm + ' ci', { cwd, stdio: 'inherit' });
 }
 
-console.log(`\n${colors.aqua}[3/3] Verifying Next.js Frontend...${colors.reset}`);
-
-const frontendDir = path.join(__dirname, 'frontend');
-const frontendNodeModulesDir = path.join(frontendDir, 'node_modules');
-
-if (!fs.existsSync(frontendNodeModulesDir)) {
-  console.log(`${colors.yellow} ⚠ frontend/node_modules is missing. Installing npm dependencies...${colors.reset}`);
-  try {
-    execSync(process.platform === 'win32' ? 'npm.cmd install' : 'npm install', { cwd: frontendDir, stdio: 'inherit' });
-    console.log(`${colors.green} ✔ Frontend dependencies installed.${colors.reset}`);
-  } catch (e) {
-    console.log(`${colors.red} [ERROR] npm install in frontend failed.${colors.reset}`);
-    process.exit(1);
-  }
-} else {
-  console.log(`${colors.green} ✔ Frontend dependencies already installed.${colors.reset}`);
-}
-
-console.log(`\n${colors.aqua}Launching Servers in this terminal...${colors.reset}`);
-
-// Spawning both processes inline in the current terminal window
-const backendProcess = spawn(process.platform === 'win32' ? 'npm.cmd run start:dev' : 'npm run start:dev', {
-  cwd: backendDir,
-  shell: true
-});
-
-const frontendProcess = spawn(process.platform === 'win32' ? 'npm.cmd run dev' : 'npm run dev', {
-  cwd: frontendDir,
-  shell: true
-});
-
-console.log(`${colors.aqua}======================================================================${colors.reset}`);
-console.log(`${colors.green}${colors.bold}            PAGE National is booting up!${colors.reset}`);
-console.log(`${colors.aqua}======================================================================${colors.reset}`);
-console.log(`  - NestJS Backend (API):   ${colors.bold}${colors.aqua}http://localhost:8000${colors.reset}`);
-console.log(`  - Next.js Frontend UI:    ${colors.bold}${colors.aqua}http://localhost:3000${colors.reset}`);
-console.log(`${colors.aqua}======================================================================${colors.reset}`);
-console.log(`${colors.yellow}Press Ctrl+C to stop both servers.${colors.reset}\n`);
-
-// Helper to pipe and prefix stream outputs
-const handleStream = (prefix, color, stream) => {
-  let buffer = '';
-  stream.on('data', (data) => {
-    buffer += data.toString();
-    const lines = buffer.split('\n');
-    buffer = lines.pop();
-    lines.forEach(line => {
-      const cleanLine = line.replace(/\r$/, '');
-      if (cleanLine.trim()) {
-        console.log(`${color}[${prefix}]${colors.reset} ${cleanLine}`);
-      }
-    });
+function start(cwd, script) {
+  const name = path.basename(cwd);
+  const child = spawn(npm + ' run ' + script, {
+    cwd,
+    shell: true,
+    detached: process.platform !== 'win32',
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
-};
+  for (const stream of [child.stdout, child.stderr]) {
+    const output = stream === child.stderr ? process.stderr : process.stdout;
+    createInterface({ input: stream }).on('line', line => {
+      output.write('[' + name + '] ' + line + '\n');
+    });
+  }
+  child.on('error', error => {
+    console.error('Failed to start ' + name, error);
+    shutdown(1);
+  });
+  child.on('exit', code => shutdown(code ?? 1));
+  return child;
+}
 
-handleStream('Backend', colors.yellow, backendProcess.stdout);
-handleStream('Backend Error', colors.red, backendProcess.stderr);
-handleStream('Frontend', colors.green, frontendProcess.stdout);
-handleStream('Frontend Error', colors.red, frontendProcess.stderr);
-
-// Safe kill helper using taskkill on Windows to ensure child tree termination
-const killProcess = (proc) => {
-  if (proc && proc.pid) {
-    try {
-      if (process.platform === 'win32') {
-        spawnSync('taskkill', ['/pid', proc.pid, '/f', '/t'], { stdio: 'ignore' });
-      } else {
-        proc.kill();
+function shutdown(code) {
+  if (stopping) return;
+  stopping = true;
+  for (const child of servers) {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) continue;
+    if (process.platform === 'win32') {
+      spawnSync('taskkill', ['/pid', String(child.pid), '/f', '/t'], { stdio: 'ignore' });
+    } else {
+      // Terminate the shell, npm and the dev server in the same process group.
+      try {
+        process.kill(-child.pid, 'SIGTERM');
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error;
       }
-    } catch (e) {
-      // Process might already be dead
     }
   }
-};
+  process.exitCode = code;
+}
 
-let isShuttingDown = false;
-const shutdown = (code) => {
-  if (isShuttingDown) return;
-  isShuttingDown = true;
-  console.log(`\n${colors.yellow}Shutting down dev servers...${colors.reset}`);
-  
-  killProcess(backendProcess);
-  killProcess(frontendProcess);
-  
-  process.exit(code || 0);
-};
+checkEnvironment();
+installIfMissing(backend);
+installIfMissing(frontend);
 
-backendProcess.on('close', (code) => {
-  if (!isShuttingDown) {
-    console.log(`\n${colors.red}[Backend] Process exited with code ${code}${colors.reset}`);
-    shutdown(code);
-  }
-});
-
-frontendProcess.on('close', (code) => {
-  if (!isShuttingDown) {
-    console.log(`\n${colors.red}[Frontend] Process exited with code ${code}${colors.reset}`);
-    shutdown(code);
-  }
-});
-
+let stopping = false;
+const servers = [start(backend, 'start:dev'), start(frontend, 'dev')];
 process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
-process.on('exit', () => {
-  killProcess(backendProcess);
-  killProcess(frontendProcess);
-});

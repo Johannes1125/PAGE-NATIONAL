@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Edit2, Trash2, FileText } from "lucide-react";
+import { Edit2, Trash2, FileText } from "lucide-react";
 
 interface BirCertification {
   id: string;
@@ -39,7 +39,7 @@ export default function BirCertificationTable({
         day: "numeric",
         year: "numeric",
       });
-    } catch (e) {
+    } catch {
       return dateStr;
     }
   };

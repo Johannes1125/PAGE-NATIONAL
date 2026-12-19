@@ -1,23 +1,12 @@
 "use client";
-import Navbar from "../../components/Navbar";
-import { useState, useEffect } from "react";
 import Link from "next/link";
-import { BookOpen, FileText, CheckCircle, HelpCircle, Download, ArrowRight, Layers, FileSignature } from "lucide-react";
+import { FileText, CheckCircle, Download, Layers, FileSignature } from "lucide-react";
 import "../journals.css";
 
 export default function SubmissionGuidelinesPage() {
-  const [scrolled, setScrolled] = useState(false);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 30);
-    window.addEventListener("scroll", onScroll);
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
   return (
     <>
-      <Navbar scrolled={scrolled} />
-      <main style={{ minHeight: "100vh", background: "#060b13", paddingBottom: "80px" }}>
+      <div style={{ minHeight: "100vh", background: "#060b13", paddingBottom: "80px" }}>
         
         {/* Hero Banner */}
         <section className="journals-hero" style={{ padding: "112px 0 48px" }}>
@@ -65,7 +54,7 @@ export default function SubmissionGuidelinesPage() {
                 <ul style={{ fontSize: "14px", color: "rgba(255, 255, 255, 0.7)", lineHeight: 1.8, paddingLeft: "20px", display: "flex", flexDirection: "column", gap: "8px" }}>
                   <li><strong>File Format:</strong> Microsoft Word (.doc or .docx) only.</li>
                   <li><strong>Length:</strong> 4,000 to 6,000 words, including references and abstract.</li>
-                  <li><strong>Abstract:</strong> A single paragraph of 150 to 250 words, summarising the study's scope, methodology, results, and implications.</li>
+                  <li><strong>Abstract:</strong> A single paragraph of 150 to 250 words, summarising the study&apos;s scope, methodology, results, and implications.</li>
                   <li><strong>Keywords:</strong> 3 to 5 relevant terms listed below the abstract.</li>
                   <li><strong>Font:</strong> Times New Roman, 12 pt size, double-spaced.</li>
                   <li><strong>Margins:</strong> 1 inch (2.54 cm) on all sides.</li>
@@ -209,7 +198,7 @@ export default function SubmissionGuidelinesPage() {
 
           </div>
         </section>
-      </main>
+      </div>
     </>
   );
 }

@@ -33,20 +33,14 @@ export default function DonutChart({
   const cx = size / 2;
   const cy = size / 2;
 
-  let cumulative = 0;
-  const arcs = segments.map((seg, i) => {
-    const percent = total > 0 ? seg.value / total : 0;
+  const arcs = [];
+  let dashOffset = 0;
+  for (const [index, segment] of segments.entries()) {
+    const percent = total > 0 ? segment.value / total : 0;
     const dashLength = percent * circumference;
-    const dashOffset = cumulative * circumference;
-    cumulative += percent;
-    return {
-      ...seg,
-      percent,
-      dashLength,
-      dashOffset,
-      index: i,
-    };
-  });
+    arcs.push({ ...segment, percent, dashLength, dashOffset, index });
+    dashOffset += dashLength;
+  }
 
   return (
     <div className="donut-chart">

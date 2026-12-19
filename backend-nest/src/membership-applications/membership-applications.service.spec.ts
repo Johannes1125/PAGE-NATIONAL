@@ -1,44 +1,17 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { MembershipApplicationsService } from './membership-applications.service';
-import { PrismaService } from '../prisma/prisma.service';
-import { CloudinaryService } from '../cloudinary/cloudinary.service';
-import { ValidateMembershipApplicationDto, CharacterReferenceDto, BoardReferenceDto } from './dto/validate-membership-application.dto';
-import { calculateFee, computeInstitutionalFee } from './constants/membership-fees';
+import 'reflect-metadata';
+import {
+  ValidateMembershipApplicationDto,
+  CharacterReferenceDto,
+  BoardReferenceDto,
+} from './dto/validate-membership-application.dto';
+import {
+  calculateFee,
+  computeInstitutionalFee,
+} from './constants/membership-fees';
 import { validate } from 'class-validator';
 import { MembershipType } from '@prisma/client';
 
-describe('MembershipApplications Service & DTO Unit Tests', () => {
-  let service: MembershipApplicationsService;
-  let prisma: PrismaService;
-
-  beforeEach(async () => {
-    const mockPrisma = {
-      membershipApplication: {
-        create: jest.fn(),
-        update: jest.fn(),
-        findUnique: jest.fn(),
-        findMany: jest.fn(),
-      },
-      membershipApplicationDocument: {
-        findFirst: jest.fn(),
-        create: jest.fn(),
-        update: jest.fn(),
-      },
-    };
-    const mockCloudinary = {};
-
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        MembershipApplicationsService,
-        { provide: PrismaService, useValue: mockPrisma },
-        { provide: CloudinaryService, useValue: mockCloudinary },
-      ],
-    }).compile();
-
-    service = module.get<MembershipApplicationsService>(MembershipApplicationsService);
-    prisma = module.get<PrismaService>(PrismaService);
-  });
-
+describe('Membership application fees and validation', () => {
   describe('Fee Calculation Tiers', () => {
     it('should calculate individual type fees correctly', () => {
       expect(calculateFee('LIFE')).toBe(5000);
@@ -62,19 +35,6 @@ describe('MembershipApplications Service & DTO Unit Tests', () => {
   });
 
   describe('Conditional DTO Validation', () => {
-    const getValidBaseData = () => {
-      const base = new ValidateMembershipApplicationDto();
-      base.fullName = 'Jane Doe';
-      base.email = 'jane.doe@example.com';
-      base.phone = '09171234567';
-      base.region = 'NCR';
-      base.homeAddress = 'Manila';
-      base.institution = 'UST';
-      base.address = 'España';
-      base.presentPosition = 'Professor';
-      return base;
-    };
-
     const getValidIndividualData = (type: MembershipType) => {
       const dto = new ValidateMembershipApplicationDto();
       dto.membershipType = type;
@@ -86,12 +46,12 @@ describe('MembershipApplications Service & DTO Unit Tests', () => {
       dto.whereEmployed = 'UST';
       dto.businessAddress = 'España';
       dto.presentPosition = 'Professor';
-      
+
       dto.degreeObtained = 'PhD';
       dto.specialization = 'Computer Science';
       dto.institution = 'UP';
       dto.yearObtained = '2020';
-      
+
       const ref1 = new CharacterReferenceDto();
       ref1.name = 'Dr. Smith';
       ref1.position = 'Dean';
@@ -108,7 +68,7 @@ describe('MembershipApplications Service & DTO Unit Tests', () => {
       boardRef.name = 'Dr. Board';
       boardRef.address = 'Davao';
       dto.regionalChapterBoardReference = boardRef;
-      
+
       dto.privacyPolicyConsent = true;
 
       if (type === MembershipType.LIFE) {
@@ -133,7 +93,7 @@ describe('MembershipApplications Service & DTO Unit Tests', () => {
         dto.membershipType = type;
 
         const errors = await validate(dto);
-        const errorFields = errors.map(e => e.property);
+        const errorFields = errors.map((e) => e.property);
         expect(errorFields).toContain('name');
         expect(errorFields).toContain('telMobileNo');
         expect(errorFields).toContain('emailAddress');
@@ -152,12 +112,14 @@ describe('MembershipApplications Service & DTO Unit Tests', () => {
       const lifeDto = getValidIndividualData(MembershipType.LIFE);
       delete lifeDto.yearsActiveInPAGE;
       const lifeErrors = await validate(lifeDto);
-      expect(lifeErrors.map(e => e.property)).toContain('yearsActiveInPAGE');
+      expect(lifeErrors.map((e) => e.property)).toContain('yearsActiveInPAGE');
 
       const regDto = getValidIndividualData(MembershipType.REGULAR);
       delete regDto.yearsActiveInPAGE;
       const regErrors = await validate(regDto);
-      expect(regErrors.map(e => e.property)).not.toContain('yearsActiveInPAGE');
+      expect(regErrors.map((e) => e.property)).not.toContain(
+        'yearsActiveInPAGE',
+      );
     });
 
     const getValidAssociateData = () => {
@@ -194,7 +156,7 @@ describe('MembershipApplications Service & DTO Unit Tests', () => {
       boardRef.name = 'Dr. Board';
       boardRef.address = 'Davao';
       dto.regionalChapterBoardReference = boardRef;
-      
+
       dto.privacyPolicyConsent = true;
 
       return dto;
@@ -214,7 +176,7 @@ describe('MembershipApplications Service & DTO Unit Tests', () => {
       delete dto.currentAcademicStatus;
 
       const errors = await validate(dto);
-      const errorFields = errors.map(e => e.property);
+      const errorFields = errors.map((e) => e.property);
       expect(errorFields).toContain('currentGraduateSchool');
       expect(errorFields).toContain('degreeProgram');
       expect(errorFields).toContain('currentAcademicStatus');
@@ -227,7 +189,7 @@ describe('MembershipApplications Service & DTO Unit Tests', () => {
       delete dto.privacyPolicyConsent;
 
       const errors = await validate(dto);
-      const errorFields = errors.map(e => e.property);
+      const errorFields = errors.map((e) => e.property);
       expect(errorFields).toContain('characterReferences');
       expect(errorFields).toContain('privacyPolicyConsent');
     });
@@ -266,7 +228,7 @@ describe('MembershipApplications Service & DTO Unit Tests', () => {
       boardRef.name = 'Dr. Board';
       boardRef.address = 'Davao';
       dto.regionalChapterBoardReference = boardRef;
-      
+
       dto.privacyPolicyConsent = true;
 
       return dto;
@@ -283,8 +245,8 @@ describe('MembershipApplications Service & DTO Unit Tests', () => {
       dto.membershipType = MembershipType.INSTITUTIONAL;
 
       const errors = await validate(dto);
-      const errorFields = errors.map(e => e.property);
-      
+      const errorFields = errors.map((e) => e.property);
+
       expect(errorFields).toContain('collegeUniversityName');
       expect(errorFields).toContain('institutionAddress');
       expect(errorFields).toContain('telMobileNo');

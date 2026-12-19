@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConventionsService } from './conventions.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -58,7 +59,8 @@ const mockSpeaker = {
 const mockAttachment = {
   id: '880e8400-e29b-41d4-a716-446655440000',
   convention_id: mockConventionRecord.id,
-  file_url: 'https://res.cloudinary.com/dzk9kooc8/image/upload/v12345/conventions/banner.jpg',
+  file_url:
+    'https://res.cloudinary.com/dzk9kooc8/image/upload/v12345/conventions/banner.jpg',
   file_name: 'banner.jpg',
   file_type: 'image',
   created_at: new Date(),
@@ -106,7 +108,10 @@ const supabaseMock = {
 const mockUser = { id: BigInt(1) };
 const mockIp = '127.0.0.1';
 
-const createMockFile = (mimeType = 'image/png', size = 1000): Express.Multer.File => ({
+const createMockFile = (
+  mimeType = 'image/png',
+  size = 1000,
+): Express.Multer.File => ({
   fieldname: 'file',
   originalname: 'test.png',
   encoding: '7bit',
@@ -116,9 +121,7 @@ const createMockFile = (mimeType = 'image/png', size = 1000): Express.Multer.Fil
   destination: '',
   filename: '',
   path: '',
-  stream: null as any,
-  //@ts-ignore
-  headers: {},
+  stream: Readable.from(['mock buffer']),
 });
 
 describe('ConventionsService', () => {
@@ -140,24 +143,32 @@ describe('ConventionsService', () => {
 
   describe('findAll', () => {
     it('returns all conventions when no status filter is applied', async () => {
-      prismaMock.convention.findMany.mockResolvedValue(mockConventionRecords);
+      const records = [
+        { ...mockConventionRecord, attachments: [mockAttachment] },
+        { ...mockConventionRecords[1], attachments: [] },
+      ];
+      prismaMock.convention.findMany.mockResolvedValue(records);
 
       const result = await service.findAll();
 
       expect(prismaMock.convention.findMany).toHaveBeenCalledWith({
+        include: { attachments: true },
         where: {},
         orderBy: { created_at: 'desc' },
       });
       expect(result.success).toBe(true);
-      expect(result.data).toEqual(mockConventionRecords);
+      expect(result.data).toEqual(records);
     });
 
     it('filters conventions by status', async () => {
-      prismaMock.convention.findMany.mockResolvedValue([mockConventionRecords[1]]);
+      prismaMock.convention.findMany.mockResolvedValue([
+        mockConventionRecords[1],
+      ]);
 
       const result = await service.findAll('published');
 
       expect(prismaMock.convention.findMany).toHaveBeenCalledWith({
+        include: { attachments: true },
         where: { status: 'published' },
         orderBy: { created_at: 'desc' },
       });
@@ -178,7 +189,9 @@ describe('ConventionsService', () => {
     it('throws NotFoundException if convention is not found', async () => {
       prismaMock.convention.findUnique.mockResolvedValue(null);
 
-      await expect(service.findOne('invalid-id')).rejects.toThrow(NotFoundException);
+      await expect(service.findOne('invalid-id')).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 
@@ -197,7 +210,9 @@ describe('ConventionsService', () => {
       expect(prismaMock.convention.findUnique).toHaveBeenCalledWith({
         where: { id: mockConventionRecord.id },
         include: {
-          schedules: { orderBy: [{ schedule_date: 'asc' }, { start_time: 'asc' }] },
+          schedules: {
+            orderBy: [{ schedule_date: 'asc' }, { start_time: 'asc' }],
+          },
           speakers: { orderBy: { created_at: 'asc' } },
           attachments: { orderBy: { created_at: 'asc' } },
         },
@@ -240,7 +255,11 @@ describe('ConventionsService', () => {
         include: { attachments: true },
       });
       expect(prismaMock.user_activities.create).toHaveBeenCalledWith({
-        data: { user_id: mockUser.id, action: 'convention_created', ip_address: mockIp },
+        data: {
+          user_id: mockUser.id,
+          action: 'convention_created',
+          ip_address: mockIp,
+        },
       });
       expect(result.success).toBe(true);
     });
@@ -249,7 +268,11 @@ describe('ConventionsService', () => {
       const dto = {
         ...baseDto,
         attachments: [
-          { file_url: 'https://example.com/a.jpg', file_name: 'a.jpg', file_type: 'image' },
+          {
+            file_url: 'https://example.com/a.jpg',
+            file_name: 'a.jpg',
+            file_type: 'image',
+          },
         ],
       };
       prismaMock.convention.create.mockResolvedValue({
@@ -263,7 +286,13 @@ describe('ConventionsService', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             attachments: {
-              create: [{ file_url: 'https://example.com/a.jpg', file_name: 'a.jpg', file_type: 'image' }],
+              create: [
+                {
+                  file_url: 'https://example.com/a.jpg',
+                  file_name: 'a.jpg',
+                  file_type: 'image',
+                },
+              ],
             },
           }),
         }),
@@ -271,9 +300,15 @@ describe('ConventionsService', () => {
     });
 
     it('throws BadRequestException when end_date is before start_date', async () => {
-      const dto = { ...baseDto, start_date: '2026-10-17', end_date: '2026-10-15' };
+      const dto = {
+        ...baseDto,
+        start_date: '2026-10-17',
+        end_date: '2026-10-15',
+      };
 
-      await expect(service.create(dto, mockUser, mockIp)).rejects.toThrow(BadRequestException);
+      await expect(service.create(dto, mockUser, mockIp)).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 
@@ -291,11 +326,20 @@ describe('ConventionsService', () => {
       prismaMock.convention.findUnique.mockResolvedValue(mockConventionRecord);
       prismaMock.conventionSchedule.create.mockResolvedValue(mockSchedule);
 
-      const result = await service.addSchedule(mockConventionRecord.id, scheduleDto, mockUser, mockIp);
+      const result = await service.addSchedule(
+        mockConventionRecord.id,
+        scheduleDto,
+        mockUser,
+        mockIp,
+      );
 
       expect(result.success).toBe(true);
       expect(prismaMock.user_activities.create).toHaveBeenCalledWith({
-        data: { user_id: mockUser.id, action: 'convention_schedule_added', ip_address: mockIp },
+        data: {
+          user_id: mockUser.id,
+          action: 'convention_schedule_added',
+          ip_address: mockIp,
+        },
       });
     });
 
@@ -342,11 +386,20 @@ describe('ConventionsService', () => {
       prismaMock.convention.findUnique.mockResolvedValue(mockConventionRecord);
       prismaMock.conventionSpeaker.create.mockResolvedValue(mockSpeaker);
 
-      const result = await service.addSpeaker(mockConventionRecord.id, speakerDto, mockUser, mockIp);
+      const result = await service.addSpeaker(
+        mockConventionRecord.id,
+        speakerDto,
+        mockUser,
+        mockIp,
+      );
 
       expect(result.success).toBe(true);
       expect(prismaMock.user_activities.create).toHaveBeenCalledWith({
-        data: { user_id: mockUser.id, action: 'convention_speaker_added', ip_address: mockIp },
+        data: {
+          user_id: mockUser.id,
+          action: 'convention_speaker_added',
+          ip_address: mockIp,
+        },
       });
     });
   });
@@ -355,10 +408,17 @@ describe('ConventionsService', () => {
     it('uploads an image attachment via Cloudinary', async () => {
       prismaMock.convention.findUnique.mockResolvedValue(mockConventionRecord);
       const file = createMockFile();
-      cloudinaryMock.upload.mockResolvedValue('https://res.cloudinary.com/test/image.jpg');
+      cloudinaryMock.upload.mockResolvedValue(
+        'https://res.cloudinary.com/test/image.jpg',
+      );
       prismaMock.conventionAttachment.create.mockResolvedValue(mockAttachment);
 
-      const result = await service.addAttachment(mockConventionRecord.id, file, mockUser, mockIp);
+      const result = await service.addAttachment(
+        mockConventionRecord.id,
+        file,
+        mockUser,
+        mockIp,
+      );
 
       expect(cloudinaryMock.upload).toHaveBeenCalledWith(file, 'conventions');
       expect(result.success).toBe(true);
@@ -367,15 +427,26 @@ describe('ConventionsService', () => {
     it('uploads a PDF attachment via Supabase', async () => {
       prismaMock.convention.findUnique.mockResolvedValue(mockConventionRecord);
       const file = createMockFile('application/pdf');
-      supabaseMock.upload.mockResolvedValue('https://supabase.example.com/doc.pdf');
+      supabaseMock.upload.mockResolvedValue(
+        'https://supabase.example.com/doc.pdf',
+      );
       prismaMock.conventionAttachment.create.mockResolvedValue({
         ...mockAttachment,
         file_type: 'pdf',
       });
 
-      await service.addAttachment(mockConventionRecord.id, file, mockUser, mockIp);
+      await service.addAttachment(
+        mockConventionRecord.id,
+        file,
+        mockUser,
+        mockIp,
+      );
 
-      expect(supabaseMock.upload).toHaveBeenCalledWith(file, 'governance', 'conventions');
+      expect(supabaseMock.upload).toHaveBeenCalledWith(
+        file,
+        'governance',
+        'conventions',
+      );
     });
   });
 
@@ -388,11 +459,19 @@ describe('ConventionsService', () => {
         published_at: new Date(),
       });
 
-      const result = await service.publish(mockConventionRecord.id, mockUser, mockIp);
+      const result = await service.publish(
+        mockConventionRecord.id,
+        mockUser,
+        mockIp,
+      );
 
       expect(result.success).toBe(true);
       expect(prismaMock.user_activities.create).toHaveBeenCalledWith({
-        data: { user_id: mockUser.id, action: 'convention_published', ip_address: mockIp },
+        data: {
+          user_id: mockUser.id,
+          action: 'convention_published',
+          ip_address: mockIp,
+        },
       });
     });
   });
@@ -405,7 +484,11 @@ describe('ConventionsService', () => {
       });
       prismaMock.convention.delete.mockResolvedValue(mockConventionRecord);
 
-      const result = await service.remove(mockConventionRecord.id, mockUser, mockIp);
+      const result = await service.remove(
+        mockConventionRecord.id,
+        mockUser,
+        mockIp,
+      );
 
       expect(prismaMock.convention.delete).toHaveBeenCalledWith({
         where: { id: mockConventionRecord.id },

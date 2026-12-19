@@ -1,4 +1,3 @@
-import { ApplicationFormState } from './membership-types';
 
 /**
  * Programmatically populates and triggers download of fillable PDF Acroforms

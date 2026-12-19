@@ -4,7 +4,6 @@ import {
   IsOptional,
   IsArray,
   ValidateNested,
-  IsNumber,
   IsInt,
   Min,
   IsDateString,

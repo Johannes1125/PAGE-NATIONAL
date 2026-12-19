@@ -9,14 +9,12 @@ import {
   Users,
   Shield,
   FileCheck,
-  Edit,
   Globe,
   Loader2,
   LayoutGrid,
   FilePen,
   Clock,
   Archive,
-  CheckCircle2,
   AlertTriangle,
   ArrowRight,
 } from "lucide-react";
@@ -129,7 +127,7 @@ export default function AboutPageManagement() {
         window.location.href = "/admin-login";
         return;
       }
-    } catch (e) {
+    } catch {
       window.location.href = "/admin-login";
       return;
     }
@@ -204,7 +202,7 @@ export default function AboutPageManagement() {
       if (key === "cbl_information") return parsed.articles?.length || 0;
       if (key === "history") return parsed.length || 0;
       return 0;
-    } catch (e) {
+    } catch {
       // Content is plain string or undefined
       if (content) {
         return content.split(/\s+/).filter(Boolean).length; // Word count

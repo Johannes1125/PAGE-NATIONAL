@@ -2,6 +2,8 @@
 
 ## Agent skills
 
+For frontend design work, read the [project design rules](DESIGN.md) and use the [design skills index](skills.md) to select the relevant guidance.
+
 ### Issue tracker
 
 Specs and issues live in `.scratch/`. Read [the issue tracker guide](docs/agents/issue-tracker.md) before publishing or fetching them.

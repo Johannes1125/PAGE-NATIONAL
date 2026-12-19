@@ -6,7 +6,7 @@ import { ArrowLeft, Building2 } from "lucide-react";
 import AdminSidebarLayout from "../../../components/AdminSidebarLayout";
 import ChapterWizard from "../../components/ChapterWizard";
 import { ChapterFull } from "../../types";
-import { chaptersApi } from "../../../../lib/api-client";
+import { chaptersApi } from "../../../../lib/chapters-api";
 import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
 import "../../chapters.css";

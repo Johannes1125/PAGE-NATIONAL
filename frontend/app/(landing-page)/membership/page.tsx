@@ -10,18 +10,12 @@ import {
   UserCheck,
   UserPlus,
   CheckCircle2,
-  ArrowRight,
-  ShieldAlert,
   Award,
   BookOpen,
   GraduationCap,
   Globe,
   Handshake,
-  MapPin,
-  Mail,
-  Phone
 } from "lucide-react";
-import { PageSeal } from "../components/PageSeal";
 import { MembershipCategory } from "../../lib/membership-types";
 import "./membership.css";
 
@@ -114,32 +108,11 @@ const MOCK_BENEFITS = [
   }
 ];
 
-// ── Helpers ────────────────────────────────────────────────────────────────
-
-function getPriceLabel(id: string): string {
-  if (id === "life") return "Lifetime Investment";
-  if (id === "institutional") return "Annual Institutional Fee";
-  return "Annual Dues";
-}
-
-function getCardCTA(id: string): string {
-  if (id === "institutional") return "Explore Institutional Track";
-  if (id === "associate") return "See Eligibility";
-  return "Review Credentials";
-}
-
 // ── Shared Page Components ──────────────────────────────────────────────────
 
 function MembershipContent() {
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState<"life" | "institutional" | "associate" | "regular">("life");
-  const [scrolled, setScrolled] = useState(false);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 30);
-    window.addEventListener("scroll", onScroll);
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
 
   // Listen to query parameters for category deep linking (e.g., ?cat=life#requirements)
   useEffect(() => {
@@ -148,14 +121,6 @@ function MembershipContent() {
       setActiveTab(categoryParam as any);
     }
   }, [searchParams]);
-
-  const scrollToRequirements = (catId: "life" | "institutional" | "associate" | "regular") => {
-    setActiveTab(catId);
-    const element = document.getElementById("requirements");
-    if (element) {
-      element.scrollIntoView({ behavior: "smooth" });
-    }
-  };
 
   const activeCategoryData = MOCK_MEMBERSHIP_CATEGORIES.find(cat => cat.id === activeTab) || MOCK_MEMBERSHIP_CATEGORIES[0];
 

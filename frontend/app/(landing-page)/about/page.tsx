@@ -223,7 +223,7 @@ function AboutHero() {
 }
 
 // ── About Organization ─────────────────────────────────────────────────────
-function AboutOrganization({ description, logoUrl }: { description?: string; logoUrl?: string }) {
+function AboutOrganization({ description }: { description?: string }) {
   return (
     <section className="about-org">
       <div className="container">
@@ -435,7 +435,6 @@ function CoreValues() {
 // ── Main Page ──────────────────────────────────────────────────────────────
 export default function AboutPage() {
   const [logoDescription, setLogoDescription] = useState("");
-  const [logoUrl, setLogoUrl] = useState("");
 
   useEffect(() => {
     const fetchData = async () => {
@@ -444,17 +443,6 @@ export default function AboutPage() {
         const descRes = await api.get("/public/about-page/sections/logo_description");
         if (descRes.success && descRes.data) {
           setLogoDescription(normalizeLogoDescription(descRes.data.content));
-        }
-
-        // Fetch logo document
-        const docRes = await api.get("/public/about-page/documents/logo_description");
-        if (docRes.success && docRes.data && docRes.data.length > 0) {
-          const imageDoc = docRes.data.find((d: any) => d.file_type === "image" || d.file_name.match(/\.(jpg|jpeg|png|webp|svg)$/i));
-          if (imageDoc) {
-            setLogoUrl(imageDoc.file_url);
-          } else {
-            setLogoUrl(docRes.data[0].file_url);
-          }
         }
       } catch (err) {
         console.error("Error loading dynamic about page content:", err);
@@ -467,7 +455,7 @@ export default function AboutPage() {
   return (
     <div className="about-main">
       <AboutHero />
-      <AboutOrganization description={logoDescription} logoUrl={logoUrl} />
+      <AboutOrganization description={logoDescription} />
       <MissionVision />
       <HistoryPreviewSection />
       <SubpagesHub />

@@ -25,7 +25,6 @@ describe('Conventions (e2e)', () => {
   let createdConventionId: string | undefined;
   let createdScheduleId: string;
   let createdSpeakerId: string;
-  let createdAttachmentId: string;
 
   const validPayload = {
     convention_number: '56th Convention',
@@ -111,7 +110,9 @@ describe('Conventions (e2e)', () => {
     if (createdConventionId) {
       try {
         await prisma.convention.delete({ where: { id: createdConventionId } });
-      } catch {}
+      } catch {
+        // The deletion test may already have removed the convention.
+      }
     }
 
     if (adminUser) {

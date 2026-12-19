@@ -10,9 +10,6 @@ import {
   Eye,
   X,
   Building2,
-  Users,
-  UserCheck,
-  UserPlus,
   Mail,
   Phone,
   MapPin,
@@ -40,13 +37,6 @@ const categoryLabels: Record<string, string> = {
   institutional: "Institutional Member",
   associate: "Associate Member",
   regular: "Regular Member"
-};
-
-const categoryIcons: Record<string, React.ComponentType<any>> = {
-  life: Users,
-  institutional: Building2,
-  associate: UserCheck,
-  regular: UserPlus
 };
 
 const DOCUMENT_LABELS: Record<string, string> = {

@@ -12,9 +12,7 @@ import {
   ChevronDown,
   X,
   Upload,
-  Camera,
   User,
-  Image as ImageIcon,
 } from "lucide-react";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
 import { api } from "../../lib/api-client";
@@ -89,7 +87,7 @@ export default function NationalOfficersManagement() {
         window.location.href = "/admin-login";
         return;
       }
-    } catch (e) {
+    } catch {
       window.location.href = "/admin-login";
       return;
     }

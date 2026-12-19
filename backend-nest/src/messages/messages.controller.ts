@@ -4,7 +4,6 @@ import {
   Post,
   Body,
   Param,
-  Req,
   UseGuards,
   UseInterceptors,
   UploadedFile,

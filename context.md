@@ -6,7 +6,7 @@ This document outlines the directory structure, tech stack, database schema, and
 
 ## 🚀 Launcher Script
 At the project root, a startup script orchestrates both development servers concurrently:
-- **[run.js](file:///d:/PAGE-NATIONAL/run.js)**: Runs requirements check (Node.js), installs dependencies if missing, configures environment variables, and launches both the backend and frontend dev servers concurrently.
+- **[run.js](run.js)**: Checks the development configuration, installs missing dependencies from each lockfile, and launches both the backend and frontend dev servers concurrently.
   - **Backend API URL**: `http://localhost:8000`
   - **Frontend UI URL**: `http://localhost:3000`
 
@@ -20,9 +20,6 @@ PAGE-NATIONAL/
 ├── run.js                    # Cross-platform fullstack development launcher
 ├── context.md                # System context, tech stack, and directory structure (this file)
 │
-├── backend/                  # Deprecated/leftover PHP backend directory (contains only pestphp/symfony vendor packages)
-│   └── vendor/
-│
 ├── backend-nest/             # Active Backend Server (NestJS Framework)
 │   ├── prisma/               # Database ORM schema & seed scripts
 │   │   ├── migrations/       # SQL migrations history files
@@ -31,7 +28,7 @@ PAGE-NATIONAL/
 │   ├── src/                  # Application source code
 │   │   ├── about-page/       # Serves about page sections, documents, and board of officers
 │   │   ├── articles/         # Article/journal submission services & controllers
-│   │   ├── auth/             # JWT/Token authentication, guards, roles decorator
+│   │   ├── auth/             # Bearer token authentication, guards, roles decorator
 │   │   ├── bir-certifications/ # BIR tax exemption certification records management endpoints
 │   │   ├── chapters/         # Chapter profiles, activities, announcements, documents, and officers endpoints
 │   │   ├── cloudinary/       # File upload service logic using Cloudinary
@@ -42,6 +39,7 @@ PAGE-NATIONAL/
 │   │   ├── membership-applications/ # Membership application submissions, multi-step application workflow, and document verification
 │   │   ├── messages/         # Real-time messaging service between users and administrators
 │   │   ├── national-officers/ # National board officers management endpoints
+│   │   ├── notifications/    # Admin notification feed and read state
 │   │   ├── page-logo/        # PAGE logos history management endpoints
 │   │   ├── posts/            # Announcement, news, and blog post management
 │   │   ├── prisma/           # Prisma client instantiation module
@@ -51,7 +49,7 @@ PAGE-NATIONAL/
 │   │   ├── app.module.ts     # Root module configuration
 │   │   └── main.ts           # Entrypoint for NestJS application
 │   ├── test/                 # Integration/E2E test files
-│   ├── .env                  # Environment secrets (JWT secret, DB URL, Supabase/Cloudinary keys)
+│   ├── .env                  # Environment secrets (DB URL, Supabase/Cloudinary keys)
 │   ├── .env.example          # Environment variable template
 │   ├── nest-cli.json         # NestJS CLI configuration options
 │   ├── package.json          # Node script commands and package dependencies
@@ -61,7 +59,7 @@ PAGE-NATIONAL/
 └── frontend/                 # Frontend User Interface (Next.js Application)
     ├── app/                  # Next.js App Router pages and assets
     │   ├── (landing-page)/   # Group of public-facing pages
-    │   │   ├── (home)/       # Main homepage layout and CSS
+    │   │   ├── page.tsx      # Public homepage
     │   │   ├── about/        # About Us main hub & detailed subpages:
     │   │   │   ├── bir/      # BIR Certification page
     │   │   │   ├── cbl/      # Constitution & By-Laws page
@@ -111,7 +109,7 @@ PAGE-NATIONAL/
     │   ├── member-login/     # General member login page
     │   ├── create-account/   # New user registration flow
     │   ├── forgot-password/  # Password reset flow
-    │   ├── lib/              # API Client (axios/fetch instances, AcroForm PDF helpers, membership helpers), types, FontAwesome setup
+    │   ├── lib/              # API Client (fetch and typed feature modules, AcroForm PDF helpers, membership helpers), types, FontAwesome setup
     │   ├── globals.css       # Baseline styles and utility rules
     │   └── layout.tsx        # Top-level Next.js layout
     ├── public/               # Static assets (images, icons, PAGE-favicon.png, about-bg.jpg, hero-bg.jpg)
@@ -135,7 +133,7 @@ PAGE-NATIONAL/
    - **Strict ~15–20% Allocation**: Gold (`#d4a053`) is strictly reserved for subtle micro-accents (e.g. small 6px dot indicators, 3px line dividers, active timeline node centers). Solid gold fills, large gold gradients, or heavy gold borders are avoided to preserve a modern executive feel.
 
 3. **Logo Asset Directive**:
-   - Primary official emblem logo asset: [`/PAGE-favicon.png`](file:///d:/PAGE-NATIONAL/frontend/public/PAGE-favicon.png).
+   - Primary official emblem logo asset: [`/PAGE-favicon.png`](frontend/public/PAGE-favicon.png).
 
 4. **Outer Layout Scoping**:
    - Outer layout `(landing-page)/layout.tsx` automatically renders the top `<Navbar />` and bottom `<Footer />`. Individual subpage routes must **not** render local `<Navbar />` or footer elements to prevent duplication.

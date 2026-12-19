@@ -4,15 +4,11 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
-  Plus,
-  Trash,
   Edit,
   ArrowUp,
   ArrowDown,
   Upload,
   User,
-  CheckCircle,
-  XCircle,
   Archive,
 } from "lucide-react";
 import AdminSidebarLayout from "../../components/AdminSidebarLayout";

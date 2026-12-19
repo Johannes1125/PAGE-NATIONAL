@@ -1,34 +1,18 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef, use } from "react";
+import { useState, useEffect, useCallback, use } from "react";
 import Link from "next/link";
-import Image from "next/image";
-import { usePathname } from "next/navigation";
 import { motion, AnimatePresence, type Variants } from "framer-motion";
-import { api } from "../../../lib/api-client";
+import { findActivity } from "../catalog";
 import "../activities.css";
-import type { Activity, ActivityDetailResponse } from "../types";
 import { ACTIVITY_TYPE_LABELS } from "../types";
 
 // ── Icon Components ────────────────────────────────────────────────────────
-const HamburgerIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-    <line x1="3" y1="6"  x2="21" y2="6" />
-    <line x1="3" y1="12" x2="21" y2="12" />
-    <line x1="3" y1="18" x2="21" y2="18" />
-  </svg>
-);
 
 const CloseIcon = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
     <line x1="18" y1="6"  x2="6"  y2="18" />
     <line x1="6"  y1="6"  x2="18" y2="18" />
-  </svg>
-);
-
-const ChevronDownIcon = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="6 9 12 15 18 9" />
   </svg>
 );
 
@@ -117,85 +101,7 @@ const AlertCircle = () => (
   </svg>
 );
 
-const FacebookIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
-  </svg>
-);
-
-const InstagramIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-    <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-  </svg>
-);
-
-const MailIconSm = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-    <polyline points="22,6 12,13 2,6" />
-  </svg>
-);
-
-const MailIconContact = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-    <polyline points="22,6 12,13 2,6" />
-  </svg>
-);
-
-const MapPinIconSm = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-    <circle cx="12" cy="10" r="3" />
-  </svg>
-);
-
-const PhoneIconSm = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.4 2 2 0 0 1 3.6 1.21h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.86a16 16 0 0 0 6 6l.92-.92a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 21.73 16z" />
-  </svg>
-);
-
-// ── Static data ────────────────────────────────────────────────────────────
-type NavLinkName = "Home" | "About" | "News" | "Contact";
-
-const NAV_LINKS: NavLinkName[] = ["Home", "About", "News", "Contact"];
-
-const ABOUT_DROPDOWN_ITEMS = [
-  { label: "About PAGE",        href: "/about" },
-  { label: "PAGE History",      href: "/about/history" },
-  { label: "Set of Officers",   href: "/about/officers" },
-  { label: "Logo Description",  href: "/about/logo" },
-  { label: "CBL Information",   href: "/about/cbl" },
-];
-const getPath = (link: NavLinkName): string => ({
-  Home: "/", About: "/about", News: "/news", Contact: "/contact",
-}[link]);
-
-const ACTIVITY_DROPDOWN_ITEMS = [
-  { label: "All Activities",  type: "all"        as const },
-  { label: "Conferences",     type: "conference" as const },
-  { label: "Seminars",        type: "seminar"    as const },
-  { label: "Workshops",       type: "workshop"   as const },
-  { label: "Other Events",    type: "other"      as const },
-];
-
-const FOOTER_QUICK_LINKS = ["About PAGE", "History", "Officers", "News & Announcements"];
-const FOOTER_RESOURCES   = ["Journals", "Articles", "National Activities", "Contact Us"];
-const FOOTER_CONTACT = [
-  { icon: <MapPinIconSm />,    text: "Manila, Philippines"  },
-  { icon: <MailIconContact />, text: "page@gmail.edu.ph"   },
-  { icon: <PhoneIconSm />,     text: "+63 908 XXX XXXX"    },
-];
-
 // ── Variants ───────────────────────────────────────────────────────────────
-const dropdownVariants: Variants = {
-  hidden:  { opacity: 0, y: -8, scale: 0.96 },
-  visible: { opacity: 1, y: 0,  scale: 1,    transition: { duration: 0.18, ease: "easeOut" } },
-  exit:    { opacity: 0, y: -6, scale: 0.97, transition: { duration: 0.13 } },
-};
 
 const lightboxVariants: Variants = {
   hidden:  { opacity: 0 },
@@ -211,7 +117,7 @@ const lightboxImgVariants: Variants = {
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", {
+  return new Date(iso + "T00:00:00").toLocaleDateString("en-US", {
     weekday: "long", month: "long", day: "numeric", year: "numeric",
   });
 }
@@ -219,9 +125,6 @@ function formatDate(iso: string): string {
 function getFileExtension(filename: string): string {
   return filename.split(".").pop()?.toUpperCase() ?? "FILE";
 }
-
-// ── Navbar ─────────────────────────────────────────────────────────────────
-
 
 // ── Lightbox ───────────────────────────────────────────────────────────────
 function Lightbox({
@@ -340,43 +243,6 @@ function GalleryGrid({
   );
 }
 
-// ── Detail skeleton ────────────────────────────────────────────────────────
-function DetailSkeleton() {
-  return (
-    <div className="act-detail-layout">
-      <div>
-        <div className="act-detail-skeleton__title" />
-        <div className="act-detail-skeleton__meta">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="act-detail-skeleton__meta-item" style={{ width: `${80 + i * 20}px` }} />
-          ))}
-        </div>
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="acts-skeleton-line acts-skeleton-line--long" style={{ marginBottom: 10, height: 14 }} />
-        ))}
-      </div>
-      <div className="act-detail-sidebar">
-        <div className="act-sidebar-card">
-          <div className="act-sidebar-card__header">
-            <div className="acts-skeleton-line acts-skeleton-line--mid" style={{ height: 10 }} />
-          </div>
-          <div className="act-sidebar-card__body">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="act-sidebar-info-item">
-                <div className="acts-skeleton-line acts-skeleton-line--short" style={{ height: 9 }} />
-                <div className="acts-skeleton-line acts-skeleton-line--long" style={{ height: 13 }} />
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-
-
-// ── Main Page ──────────────────────────────────────────────────────────────
 export default function ActivityDetailPage({
   params,
 }: {
@@ -384,26 +250,9 @@ export default function ActivityDetailPage({
 }) {
   const { slug } = use(params);
 
-  const [activity,      setActivity]      = useState<Activity | null>(null);
-  const [status,        setStatus]        = useState<"loading" | "ok" | "error" | "notfound">("loading");
+  const activity = findActivity(slug);
   const [lightboxOpen,  setLightboxOpen]  = useState(false);
   const [lightboxStart, setLightboxStart] = useState(0);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await api.get<ActivityDetailResponse>(`/public/activities/${slug}`);
-        if (!res.success || !res.activity) {
-          setStatus("notfound");
-        } else {
-          setActivity(res.activity);
-          setStatus("ok");
-        }
-      } catch {
-        setStatus("error");
-      }
-    })();
-  }, [slug]);
 
   const openLightbox = (i: number) => {
     setLightboxStart(i);
@@ -414,7 +263,7 @@ export default function ActivityDetailPage({
     ? activity.title.length > 40
       ? activity.title.slice(0, 40) + "…"
       : activity.title
-    : "Loading…";
+    : "Activity not found";
 
   return (
     <>
@@ -437,23 +286,17 @@ export default function ActivityDetailPage({
       </section>
 
       {/* Content */}
-      <main>
+      <div>
         <section className="act-detail-section">
           <div className="container">
-            {/* Loading */}
-            {status === "loading" && <DetailSkeleton />}
-
-            {/* Not found / error */}
-            {(status === "notfound" || status === "error") && (
+            {!activity && (
               <div className="acts-error" style={{ padding: "80px 0" }}>
                 <div className="acts-error__icon"><AlertCircle /></div>
                 <p className="acts-error__title">
-                  {status === "notfound" ? "Activity not found" : "Something went wrong"}
+                  Activity not found
                 </p>
                 <p className="acts-error__desc">
-                  {status === "notfound"
-                    ? "This activity doesn't exist or has been removed."
-                    : "We couldn't load this activity. Please try again."}
+                  This activity does not exist or has been removed.
                 </p>
                 <Link href="/activities" className="acts-error__retry" style={{ display: "inline-block" }}>
                   View All Activities
@@ -462,7 +305,7 @@ export default function ActivityDetailPage({
             )}
 
             {/* Activity detail */}
-            {status === "ok" && activity && (
+            {activity && (
               <motion.div
                 className="act-detail-layout"
                 initial={{ opacity: 0, y: 24 }}
@@ -604,7 +447,7 @@ export default function ActivityDetailPage({
             )}
           </div>
         </section>
-      </main>
+      </div>
 
       {/* Lightbox */}
       <AnimatePresence>

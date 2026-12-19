@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, Suspense } from "react";
+import { useState, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { motion, type Variants } from "framer-motion";
 import {
@@ -165,7 +165,7 @@ function LibraryContent() {
   };
 
   return (
-    <main className="library-main">
+    <div className="library-main">
       <LibraryHero />
 
       <section className="cbl-content-section">
@@ -267,7 +267,7 @@ function LibraryContent() {
           </motion.div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }
 

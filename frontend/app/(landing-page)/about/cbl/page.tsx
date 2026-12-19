@@ -116,15 +116,11 @@ const accordionItemVariants: Variants = {
 
 // ── Main Page Component ────────────────────────────────────────────────────
 export default function CBLInformationPage() {
-  const [scrolled, setScrolled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [openId, setOpenId] = useState<string | null>(null);
   const [cbl, setCbl] = useState<CBLData | null>(null);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 30);
-    window.addEventListener("scroll", onScroll);
-    
     const fetchCBL = async () => {
       try {
         const res = await api.get("/public/about-page/sections/cbl_information");
@@ -141,10 +137,6 @@ export default function CBLInformationPage() {
       }
     };
     fetchCBL();
-
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-    };
   }, []);
 
   const toggleAccordion = (id: string) => {
@@ -152,7 +144,7 @@ export default function CBLInformationPage() {
   };
 
   return (
-    <main className="cbl-main">
+    <div className="cbl-main">
       <AboutHero title={cbl?.title} subtitle={cbl?.subtitle} />
       
       <section className="cbl-content-section">
@@ -327,6 +319,6 @@ export default function CBLInformationPage() {
             )}
           </div>
         </section>
-      </main>
+      </div>
   );
 }

@@ -18,7 +18,7 @@ import ChapterPagination from "./components/ChapterPagination";
 import ConfirmDialog from "../conventions/components/ConfirmDialog";
 import OfficerModal from "./components/OfficerModal";
 import { Chapter, ChapterStatsData, mapApiChapterToChapter } from "./types";
-import { chaptersApi } from "../../lib/api-client";
+import { chaptersApi } from "../../lib/chapters-api";
 import "../admin-dashboard.css";
 import "../conventions/conventions.css";
 import "./chapters.css";

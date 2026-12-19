@@ -3,7 +3,6 @@
 import { useEffect, useState, useRef } from "react";
 import { X, Users, Search, UserCheck, Shield } from "lucide-react";
 import { Chapter } from "../types";
-import { getOfficerAvatar } from "./OfficerPreview";
 
 type OfficerModalProps = {
   open: boolean;

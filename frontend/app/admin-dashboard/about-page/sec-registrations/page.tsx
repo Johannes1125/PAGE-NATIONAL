@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Loader2, ArrowLeft, AlertTriangle, FileText, Shield, Edit, Archive } from "lucide-react";
+import { Plus, Loader2, ArrowLeft, FileText, Shield, Edit, Archive } from "lucide-react";
 import AdminSidebarLayout from "../../components/AdminSidebarLayout";
 import { api } from "../../../lib/api-client";
 import { gooeyToast } from "goey-toast";
@@ -73,7 +73,7 @@ export default function SecRegistrationsPage() {
         window.location.href = "/admin-login";
         return;
       }
-    } catch (e) {
+    } catch {
       window.location.href = "/admin-login";
       return;
     }
@@ -82,17 +82,6 @@ export default function SecRegistrationsPage() {
   }, [fetchRecord]);
 
   // Format date helper
-  const formatDate = (dateStr: string) => {
-    try {
-      return new Date(dateStr).toLocaleDateString("en-US", {
-        month: "long",
-        day: "numeric",
-        year: "numeric",
-      });
-    } catch (e) {
-      return dateStr;
-    }
-  };
 
   // Helper to determine if file is PDF
   const isPdf = (url: string | null | undefined): boolean => {

@@ -85,30 +85,12 @@ function IconEdit() {
     </svg>
   );
 }
-function IconTrash() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <polyline points="3 6 5 6 21 6" />
-      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-      <path d="M10 11v6M14 11v6" />
-      <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-    </svg>
-  );
-}
 function IconArchive() {
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
       <rect x="3" y="4" width="18" height="4" rx="1" />
       <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" />
       <line x1="10" y1="12" x2="14" y2="12" />
-    </svg>
-  );
-}
-function IconAlert() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-      <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
     </svg>
   );
 }
@@ -500,7 +482,7 @@ function DeleteModal({ record, onClose, onDeleted }: DeleteModalProps) {
           </h3>
           <p style={{ fontSize: 15, color: "var(--r-text-muted)", margin: 0, lineHeight: 1.6, fontFamily: "var(--font-body)" }}>
             You are about to archive{" "}
-            <strong style={{ color: "var(--r-text)" }}>"{record.title}"</strong>
+            <strong style={{ color: "var(--r-text)" }}>&quot;{record.title}&quot;</strong>
             {" "}({record.yearStart}). This will move it to the System Archives and remove it from public pages. You can restore it anytime.
           </p>
         </div>
@@ -572,7 +554,7 @@ export default function HistoryManagement() {
         setRecords(res.data ?? []);
         if (res.meta) setMeta(res.meta);
       }
-    } catch (err) {
+    } catch {
       gooeyToast.error("Failed to load historical records.");
     } finally {
       setIsLoading(false);
@@ -604,13 +586,13 @@ export default function HistoryManagement() {
   );
 
   // ── Handlers ─────────────────────────────────────────────────────────────
-  const handleSaved = (record: HistoricalRecord) => {
+  const handleSaved = () => {
     fetchRecords(currentPage, itemsPerPage);
     setModalMode(null);
     setEditingRecord(undefined);
   };
 
-  const handleDeleted = (id: string) => {
+  const handleDeleted = () => {
     fetchRecords(currentPage, itemsPerPage);
     setDeletingRecord(null);
   };

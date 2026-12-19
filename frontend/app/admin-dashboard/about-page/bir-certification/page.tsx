@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Loader2, ArrowLeft, AlertTriangle, FileText, Hash, Shield, Calendar, Edit, Archive } from "lucide-react";
+import { Plus, Loader2, ArrowLeft, FileText, Shield, Edit, Archive } from "lucide-react";
 import AdminSidebarLayout from "../../components/AdminSidebarLayout";
 import { api } from "../../../lib/api-client";
 import { gooeyToast } from "goey-toast";
@@ -35,7 +35,6 @@ export default function BirCertificationPage() {
 
   // Data State
   const [record, setRecord] = useState<BirCertification | null>(null);
-  const [recordsList, setRecordsList] = useState<BirCertification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   // Modals state
@@ -51,7 +50,7 @@ export default function BirCertificationPage() {
       if (!res.success || res.user.role !== "admin") {
         router.push("/admin-login");
       }
-    } catch (err) {
+    } catch {
       router.push("/admin-login");
     }
   }, [router]);
@@ -62,11 +61,9 @@ export default function BirCertificationPage() {
       setIsLoading(true);
       const response = await api.get<{ success: boolean; data: BirCertification[] }>("/bir-certifications");
       if (response.success && response.data) {
-        setRecordsList(response.data);
         setRecord(response.data.length > 0 ? response.data[0] : null);
       } else {
         setRecord(null);
-        setRecordsList([]);
       }
     } catch (err) {
       console.error(err);
@@ -86,18 +83,6 @@ export default function BirCertificationPage() {
   }, [verifySession, fetchRecord]);
 
   // Format date helper
-  const formatDate = (dateStr?: string) => {
-    if (!dateStr) return "—";
-    try {
-      return new Date(dateStr).toLocaleDateString("en-US", {
-        month: "long",
-        day: "numeric",
-        year: "numeric",
-      });
-    } catch (e) {
-      return dateStr;
-    }
-  };
 
   // Helper to determine if file is PDF
   const isPdf = (url: string | null | undefined): boolean => {
