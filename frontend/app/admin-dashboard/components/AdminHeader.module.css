@@ -556,6 +556,58 @@
   max-width: 720px;
 }
 
+:global(.cnp-main) .intro {
+  position: sticky;
+  top: var(--admin-header-height);
+  z-index: 20;
+  padding: 24px var(--post-gutter) 20px;
+  background: var(--post-bg);
+  box-shadow: none;
+  border: none;
+  overflow: visible;
+}
+
+:global(.cnp-main) .intro::before,
+:global(.cnp-main) .intro::after {
+  display: none;
+}
+
+:global(.cnp-main) .introContent {
+  max-width: var(--post-width);
+  margin-inline: auto;
+  gap: 16px;
+  align-items: center;
+  flex-direction: row;
+}
+
+:global(.cnp-main) .introActions {
+  width: auto;
+  align-self: center;
+}
+
+:global(.cnp-main) .title {
+  font-size: clamp(26px, 2.3vw, 34px);
+  letter-spacing: -.035em;
+  color: var(--p-navy);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  font-weight: 700;
+}
+
+:global(.cnp-main) .subtitle {
+  font: 400 15px/1.5 var(--font-geist-sans), sans-serif;
+  color: var(--post-muted);
+  margin-top: 5px;
+}
+
+@media (max-width: 760px), (max-height: 600px) {
+  :global(.cnp-main) .intro {
+    padding-block: 18px 16px;
+    position: relative;
+    top: auto;
+  }
+}
+
 .introIllustration {
   flex-shrink: 0;
   display: flex;
@@ -569,6 +621,48 @@
   width: 100%;
   height: auto;
   max-height: 220px;
+}
+
+:global(.history-page) .intro {
+  padding: 22px clamp(16px, 2.5vw, 36px) 16px;
+}
+
+:global(.history-page) .intro::after {
+  inset: 0 clamp(24px, 5vw, 88px) 0 auto;
+  width: clamp(200px, 22vw, 310px);
+  height: auto;
+  background: url("/history-book.svg") center / contain no-repeat;
+  filter: none;
+  border-radius: 0;
+}
+
+:global(.history-page) .introContent {
+  flex-direction: column;
+  gap: 8px;
+  padding-right: clamp(224px, 27vw, 380px);
+}
+
+:global(.history-page) .introActions {
+  margin: 0;
+}
+
+:global(.history-page) .subtitle {
+  margin-top: 4px;
+  font-size: 16px !important;
+}
+
+@media (max-width: 700px) {
+  :global(.history-page) .intro {
+    padding-block: 16px 10px;
+  }
+
+  :global(.history-page) .intro::after {
+    display: none;
+  }
+
+  :global(.history-page) .introContent {
+    padding-right: 0;
+  }
 }
 
 :global(.chapters-index-page) .intro.introPremium {

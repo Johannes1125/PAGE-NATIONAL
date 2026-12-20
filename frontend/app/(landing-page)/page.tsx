@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { listActivities } from "./activities/catalog";
 import { api } from "../lib/api-client";
 import "./(home)/home-page.css";
@@ -52,27 +53,6 @@ const MonitorIcon = () => (
     <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
     <line x1="8" y1="21" x2="16" y2="21" />
     <line x1="12" y1="17" x2="12" y2="21" />
-  </svg>
-);
-
-const ShieldGradIcon = () => (
-  <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#081734" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-    <path d="M6 11l6-3 6 3-6 3z" />
-    <path d="M9 12.5v2.5c1.5 1.5 4.5 1.5 6 0v-2.5" />
-  </svg>
-);
-
-const EyeIcon = () => (
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-    <circle cx="12" cy="12" r="3" />
-  </svg>
-);
-
-const ScalesIcon = () => (
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M16 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1zM2 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1zM7 21h10M12 3v18M3 7h18" />
   </svg>
 );
 
@@ -170,66 +150,76 @@ function HeroSection() {
   );
 }
 
+const aboutPrinciples = [
+  {
+    title: "Our Mission",
+    description: "To advance quality graduate education and research in support of national development.",
+    icon: (
+      <>
+        <circle cx="24" cy="24" r="20" />
+        <path d="M24 4v4m0 32v4M4 24h4m32 0h4" />
+        <path d="m34 14-6 14-14 6 6-14Z" stroke="var(--color-gold-dark)" />
+        <circle cx="24" cy="24" r="1.5" />
+      </>
+    ),
+  },
+  {
+    title: "Our Vision",
+    description: "A leading community of graduate institutions shaping a better future for the Philippines.",
+    icon: (
+      <>
+        <path d="M3 26s8-13 21-13 21 13 21 13-8 13-21 13S3 26 3 26Z" />
+        <circle cx="24" cy="26" r="7" />
+        <path d="M24 4v4M11 7l2 4m24-4-2 4" stroke="var(--color-gold-dark)" />
+      </>
+    ),
+  },
+  {
+    title: "Our Values",
+    description: "Excellence, Collaboration, Integrity, Inclusivity, and Service.",
+    icon: (
+      <>
+        <path d="M24 4v37M14 42h20M5 12h38M3 29l7-17 7 17m14 0 7-17 7 17" />
+        <path d="M3 29h14a7.6 7.6 0 0 1-14 0Zm28 0h14a7.6 7.6 0 0 1-14 0Z" stroke="var(--color-gold-dark)" />
+      </>
+    ),
+  },
+];
+
 function AboutSection() {
   return (
-    <section className="about-section">
+    <section className="about-section" aria-labelledby="about-heading">
       <div className="about-container">
-        <div className="about-header">
-          <div className="section-label">ABOUT PAGE</div>
-          <h2 className="section-title">Who We Are</h2>
+        <div className="about-intro">
+          <span className="about-label">About PAGE</span>
+          <h2 id="about-heading">Who We Are</h2>
+          <p>
+            The <strong>Philippine Association for Graduate Education (PAGE)</strong> is a non-stock,
+            non-profit organization of schools, colleges, and universities offering graduate programs
+            across the Philippines.
+          </p>
+          <p>
+            Since 1962, we’ve promoted excellence in graduate education, research, and public service.
+          </p>
+          <Link href="/about" className="about-link">
+            Learn more about PAGE <ArrowRight size={18} aria-hidden="true" />
+          </Link>
         </div>
 
-        <div className="about-grid">
-          <div className="about-card">
-            <div className="about-icon">
-              <ShieldGradIcon />
-            </div>
-            <p className="about-text">
-              The Philippine Association for Graduate Education (PAGE) is a non-stock, non-profit organization of schools, colleges, and universities in the Philippines offering graduate programs. Founded in 1962, PAGE commits to promote excellence in graduate education, research, and public service.
-            </p>
-            <Link href="/about" className="about-link">
-              Learn more about PAGE <ArrowRightIcon />
-            </Link>
-          </div>
-
-          <div className="about-features">
-            <div className="feature-item">
-              <div className="feature-icon">
-                <UsersIcon />
+        <ul className="about-principles">
+          {aboutPrinciples.map(({ title, description, icon }) => (
+            <li key={title}>
+              <svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor"
+                strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                {icon}
+              </svg>
+              <div>
+                <h3>{title}</h3>
+                <p>{description}</p>
               </div>
-              <div className="feature-content">
-                <h3 className="feature-title">Our Mission</h3>
-                <p className="feature-description">
-                  To advance quality graduate education and research in support of national development.
-                </p>
-              </div>
-            </div>
-
-            <div className="feature-item">
-              <div className="feature-icon">
-                <EyeIcon />
-              </div>
-              <div className="feature-content">
-                <h3 className="feature-title">Our Vision</h3>
-                <p className="feature-description">
-                  A leading community of graduate institutions shaping a better future for the Philippines.
-                </p>
-              </div>
-            </div>
-
-            <div className="feature-item">
-              <div className="feature-icon">
-                <ScalesIcon />
-              </div>
-              <div className="feature-content">
-                <h3 className="feature-title">Our Values</h3>
-                <p className="feature-description">
-                  Excellence, Collaboration, Integrity, Inclusivity, and Service.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );

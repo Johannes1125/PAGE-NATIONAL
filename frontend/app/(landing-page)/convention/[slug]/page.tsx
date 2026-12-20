@@ -1,10 +1,3 @@
-// The convention detail page slug template matching pattern:
-// This page dynamically extracts the route parameter `slug` and looks up the
-// corresponding convention object in CONVENTIONS_DATA from `../mock-data.ts`.
-// If the convention exists, it is rendered via the detail template.
-// If not found, a styled "Convention Not Found" error state is displayed.
-// This allows a single reusable slug page structure to handle all conventions.
-
 "use client";
 import { useState, useEffect, useMemo, useRef, useCallback, use, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";

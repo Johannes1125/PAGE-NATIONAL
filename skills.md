@@ -1,7 +1,5 @@
 # PAGE National design skills
 
-Read [DESIGN.md](DESIGN.md) before applying a design skill to the public site or admin portal. Its Poppins-only rule and established palettes take precedence over generic font-pairing and palette suggestions.
-
 | Skill | Use it for |
 | --- | --- |
 | `frontend-design` | Identify the audience and the page’s main job. Build hierarchy around real PAGE content, such as the convention year, program, and venue. |

@@ -4,7 +4,7 @@ The Philippine Association for Graduate Education website includes a public dire
 
 - [Frontend](frontend/README.md) uses Next.js and React.
 - [Backend](backend-nest/README.md) uses NestJS, Prisma, and PostgreSQL.
-- [Architecture](context.md), [domain glossary](GLOSSARY.md), [design rules](DESIGN.md), and [decision records](docs/adr/) describe the project. Historical UI notes live in [docs/archive](docs/archive/).
+- [Architecture](context.md), [domain glossary](GLOSSARY.md), and [decision records](docs/adr/) describe the project.
 
 ## Run locally
 

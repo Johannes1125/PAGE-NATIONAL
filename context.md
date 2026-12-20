@@ -1,6 +1,6 @@
 # PAGE National Project Architecture & Structure
 
-This document outlines the directory structure, tech stack, database schema, and UI design standards of the **PAGE National** fullstack web application.
+This document outlines the directory structure, tech stack, and database schema of the **PAGE National** fullstack web application.
 
 ---
 
@@ -118,29 +118,6 @@ PAGE-NATIONAL/
     ├── postcss.config.mjs    # PostCSS configuration
     └── tsconfig.json         # TypeScript setup
 ```
-
----
-
-## 🎨 UI Design Standards & Landing System Guidelines
-
-1. **Dominant Palette**:
-   - Primary Dark Navy: `#051026` / `#081734`
-   - Light Backgrounds: `#ffffff` / `#f8fafc`
-   - Dark Text & Headings: `#081734`
-   - Muted Subtitle Text: `#4a5568` / `#718096`
-
-2. **Gold Accent Allocation Rule**:
-   - **Strict ~15–20% Allocation**: Gold (`#d4a053`) is strictly reserved for subtle micro-accents (e.g. small 6px dot indicators, 3px line dividers, active timeline node centers). Solid gold fills, large gold gradients, or heavy gold borders are avoided to preserve a modern executive feel.
-
-3. **Logo Asset Directive**:
-   - Primary official emblem logo asset: [`/PAGE-favicon.png`](frontend/public/PAGE-favicon.png).
-
-4. **Outer Layout Scoping**:
-   - Outer layout `(landing-page)/layout.tsx` automatically renders the top `<Navbar />` and bottom `<Footer />`. Individual subpage routes must **not** render local `<Navbar />` or footer elements to prevent duplication.
-
-5. **Hero Headers & Background Grayscale Effects**:
-   - **Main About Hub (`/about`)**: Uses `/about-bg.jpg` styled with horizontal image flip (`transform: scaleX(-1);`), grayscale contrast filter (`filter: grayscale(100%) contrast(1.1) brightness(1.08); opacity: 0.38;`), and smooth linear gradient overlay matching the homepage hero section.
-   - **Subpages (`history`, `logo`, `officers`, `cbl`, `sec`, `bir`)**: Render dark navy headers with crisp white text (`#ffffff`), 1px bottom borderlines, and soft subtle divider drop shadows.
 
 ---
 

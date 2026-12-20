@@ -542,62 +542,6 @@
   letter-spacing: 0.5px;
 }
 
-/* ─── History Timeline Card Layout ───────────────────────────────────────── */
-/*
- * TC-03 fix: Uses flex column so footer row is always below content.
- * No absolute positioning — Remove button lives in footer, never overlaps text.
- */
-.history-timeline-card {
-  background: var(--r-surface-2);
-  border: 1px solid var(--r-border);
-  border-radius: 12px;
-  display: flex;
-  flex-direction: column;
-}
-
-.history-timeline-card__body {
-  padding: 16px 16px 12px;
-  flex: 1;
-}
-
-/* Year badge — inline style in TSX but named here for reference */
-.history-timeline-card__year {
-  background: var(--p-navy);
-  color: #fff;
-  padding: 3px 10px;
-  border-radius: 6px;
-  font-weight: 600;
-  font-size: 13px; /* compact tag — supplementary */
-}
-
-/* Title and description uplifted via inline styles in page.tsx */
-
-.history-timeline-card__footer {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  padding: 10px 14px 14px;
-  border-top: 1px solid var(--r-border);
-}
-
-.history-timeline-card__remove-btn {
-  height: 44px !important;   /* raised from 36px — minimum 44px touch target */
-  padding: 0 16px !important;
-  font-size: 13px !important; /* compact remove btn — supplementary */
-  min-height: 44px;
-}
-
-/* ─── History Layout Grid — responsive ────────────────────────────────────── */
-/*
- * The history page uses a 2-column layout: milestones list + add-event form.
- * On narrow screens it should stack to single column.
- */
-@media (max-width: 768px) {
-  .history-layout-grid {
-    grid-template-columns: 1fr !important;
-  }
-}
-
 /* ─── Responsive — 1200px ─────────────────────────────────────────────────── */
 @media (max-width: 1200px) {
   .about-cards-grid {
@@ -1132,146 +1076,6 @@
   color: var(--p-blue) !important;
 }
 
-/* ─── History Management — Mobile-First Responsiveness ───────────────────── */
-/* Same colors/design tokens as above; this section only adds layout        */
-/* rules so the History page works down to 375px without changing visual   */
-/* language (badges, borders, shadows, palette stay identical).            */
-
-.history-header-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 24px;
-  flex-wrap: wrap;
-}
-
-/* Desktop/tablet: classic data table. Mobile: card list. Both defined in   */
-/* JSX; CSS toggles which one is visible so no extra JS/media-query hook   */
-/* is needed in the component. */
-.history-table-view {
-  display: block;
-}
-
-.history-card-view {
-  display: none;
-}
-
-.history-record-card {
-  background: var(--r-surface);
-  border: 1px solid var(--r-border);
-  border-radius: 12px;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.history-record-card__top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.history-record-card__title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--p-navy);
-  font-family: var(--font-body);
-  margin: 0;
-}
-
-.history-record-card__desc {
-  font-size: 13px;
-  color: var(--r-text-muted);
-  line-height: 1.5;
-  margin: 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.history-record-card__footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--r-border);
-}
-
-.history-record-card__action-btn {
-  flex: 1 1 100px;
-  height: 44px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: none;
-  cursor: pointer;
-  font-family: var(--font-body);
-}
-
-.history-record-card__reorder {
-  display: flex;
-  gap: 6px;
-  flex: 0 0 auto;
-}
-
-.history-record-card__reorder-btn {
-  width: 44px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  border: 1px solid var(--r-border-mid);
-  background: var(--r-surface-2);
-  color: var(--r-text-mid);
-  cursor: pointer;
-}
-
-.history-record-card__reorder-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-@media (max-width: 767px) {
-  .history-table-view {
-    display: none;
-  }
-
-  .history-card-view {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 16px;
-  }
-
-  /* Add button reads first (thumb reach), Back sits below it */
-  .history-header-actions {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-
-  .history-header-actions #back-to-dashboard-btn,
-  .history-header-actions #create-record-btn {
-    width: 100%;
-    justify-content: center;
-    height: 48px;
-  }
-}
-
-@media (max-width: 480px) {
-  .history-record-card__action-btn {
-    flex: 1 1 auto;
-  }
-}
-
 /* ─── SEC Registration Card — Responsive ──────────────────────────────── */
 .sec-record-header {
   display: flex;
@@ -1727,8 +1531,7 @@
   color: var(--r-text-mid);
 }
 
-/* Footer mirrors .history-record-card__footer: reorder group (fixed-size
-   square buttons) + action buttons (grow to fill), both 44px touch targets. */
+/* Reorder and action buttons both use 44px touch targets. */
 .officers-record-card__footer {
   display: flex;
   flex-wrap: wrap;

@@ -3,27 +3,35 @@
 import Link from "next/link";
 import {
   useEffect,
-  useMemo,
   useRef,
   useState,
   type ChangeEvent,
   type DragEvent,
+  type FocusEvent,
 } from "react";
 import {
   AlertCircle,
   ArrowLeft,
-  Check,
+  ArrowUp,
+  BookOpenCheck,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CloudUpload,
-  FileText,
+  Eye,
+  ListCollapse,
+  PencilLine,
   Plus,
+  Trash2,
   RotateCw,
   X,
 } from "lucide-react";
 import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
-import PillButton from "../components/PillButton";
+import PublicationCover from "./PublicationCover";
+import library from "./[slug]/documents.module.css";
 import {
   publishLibraryDocuments,
   type PublishedLibraryDocument,
@@ -148,11 +156,12 @@ const initialBatch: BatchFile[] = [
 ];
 
 function formatFileSize(sizeMb: number) {
+  if (sizeMb < 0.1) return `${Math.ceil(sizeMb * 1024)} KB`;
   return `${sizeMb.toFixed(1)} MB`;
 }
 
 function formatTransferredSize(sizeMb: number, progress: number) {
-  return `${((sizeMb * progress) / 100).toFixed(1)} of ${sizeMb.toFixed(1)} MB`;
+  return `${formatFileSize((sizeMb * progress) / 100)} of ${formatFileSize(sizeMb)}`;
 }
 
 function titleFromFilename(filename: string) {
@@ -164,21 +173,54 @@ function titleFromFilename(filename: string) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function getStatusSummary(batch: BatchFile[]) {
-  return {
-    uploaded: batch.filter((file) => file.status === "uploaded").length,
-    uploading: batch.filter((file) => file.status === "uploading").length,
-    failed: batch.filter((file) => file.status === "failed").length,
-  };
+function hasDetails(file: BatchFile) {
+  return Boolean(file.title.trim() && file.author.trim() && file.type);
 }
 
-function getReadyFiles(batch: BatchFile[]) {
-  return batch.filter(
-    (file) =>
-      file.status === "uploaded" &&
-      file.title.trim() !== "" &&
-      file.author.trim() !== "" &&
-      file.type !== "",
+const backAction = (
+  <div className={library.headerActions}>
+    <Link href="/admin-dashboard/documents/library" className={library.secondary}>
+      <ArrowLeft size={17} aria-hidden="true" />
+      Back to library
+    </Link>
+  </div>
+);
+
+function UploadFolder() {
+  return (
+    <span className={styles.folder} aria-hidden="true">
+      <span className={styles.paper} />
+      <span className={styles.paper} />
+      <span className={styles.front}><CloudUpload size={30} strokeWidth={2.2} /></span>
+    </span>
+  );
+}
+
+function FileStatus({ file, onRetry }: { file: BatchFile; onRetry: () => void }) {
+  if (file.status === "uploading") {
+    return (
+      <span className={styles.progress} title={formatTransferredSize(file.sizeMb, file.progress)}>
+        <progress value={file.progress} max={100} aria-label={`Uploading ${file.filename}`} />
+        {file.progress}%
+      </span>
+    );
+  }
+  if (file.status === "failed") {
+    return (
+      <button
+        className={styles.retry}
+        id={`${file.id}-retry`}
+        title="Connection interrupted. Retry upload"
+        onClick={onRetry}
+      >
+        <RotateCw size={15} aria-hidden="true" /> Retry
+      </button>
+    );
+  }
+  return hasDetails(file) ? (
+    <span className={styles.ready}><CheckCircle2 size={15} aria-hidden="true" /> Ready</span>
+  ) : (
+    <span className={styles.missing}><AlertCircle size={15} aria-hidden="true" /> Missing details</span>
   );
 }
 
@@ -188,24 +230,29 @@ export default function DocumentBulkUpload() {
   const [fileErrors, setFileErrors] = useState<string[]>([]);
   const [showValidation, setShowValidation] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
-  const [page, setPage] = useState(1);
+  const [touched, setTouched] = useState(() => new Set<string>());
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const [requestedPage, setPage] = useState(1);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingFocusRef = useRef<string | null>(null);
 
-  const statusSummary = useMemo(() => getStatusSummary(batch), [batch]);
-  const readyFiles = useMemo(() => getReadyFiles(batch), [batch]);
+  const uploadedFiles = batch.filter((file) => file.status === "uploaded");
+  const readyFiles = uploadedFiles.filter(hasDetails);
+  const incomplete = uploadedFiles.filter((file) => !hasDetails(file));
+  const failed = batch.filter((file) => file.status === "failed");
+  const uploadingCount = batch.length - uploadedFiles.length - failed.length;
   const totalSize = batch.reduce((total, file) => total + file.sizeMb, 0);
   const pageCount = Math.max(1, Math.ceil(batch.length / FILES_PER_PAGE));
+  const page = Math.min(requestedPage, pageCount);
   const visibleBatch = batch.slice((page - 1) * FILES_PER_PAGE, page * FILES_PER_PAGE);
   const firstVisible = batch.length === 0 ? 0 : (page - 1) * FILES_PER_PAGE + 1;
   const lastVisible = Math.min(page * FILES_PER_PAGE, batch.length);
-  const invalidFiles = showValidation ? batch.filter(
-    (file) =>
-      file.status === "uploaded" &&
-      (!file.title.trim() || !file.author.trim() || !file.type),
-  ) : [];
+  const allExpanded = batch.every((file) => expanded.includes(file.id));
+  const preview = visibleBatch.filter((file) => file.status !== "failed").slice(0, 3);
+  const isUploading = uploadingCount > 0;
 
   useEffect(() => {
+    if (!isUploading) return;
     const timer = window.setInterval(() => {
       setBatch((current) =>
         current.map((file) => {
@@ -223,11 +270,7 @@ export default function DocumentBulkUpload() {
     }, 450);
 
     return () => window.clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    setPage((current) => Math.min(current, pageCount));
-  }, [pageCount]);
+  }, [isUploading]);
 
   useEffect(() => {
     if (!pendingFocusRef.current) {
@@ -235,7 +278,32 @@ export default function DocumentBulkUpload() {
     }
     document.getElementById(pendingFocusRef.current)?.focus();
     pendingFocusRef.current = null;
-  }, [page]);
+  }, [page, batch.length, expanded]);
+
+  function goToPage(targetPage: number, targetId = "batch-heading") {
+    if (targetPage === page) {
+      document.getElementById(targetId)?.focus();
+    } else {
+      pendingFocusRef.current = targetId;
+    }
+    setPage(targetPage);
+  }
+
+  function filePage(file: BatchFile) {
+    return Math.floor(batch.indexOf(file) / FILES_PER_PAGE) + 1;
+  }
+
+  function openEditor(file: BatchFile, field = "title") {
+    pendingFocusRef.current = `${file.id}-${field}`;
+    setPage(filePage(file));
+    setExpanded((current) => [...new Set([...current, file.id])]);
+  }
+
+  function toggleEditor(id: string) {
+    setExpanded((current) => current.includes(id)
+      ? current.filter((entry) => entry !== id)
+      : [...current, id]);
+  }
 
   const addFiles = (files: FileList | File[]) => {
     const fileList = Array.from(files);
@@ -283,9 +351,12 @@ export default function DocumentBulkUpload() {
     }
 
     if (newFiles.length > 0) {
+      if (!errors.length) pendingFocusRef.current = `${newFiles[0].id}-name`;
+      setExpanded((current) => [...current, ...newFiles.map((file) => file.id)]);
       setBatch((current) => [...current, ...newFiles]);
+      setPage(Math.floor(batch.length / FILES_PER_PAGE) + 1);
     }
-    setFileErrors(errors);
+    setFileErrors([...new Set(errors)]);
   };
 
   const handleFileInput = (event: ChangeEvent<HTMLInputElement>) => {
@@ -295,7 +366,7 @@ export default function DocumentBulkUpload() {
     event.currentTarget.value = "";
   };
 
-  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+  const handleDrop = (event: DragEvent<HTMLElement>) => {
     event.preventDefault();
     setIsDragging(false);
     addFiles(event.dataTransfer.files);
@@ -308,44 +379,28 @@ export default function DocumentBulkUpload() {
   };
 
   const removeFile = (id: string) => {
+    const index = batch.findIndex((file) => file.id === id);
+    const next = batch[index + 1] ?? batch[index - 1];
+    pendingFocusRef.current = next ? `${next.id}-name` : "browse-files";
+    setExpanded((current) => current.filter((entry) => entry !== id));
     setBatch((current) => current.filter((file) => file.id !== id));
   };
 
   const retryFile = (id: string) => {
+    document.getElementById(`${id}-name`)?.focus();
     updateFile(id, { status: "uploading", progress: 0 });
   };
 
-  const publishReadyFiles = () => {
+  function reviewMissingDetails() {
+    const file = incomplete[0];
+    if (!file) return;
     setShowValidation(true);
-    if (isPublishing) {
-      return;
-    }
+    const field = !file.title.trim() ? "title" : !file.author.trim() ? "author" : "type";
+    openEditor(file, field);
+  }
 
-    const firstInvalid = batch.find(
-      (file) =>
-        file.status === "uploaded" &&
-        (!file.title.trim() || !file.author.trim() || !file.type),
-    );
-    if (firstInvalid) {
-      const field = !firstInvalid.title.trim()
-        ? "title"
-        : !firstInvalid.author.trim()
-          ? "author"
-          : "type";
-      pendingFocusRef.current = `${firstInvalid.id}-${field}`;
-      const targetPage =
-        Math.floor(batch.findIndex((file) => file.id === firstInvalid.id) / FILES_PER_PAGE) + 1;
-      setPage(targetPage);
-      if (targetPage === page) {
-        window.setTimeout(() => {
-          document.getElementById(pendingFocusRef.current ?? "")?.focus();
-          pendingFocusRef.current = null;
-        }, 0);
-      }
-      return;
-    }
-
-    if (readyFiles.length === 0) {
+  const publishReadyFiles = () => {
+    if (isPublishing || incomplete.length || readyFiles.length === 0) {
       return;
     }
 
@@ -375,6 +430,8 @@ export default function DocumentBulkUpload() {
 
       publishLibraryDocuments(publishedDocuments);
       const publishedIds = new Set(readyFiles.map((file) => file.id));
+      pendingFocusRef.current = publishedIds.size === batch.length ? "browse-files" : "batch-heading";
+      setExpanded((current) => current.filter((id) => !publishedIds.has(id)));
       setBatch((current) => current.filter((file) => !publishedIds.has(file.id)));
       setShowValidation(false);
       gooeyToast.success(
@@ -388,29 +445,25 @@ export default function DocumentBulkUpload() {
     }
   };
 
-  const backAction = (
-    <Link
-      href="/admin-dashboard/documents/library"
-      className={styles.backButton}
-    >
-      <ArrowLeft size={16} aria-hidden="true" />
-      Back to library
-    </Link>
-  );
+  function markTouched(event: FocusEvent<HTMLInputElement | HTMLSelectElement>) {
+    const id = event.currentTarget.id;
+    setTouched((current) => new Set(current).add(id));
+  }
 
-  const missingRequired = (file: BatchFile, field: "title" | "author" | "type") =>
-    showValidation &&
-    file.status === "uploaded" &&
-    (field === "type" ? !file.type : !file[field].trim());
+  function fieldError(file: BatchFile, field: "title" | "author" | "type") {
+    const id = `${file.id}-${field}`;
+    return (showValidation || touched.has(id)) && !file[field].trim();
+  }
 
   const cancelBatch = () => {
-    if (batch.length > 0 && !window.confirm("Clear all files from this batch?")) {
-      return;
-    }
+    if (!window.confirm("Clear all files from this batch?")) return;
     setBatch([]);
+    setExpanded([]);
     setPage(1);
     setShowValidation(false);
+    setTouched(new Set());
     setFileErrors([]);
+    document.getElementById("browse-files")?.focus();
   };
 
   return (
@@ -418,320 +471,266 @@ export default function DocumentBulkUpload() {
       pageClassName=""
       mainClassName=""
       title="Bulk upload"
-      subtitle="Add multiple publications, review their metadata, then publish to the library."
-      eyebrow="Content"
+      subtitle="Upload PDFs, review publication details, and publish to the library."
       headerActions={backAction}
       centerHeaderActions
     >
-      <main className={`admin-shell admin-shell--main ${styles.page}`}>
-        <nav className={styles.breadcrumb} aria-label="Breadcrumb">
-          <span>Content</span>
-          <span aria-hidden="true">&gt;</span>
-          <Link href="/admin-dashboard/documents/library">Documents</Link>
-          <span aria-hidden="true">&gt;</span>
-          <span aria-current="page">Bulk Upload</span>
-        </nav>
-
-        <ol className={styles.stepper} aria-label="Upload steps">
-          <li className={styles.stepComplete}>
-            <span className={styles.stepNumber}><Check size={14} /></span>
-            <span>Add files</span>
-          </li>
-          <li className={styles.stepCurrent} aria-current="step">
-            <span className={styles.stepNumber}>2</span>
-            <span>Review metadata</span>
-          </li>
-          <li>
-            <span className={styles.stepNumber}>3</span>
-            <span>Publish as view only</span>
-          </li>
-        </ol>
-
-        <section
-          className={`${styles.dropzone} ${isDragging ? styles.dropzoneActive : ""}`}
-          onDragEnter={(event) => {
-            event.preventDefault();
-            setIsDragging(true);
-          }}
-          onDragOver={(event) => event.preventDefault()}
-          onDragLeave={(event) => {
-            const relatedTarget = event.relatedTarget;
-            if (
-              !(relatedTarget instanceof Node) ||
-              !event.currentTarget.contains(relatedTarget)
-            ) {
-              setIsDragging(false);
-            }
-          }}
-          onDrop={handleDrop}
-          aria-label="Upload PDF files"
-        >
-          <span className={styles.dropIcon} aria-hidden="true">
-            <CloudUpload size={23} />
-          </span>
-          <strong>Drag and drop your PDF files here</strong>
-          <span className={styles.dropGuidance}>
-            PDF files only. Up to 50 MB per file and 20 files per batch.
-          </span>
-          <PillButton
-            type="button"
-            variant="outline"
-            size="sm"
-            icon={<Plus size={15} aria-hidden="true" />}
-            className={styles.browseButton}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            Browse files
-          </PillButton>
-          <input
-            ref={fileInputRef}
-            className={styles.hiddenInput}
-            type="file"
-            accept="application/pdf,.pdf"
-            multiple
-            onChange={handleFileInput}
-            aria-label="Choose PDF files"
-          />
-        </section>
-        {fileErrors.length > 0 ? (
-          <div className={styles.fileError} role="alert">
-            <AlertCircle size={16} aria-hidden="true" />
-            <ul>
-              {fileErrors.map((error, index) => <li key={`${index}-${error}`}>{error}</li>)}
-            </ul>
-            <button type="button" aria-label="Dismiss file errors" onClick={() => setFileErrors([])}>
-              <X size={15} />
-            </button>
-          </div>
-        ) : null}
-
-        <section className={styles.batchCard} aria-label="Files in this batch">
-          <header className={styles.batchHeader}>
-            <div>
-              <h2>Files in this batch</h2>
-              <p>{batch.length} files · {totalSize.toFixed(1)} MB</p>
-            </div>
-            <div className={styles.statusSummary} aria-live="polite">
-              <span className={styles.summaryUploaded}>{statusSummary.uploaded} uploaded</span>
-              <span aria-hidden="true">·</span>
-              <span className={styles.summaryUploading}>{statusSummary.uploading} uploading</span>
-              <span aria-hidden="true">·</span>
-              <span className={styles.summaryFailed}>{statusSummary.failed} failed</span>
-            </div>
-          </header>
-
-          <div className={styles.tableScroll}>
-            <table className={styles.batchTable}>
-              <thead>
-                <tr>
-                  <th>File</th>
-                  <th>Title &amp; Author <span>*</span></th>
-                  <th>Type / Year <span>*</span></th>
-                  <th>Upload status</th>
-                  <th><span className={styles.srOnly}>Remove</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleBatch.map((file) => (
-                  <tr key={file.id}>
-                    <td>
-                      <div className={styles.fileCell}>
-                        <span className={styles.pdfIcon} aria-hidden="true">
-                          <FileText size={17} />
-                        </span>
-                        <span className={styles.fileMeta}>
-                          <strong>PDF · {formatFileSize(file.sizeMb)}</strong>
-                          <span title={file.filename}>{file.filename}</span>
-                        </span>
-                      </div>
-                    </td>
-                    <td>
-                      <div className={styles.metadataFields}>
-                        <label className={styles.srOnly} htmlFor={`${file.id}-title`}>Title</label>
-                        <input
-                          id={`${file.id}-title`}
-                          className={missingRequired(file, "title") ? styles.inputInvalid : ""}
-                          value={file.title}
-                          onChange={(event) => updateFile(file.id, { title: event.target.value })}
-                          onBlur={() => setShowValidation(true)}
-                          placeholder="Document title"
-                          aria-invalid={missingRequired(file, "title")}
-                        />
-                        {missingRequired(file, "title") ? (
-                          <span className={styles.fieldError}>Title is required.</span>
-                        ) : null}
-                        <label className={styles.srOnly} htmlFor={`${file.id}-author`}>Author</label>
-                        <input
-                          id={`${file.id}-author`}
-                          className={missingRequired(file, "author") ? styles.inputInvalid : ""}
-                          value={file.author}
-                          onChange={(event) => updateFile(file.id, { author: event.target.value })}
-                          onBlur={() => setShowValidation(true)}
-                          placeholder="Author or institution"
-                          aria-invalid={missingRequired(file, "author")}
-                        />
-                        {missingRequired(file, "author") ? (
-                          <span className={styles.fieldError}>Author is required.</span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td>
-                      <div className={styles.typeYearFields}>
-                        <label className={styles.srOnly} htmlFor={`${file.id}-type`}>Publication type</label>
-                        <select
-                          id={`${file.id}-type`}
-                          className={missingRequired(file, "type") ? styles.inputInvalid : ""}
-                          value={file.type}
-                          onChange={(event) =>
-                            updateFile(file.id, { type: event.target.value as PublicationType | "" })
-                          }
-                          onBlur={() => setShowValidation(true)}
-                          aria-invalid={missingRequired(file, "type")}
-                        >
-                          <option value="">Select type</option>
-                          {publicationTypes.map((type) => <option key={type}>{type}</option>)}
-                        </select>
-                        <label className={styles.srOnly} htmlFor={`${file.id}-year`}>Publication year</label>
-                        <input
-                          id={`${file.id}-year`}
-                          type="number"
-                          min="1000"
-                          max="9999"
-                          value={file.year}
-                          onChange={(event) => updateFile(file.id, { year: event.target.value })}
-                          aria-label={`Publication year for ${file.filename}`}
-                        />
-                        {missingRequired(file, "type") ? (
-                          <span className={styles.fieldError}>Type is required.</span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td>
-                      {file.status === "uploaded" ? (
-                        <div className={styles.uploadedStatus}>
-                          <span><CheckCircle2 size={16} /> Uploaded</span>
-                          <small>Ready to publish</small>
-                        </div>
-                      ) : file.status === "uploading" ? (
-                        <div className={styles.uploadingStatus}>
-                          <span className={styles.uploadingTitle}>
-                            <span className={styles.spinner} aria-hidden="true" />
-                            Uploading · {file.progress}%
-                          </span>
-                          <span
-                            className={styles.progressTrack}
-                            role="progressbar"
-                            aria-label={`Uploading ${file.filename}`}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-valuenow={file.progress}
-                          >
-                            <span style={{ width: `${file.progress}%` }} />
-                          </span>
-                          <small>{formatTransferredSize(file.sizeMb, file.progress)}</small>
-                        </div>
-                      ) : (
-                        <div className={styles.failedStatus}>
-                          <span><AlertCircle size={16} /> Upload failed</span>
-                          <small>Connection interrupted</small>
-                          <button type="button" onClick={() => retryFile(file.id)}>
-                            <RotateCw size={12} />
-                            Retry upload
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className={styles.removeButton}
-                        aria-label={`Remove ${file.filename} from batch`}
-                        onClick={() => removeFile(file.id)}
-                      >
-                        <X size={16} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {batch.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className={styles.emptyBatch}>
-                      No files in this batch. Browse or drop PDF files to get started.
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
-          <p className={styles.footnote}>
-            * Title, author and publication type are required for each file. You can edit metadata before publishing.
-          </p>
-        </section>
-        <div className={styles.batchActionsCard}>
-          {batch.length > FILES_PER_PAGE ? (
-            <div className={styles.paginationRow}>
-              <span className={styles.paginationSummary} aria-live="polite">
-                Showing {firstVisible}-{lastVisible} of {batch.length} files
+      <section className={styles.page} aria-label="Bulk upload">
+        <div className={styles.workspace} data-empty={!batch.length}>
+          <div className={styles.upload}>
+            <button
+              type="button"
+              id="browse-files"
+              className={styles.dropzone}
+              aria-label="Browse files"
+              aria-describedby="file-limits"
+              data-dragging={isDragging}
+              onClick={() => fileInputRef.current?.click()}
+              onDragEnter={(event) => {
+                event.preventDefault();
+                if (event.dataTransfer.types.includes("Files")) setIsDragging(true);
+              }}
+              onDragOver={(event) => event.preventDefault()}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+            >
+              <UploadFolder />
+              <span className={styles.dropText}>
+                <strong>{isDragging ? "Release to add PDFs" : "Drop your PDFs here"}</strong>
+                <span id="file-limits">Up to {MAX_BATCH_FILES} files · {MAX_FILE_SIZE_MB} MB each</span>
               </span>
-              <nav className={`pagination ${styles.pagination}`} aria-label="Batch pagination">
-                <button
-                  type="button"
-                  className={`pagination__link ${styles.paginationNav}`}
-                  onClick={() => setPage((current) => Math.max(1, current - 1))}
-                  disabled={page === 1}
-                >
-                  Previous
-                </button>
-                <ul className="pagination__list">
-                  {Array.from({ length: pageCount }, (_, index) => index + 1).map((pageNumber) => {
-                    const hasPageError = batch
-                      .slice((pageNumber - 1) * FILES_PER_PAGE, pageNumber * FILES_PER_PAGE)
-                      .some((file) => invalidFiles.some((invalid) => invalid.id === file.id));
-                    return (
-                      <li key={pageNumber}>
-                        <button
-                          type="button"
-                          className={`pagination__link ${page === pageNumber ? "pagination__link--active" : ""} ${styles.pageNumber}`}
-                          onClick={() => setPage(pageNumber)}
-                          aria-current={page === pageNumber ? "page" : undefined}
-                          aria-label={`Page ${pageNumber}${hasPageError ? ", contains validation errors" : ""}`}
-                        >
-                          {pageNumber}
-                          {hasPageError ? <span className={styles.pageErrorDot} aria-hidden="true" /> : null}
-                        </button>
-                      </li>
-                    );
-                  })}
+              <span className={styles.browse}><Plus size={17} aria-hidden="true" /> Browse files</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              hidden
+              type="file"
+              accept="application/pdf,.pdf"
+              multiple
+              onChange={handleFileInput}
+              aria-label="Choose PDF files"
+            />
+            {fileErrors.length > 0 && (
+              <div className={styles.fileError} role="alert">
+                <AlertCircle size={18} aria-hidden="true" />
+                <ul>
+                  {fileErrors.map((error) => <li key={error}>{error}</li>)}
                 </ul>
-                <button
-                  type="button"
-                  className={`pagination__link ${styles.paginationNav}`}
-                  onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
-                  disabled={page === pageCount}
-                >
-                  Next
+                <button aria-label="Dismiss file errors" onClick={() => setFileErrors([])}>
+                  <X size={18} />
                 </button>
-              </nav>
-            </div>
-          ) : null}
-          <footer className={styles.footerBar}>
-            <div className={styles.footerActions}>
-              <PillButton type="button" variant="outline" size="sm" onClick={cancelBatch}>
-                Clear all
-              </PillButton>
-              <PillButton
-                type="button"
-                variant="primary"
-                size="sm"
-                disabled={readyFiles.length === 0 || isPublishing}
-              onClick={publishReadyFiles}
-              >
-              Publish to library
-              </PillButton>
-            </div>
-          </footer>
+              </div>
+            )}
+          </div>
+
+          {batch.length > 0 && (
+            <aside className={styles.summary} aria-label="Batch summary">
+              {preview.length > 0 && (
+                <div className={styles.books} role="group" aria-label="Edit these publications">
+                  {preview.map((file) => (
+                    <button
+                      key={file.id}
+                      aria-label={`Edit details for ${file.title || file.filename}`}
+                      title={`Edit ${file.title || file.filename}`}
+                      onClick={() => openEditor(file)}
+                    >
+                      <PublicationCover record={file} />
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className={styles.overview}>
+                <h2 id="batch-summary" tabIndex={-1}>Batch summary</h2>
+                <p>{batch.length} {batch.length === 1 ? "file" : "files"} · {formatFileSize(totalSize)}</p>
+                <div className={styles.meter} aria-hidden="true">
+                  {batch.map((file) => (
+                    <span key={file.id} data-state={file.status === "uploaded" && !hasDetails(file) ? "missing" : file.status} />
+                  ))}
+                </div>
+                <div className={styles.counts} aria-live="polite">
+                  <div>
+                    <CheckCircle2 size={17} className={styles.ready} />
+                    Ready to publish <strong>{readyFiles.length}</strong>
+                  </div>
+                  {isUploading && (
+                    <div><CloudUpload size={17} /> Uploading <strong>{uploadingCount}</strong></div>
+                  )}
+                  {incomplete.length > 0 && (
+                    <button className={styles.missing} onClick={reviewMissingDetails}>
+                      <AlertCircle size={17} /> Missing details <strong>{incomplete.length}</strong><ChevronRight size={16} />
+                    </button>
+                  )}
+                  {failed.length > 0 && (
+                    <button
+                      className={styles.failure}
+                      onClick={() => goToPage(filePage(failed[0]), `${failed[0].id}-retry`)}
+                      title="Go to the first failed upload"
+                    >
+                      <AlertCircle size={17} /> Upload failed <strong>{failed.length}</strong><ChevronRight size={16} />
+                    </button>
+                  )}
+                </div>
+                <button
+                  className={styles.publish}
+                  disabled={!uploadedFiles.length || isPublishing}
+                  onClick={incomplete.length ? reviewMissingDetails : publishReadyFiles}
+                >
+                  {incomplete.length ? (
+                    <><PencilLine size={18} /> Review missing details</>
+                  ) : (
+                    <><BookOpenCheck size={19} /> Publish {readyFiles.length || ""} {readyFiles.length === 1 ? "file" : "files"}</>
+                  )}
+                </button>
+                <p className={styles.access}><Eye size={15} /> View only in the library</p>
+              </div>
+            </aside>
+          )}
+
+          {batch.length > 0 && (
+            <section className={styles.batch} aria-labelledby="batch-heading">
+              <header className={styles.batchHeader}>
+                <h2 id="batch-heading" tabIndex={-1}>Upload queue <span>{batch.length}</span></h2>
+                <button onClick={() => setExpanded(allExpanded ? [] : batch.map((file) => file.id))}>
+                  {allExpanded ? <ListCollapse size={16} /> : <PencilLine size={16} />}
+                  {allExpanded ? "Collapse all" : "Edit all"}
+                </button>
+                <button className={styles.clear} onClick={cancelBatch}><Trash2 size={16} />Clear all</button>
+              </header>
+
+              <ul className={styles.files}>
+                {visibleBatch.map((file) => {
+                  const isOpen = expanded.includes(file.id);
+                  const description = file.status === "failed"
+                    ? "Upload failed · Connection interrupted"
+                    : isOpen || file.status === "uploading" || !hasDetails(file)
+                      ? `${file.filename} · ${formatFileSize(file.sizeMb)}`
+                      : [file.author.trim(), file.type, file.year].filter(Boolean).join(" · ");
+                  return (
+                    <li key={file.id} data-open={isOpen} data-status={file.status}>
+                      <div className={styles.fileHeader}>
+                        <button
+                          id={`${file.id}-name`}
+                          className={styles.toggle}
+                          onClick={() => toggleEditor(file.id)}
+                          aria-expanded={isOpen}
+                          aria-controls={`${file.id}-editor`}
+                        >
+                          <span className={styles.pdf} aria-hidden="true">PDF</span>
+                          <span className={styles.fileName}>
+                            <strong title={file.title || file.filename}>{file.title.trim() || file.filename}</strong>
+                            <span title={file.filename}>{description}</span>
+                          </span>
+                          <ChevronDown className={styles.chevron} size={17} aria-hidden="true" />
+                        </button>
+                        <FileStatus file={file} onRetry={() => retryFile(file.id)} />
+                        <button
+                          className={styles.remove}
+                          aria-label={`Remove ${file.filename} from batch`}
+                          onClick={() => removeFile(file.id)}
+                        >
+                          <X size={18} />
+                        </button>
+                      </div>
+                      <fieldset id={`${file.id}-editor`} className={styles.fields} hidden={!isOpen}>
+                        <legend className={styles.srOnly}>{file.filename}</legend>
+                        {(["title", "author"] as const).map((field) => {
+                          const label = field === "title" ? "Title" : "Author";
+                          const id = `${file.id}-${field}`;
+                          const invalid = fieldError(file, field);
+                          return (
+                            <label key={field} htmlFor={id}>
+                              {label}
+                              <input
+                                required
+                                id={id}
+                                value={file[field]}
+                                onChange={(event) => updateFile(file.id, { [field]: event.target.value })}
+                                onBlur={markTouched}
+                                placeholder={field === "title" ? "Document title" : "Author or institution"}
+                                aria-invalid={invalid}
+                                aria-describedby={invalid ? `${id}-error` : undefined}
+                              />
+                              {invalid && <span id={`${id}-error`}>{label} is required.</span>}
+                            </label>
+                          );
+                        })}
+                        <label htmlFor={`${file.id}-type`}>
+                          Publication type
+                          <span className={styles.select}>
+                            <select
+                              required
+                              id={`${file.id}-type`}
+                              value={file.type}
+                              onChange={(event) =>
+                                updateFile(file.id, { type: event.target.value as PublicationType | "" })
+                              }
+                              onBlur={markTouched}
+                              aria-invalid={fieldError(file, "type")}
+                              aria-describedby={fieldError(file, "type") ? `${file.id}-type-error` : undefined}
+                            >
+                              <option value="">Select type</option>
+                              {publicationTypes.map((type) => <option key={type}>{type}</option>)}
+                            </select>
+                            <ChevronDown size={16} aria-hidden="true" />
+                          </span>
+                          {fieldError(file, "type") && <span id={`${file.id}-type-error`}>Type is required.</span>}
+                        </label>
+                        <label htmlFor={`${file.id}-year`}>
+                          Year (optional)
+                          <input
+                            id={`${file.id}-year`}
+                            type="number"
+                            min="1000"
+                            max="9999"
+                            value={file.year}
+                            onChange={(event) => updateFile(file.id, { year: event.target.value })}
+                            aria-label={`Publication year for ${file.filename}`}
+                          />
+                        </label>
+                      </fieldset>
+                    </li>
+                  );
+                })}
+              </ul>
+              <footer className={styles.queueFooter}>
+                <button
+                  className={styles.toSummary}
+                  onClick={() => document.getElementById("batch-summary")?.focus()}
+                >
+                  <ArrowUp size={16} /> Batch summary
+                </button>
+                {pageCount > 1 && (
+                  <nav className={styles.pagination} aria-label="Batch pagination">
+                    <span aria-live="polite">{firstVisible}–{lastVisible} of {batch.length}</span>
+                    <button type="button" aria-label="Previous page" disabled={page === 1} onClick={() => goToPage(page - 1)}>
+                      <ChevronLeft size={18} />
+                    </button>
+                    {Array.from({ length: pageCount }, (_, index) => {
+                      const number = index + 1;
+                      const hasError = showValidation && incomplete.some((file) => filePage(file) === number);
+                      return (
+                        <button
+                          key={number}
+                          type="button"
+                          onClick={() => goToPage(number)}
+                          aria-current={page === number ? "page" : undefined}
+                          aria-label={`Page ${number}${hasError ? ", contains validation errors" : ""}`}
+                        >
+                          {number}
+                          {hasError && <span className={styles.errorDot} />}
+                        </button>
+                      );
+                    })}
+                    <button type="button" aria-label="Next page" disabled={page === pageCount} onClick={() => goToPage(page + 1)}>
+                      <ChevronRight size={18} />
+                    </button>
+                  </nav>
+                )}
+              </footer>
+            </section>
+          )}
         </div>
-      </main>
+      </section>
     </AdminSidebarLayout>
   );
 }
