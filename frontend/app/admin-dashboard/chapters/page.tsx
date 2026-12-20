@@ -18,6 +18,7 @@ import ChapterPagination from "./components/ChapterPagination";
 import ConfirmDialog from "../conventions/components/ConfirmDialog";
 import OfficerModal from "./components/OfficerModal";
 import { Chapter, ChapterStatsData, mapApiChapterToChapter } from "./types";
+import { chapterDirectoryCsv } from "./utils/chapter-export";
 import { chaptersApi } from "../../lib/chapters-api";
 import "../admin-dashboard.css";
 import "../conventions/conventions.css";
@@ -36,6 +37,10 @@ export default function ChaptersPage() {
   const [deleteTarget, setDeleteTarget] = useState<Chapter | null>(null);
   const [publishTarget, setPublishTarget] = useState<Chapter | null>(null);
   const [viewOfficersTarget, setViewOfficersTarget] = useState<Chapter | null>(null);
+  const [isMutating, setIsMutating] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [directoryError, setDirectoryError] = useState("");
+  const [revision, setRevision] = useState(0);
 
   // ── Filter / sort state (mirrors toolbar props) ─────────────────────────────
   const [searchQuery, setSearchQuery] = useState("");
@@ -66,6 +71,7 @@ export default function ChaptersPage() {
     const timer = window.setTimeout(async () => {
       lastRequestedSearch.current = normalizedSearch;
       setIsRefreshing(true);
+      setDirectoryError("");
       try {
         const res = await chaptersApi.list({
           search: normalizedSearch || undefined,
@@ -77,14 +83,20 @@ export default function ChaptersPage() {
           limit: itemsPerPage,
         });
 
-        if (!cancelled && res?.success && Array.isArray(res.data)) {
-          setChapters(res.data.map(mapApiChapterToChapter));
-          setTotalItems(res.meta?.total ?? res.data.length);
+        if (cancelled) return;
+        if (!res?.success || !Array.isArray(res.data)) throw new Error(res?.message || "Failed to load chapters.");
+        const total = res.meta?.total ?? res.data.length;
+        const lastPage = Math.max(1, Math.ceil(total / itemsPerPage));
+        if (currentPage > lastPage) {
+          setCurrentPage(lastPage);
+          return;
         }
+        setChapters(res.data.map(mapApiChapterToChapter));
+        setTotalItems(total);
       } catch (err: unknown) {
         if (!cancelled) {
           const message = err instanceof Error ? err.message : "Failed to load chapters.";
-          gooeyToast.error(message);
+          setDirectoryError(message);
         }
       } finally {
         if (!cancelled) {
@@ -98,7 +110,7 @@ export default function ChaptersPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [normalizedSearch, selectedIslandGroup, selectedRegion, selectedStatus, sortBy, currentPage, itemsPerPage]);
+  }, [normalizedSearch, selectedIslandGroup, selectedRegion, selectedStatus, sortBy, currentPage, itemsPerPage, revision]);
 
   // ── Fetch stats from API ────────────────────────────────────────────────────
   const fetchStats = useCallback(async () => {
@@ -120,8 +132,28 @@ export default function ChaptersPage() {
     router.push("/admin-dashboard/chapters/create");
   };
 
-  const handleExportAll = () => {
-    gooeyToast.success(`Exported all ${totalItems} chapters to Excel.`);
+  const handleExportAll = async () => {
+    setIsExporting(true);
+    try {
+      const chapters: Chapter[] = [];
+      const limit = 100;
+      for (let page = 1; ; page++) {
+        const result = await chaptersApi.list({ page, limit, sort: "name-asc" });
+        if (!result?.success || !Array.isArray(result.data)) throw new Error(result?.message || "Failed to export chapters.");
+        chapters.push(...result.data.map(mapApiChapterToChapter));
+        if (!result.data.length || page * limit >= (result.meta?.total ?? result.data.length)) break;
+      }
+      const url = URL.createObjectURL(new Blob(["\ufeff", chapterDirectoryCsv(chapters)], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "regional-chapters.csv";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (err) {
+      gooeyToast.error(err instanceof Error ? err.message : "Failed to export chapters.");
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleEdit = (chapter: Chapter) => {
@@ -135,22 +167,21 @@ export default function ChaptersPage() {
   const handlePublishConfirm = async () => {
     if (!publishTarget) return;
     const nextStatus = publishTarget.status === "published" ? "draft" : "published";
+    setIsMutating(true);
     try {
-      await chaptersApi.updateStatus(publishTarget.id, nextStatus);
+      const result = await chaptersApi.updateStatus(publishTarget.id, nextStatus);
+      if (!result?.success) throw new Error(result?.message || "Failed to update status.");
       gooeyToast.success(
         `"${publishTarget.name}" is now ${nextStatus === "published" ? "Published ✓" : "set to Draft"}.`
       );
-      setChapters((prev) =>
-        prev.map((c) =>
-          c.id === publishTarget.id ? { ...c, status: nextStatus, updatedAt: new Date().toISOString() } : c
-        )
-      );
+      setPublishTarget(null);
+      setRevision((value) => value + 1);
       fetchStats();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to update status.";
       gooeyToast.error(msg);
     } finally {
-      setPublishTarget(null);
+      setIsMutating(false);
     }
   };
 
@@ -160,17 +191,19 @@ export default function ChaptersPage() {
 
   const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
+    setIsMutating(true);
     try {
-      await chaptersApi.delete(deleteTarget.id);
+      const result = await chaptersApi.delete(deleteTarget.id);
+      if (!result?.success) throw new Error(result?.message || "Failed to delete chapter.");
       gooeyToast.success(`"${deleteTarget.name}" deleted successfully.`);
-      setChapters((prev) => prev.filter((c) => c.id !== deleteTarget.id));
-      setTotalItems((t) => Math.max(0, t - 1));
+      setDeleteTarget(null);
+      setRevision((value) => value + 1);
       fetchStats();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to delete chapter.";
       gooeyToast.error(msg);
     } finally {
-      setDeleteTarget(null);
+      setIsMutating(false);
     }
   };
 
@@ -206,11 +239,12 @@ export default function ChaptersPage() {
       <button
         type="button"
         onClick={handleExportAll}
+        disabled={isExporting}
         className="chapters-btn chapters-btn--secondary"
         aria-label="Export chapters metadata"
       >
         <Download size={18} aria-hidden="true" />
-        <span>Export</span>
+        <span>{isExporting ? "Exporting…" : "Export CSV"}</span>
       </button>
 
       <button
@@ -244,7 +278,7 @@ export default function ChaptersPage() {
               <div>
                 <h2 id="chapter-directory-title" className="chapters-section__label">Chapter Directory</h2>
                 <p className="chapters-directory__count" role="status">
-                  {isLoading ? "Loading chapters…" : isRefreshing ? "Updating chapters…" : hasFilters ? `${chapterCount} found` : chapterCount}
+                  {isLoading ? "Loading chapters…" : isRefreshing ? "Updating chapters…" : directoryError ? "Chapter count unavailable" : hasFilters ? `${chapterCount} found` : chapterCount}
                 </p>
               </div>
               <ViewToggle viewMode={viewMode} onChange={setViewMode} />
@@ -282,6 +316,11 @@ export default function ChaptersPage() {
               <div aria-busy={isLoading || isRefreshing}>
                 {isLoading ? (
                   <LoadingSkeleton type={viewMode === "card" ? "cards" : "table"} />
+                ) : directoryError ? (
+                  <div role="alert">
+                    <p>{directoryError}</p>
+                    <button type="button" className="chapters-btn chapters-btn--secondary" onClick={() => setRevision((value) => value + 1)}>Try again</button>
+                  </div>
                 ) : chapters.length === 0 ? (
                   <EmptyState
                     onCreateChapter={handleCreateChapter}
@@ -316,7 +355,7 @@ export default function ChaptersPage() {
                 )}
               </div>
 
-              {!isLoading && totalItems > 0 && (
+              {!isLoading && !directoryError && totalItems > 0 && (
                 <ChapterPagination
                   currentPage={currentPage}
                   itemsPerPage={itemsPerPage}
@@ -335,6 +374,7 @@ export default function ChaptersPage() {
 
     {/* Officers Registry Modal */}
     <OfficerModal
+      key={viewOfficersTarget?.id}
       open={Boolean(viewOfficersTarget)}
       chapter={viewOfficersTarget}
       onClose={() => setViewOfficersTarget(null)}
@@ -354,6 +394,7 @@ export default function ChaptersPage() {
       variant={publishTarget?.status === "published" ? "danger" : "primary"}
       icon={publishTarget?.status === "published" ? <EyeOff size={28} strokeWidth={2} /> : <Globe size={28} strokeWidth={2} />}
       onConfirm={handlePublishConfirm}
+      busy={isMutating}
       onCancel={() => setPublishTarget(null)}
     />
 
@@ -367,6 +408,7 @@ export default function ChaptersPage() {
       variant="danger"
       icon={<Trash2 size={28} strokeWidth={2} />}
       onConfirm={handleDeleteConfirm}
+      busy={isMutating}
       onCancel={() => setDeleteTarget(null)}
     />
     </>

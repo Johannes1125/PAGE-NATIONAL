@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Globe, Upload, Eye, Plus, Archive } from "lucide-react";
 import AdminSidebarLayout from "../../components/AdminSidebarLayout";
@@ -28,6 +29,9 @@ type Section = {
   updated_at: string;
 };
 
+type LogoSymbol = { element: string; meaning: string };
+type LogoColor = { color_name: string; hex: string; significance: string };
+
 export default function LogoDescriptionManagement() {
   const router = useRouter();
 
@@ -42,8 +46,8 @@ export default function LogoDescriptionManagement() {
   const [designPhilosophy, setDesignPhilosophy] = useState("");
 
   // Dynamic Elements state
-  const [symbolBreakdown, setSymbolBreakdown] = useState<any[]>([]);
-  const [colorPalette, setColorPalette] = useState<any[]>([]);
+  const [symbolBreakdown, setSymbolBreakdown] = useState<LogoSymbol[]>([]);
+  const [colorPalette, setColorPalette] = useState<LogoColor[]>([]);
 
   // Symbol Modal handlers state
   const [isSymbolFormOpen, setIsSymbolFormOpen] = useState(false);
@@ -66,8 +70,8 @@ export default function LogoDescriptionManagement() {
     if (!section) return false;
     let initialDescription = "";
     let initialPhilosophy = "";
-    let initialSymbols: any[] = [];
-    let initialColors: any[] = [];
+    let initialSymbols: LogoSymbol[] = [];
+    let initialColors: LogoColor[] = [];
 
     try {
       const parsed = JSON.parse(section.content);
@@ -576,7 +580,7 @@ export default function LogoDescriptionManagement() {
                   overflow: "hidden",
                 }}
               >
-                <img
+                <Image width={150} height={150} unoptimized
                   src={latestLogoUrl}
                   alt="Official PAGE Logo"
                   style={{

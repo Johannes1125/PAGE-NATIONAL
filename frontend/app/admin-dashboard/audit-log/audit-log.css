@@ -1,4 +1,4 @@
-/* =========================================
+﻿/* =========================================
    1. BRAND PALETTE & THEME TOKENS 
    ========================================= */
 :root {
@@ -46,7 +46,7 @@ html, body {
    ========================================= */
 .audit-stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(164px, 1fr));
   gap: 16px;
   margin-bottom: 8px;
 }
@@ -56,10 +56,10 @@ html, body {
   background: var(--audit-surface);
   border: 1px solid var(--audit-border);
   border-radius: 12px;
-  padding: 24px;
+  padding: 18px;
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 12px;
   box-shadow: var(--shadow-sm);
   transition: all 0.3s ease;
   overflow: hidden;
@@ -86,14 +86,15 @@ html, body {
 .audit-stat-icon {
   width: 48px;
   height: 48px;
+  flex-shrink: 0;
   border-radius: 12px;
   display: grid;
   place-items: center;
 }
 
-.audit-stat-icon--total { background: rgba(20, 49, 82, 0.06); color: var(--audit-navy); }
+.audit-stat-icon--total, .audit-stat-icon--draft { background: rgba(20, 49, 82, 0.06); color: var(--audit-navy); }
 .audit-stat-icon--published { background: rgba(30, 83, 142, 0.1); color: var(--audit-blue); }
-.audit-stat-icon--approved { background: #EAF8F2; color: #0D8A57; }
+.audit-stat-icon--pending { background: #EAF8F2; color: #0D8A57; }
 .audit-stat-icon--rejected { background: #FFF1F1; color: #CC3030; }
 
 .audit-stat-info { display: flex; flex-direction: column; gap: 4px; }
@@ -108,7 +109,7 @@ html, body {
   border-bottom: 2px solid var(--audit-border);
 }
 
-.audit-tabs { display: flex; gap: 32px; }
+.audit-tabs { display: flex; flex-wrap: wrap; gap: 0 24px; }
 
 .audit-tab {
   background: transparent; border: none;
@@ -183,6 +184,8 @@ html, body {
 .audit-select:focus {
   outline: none; background: var(--audit-surface); border-color: var(--audit-blue); box-shadow: var(--audit-focus);
 }
+
+.audit-load-error { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; color: var(--audit-navy); }
 
 /* =========================================
    5. GRID TABLE (CENTERED ALIGNMENT FIXES)
@@ -266,17 +269,13 @@ html, body {
   align-items: flex-start; /* Left aligns texts relative to each other inside the block */
 }
 
-/* TRICK FOR PERFECT ALIGNMENT: 
-  The Event badges (START/END) and the Normal Icons (Calendar/Clock)
-  must have the EXACT same wrapper width to ensure the actual text strings line up perfectly.
-*/
 .audit-dt-row {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 .audit-dt-icon-wrapper {
-  width: 46px; 
+  width: 56px;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -289,13 +288,8 @@ html, body {
   color: var(--audit-blue);
   padding: 3px 0;
   border-radius: 4px;
-  width: 46px; /* Exact same width as the icon wrapper */
+  width: 56px;
   text-align: center;
-}
-.audit-dt-badge--muted {
-  background: transparent;
-  border: 1px solid var(--audit-border);
-  color: var(--audit-muted);
 }
 .audit-dt-value {
   font-size: 13px;
@@ -327,6 +321,8 @@ html, body {
   text-align: center;
 }
 
+.audit-post-status, .audit-action-note { color: var(--audit-muted); font-size: 12px; }
+.audit-action-note { flex-basis: 100%; text-align: center; }
 .audit-col--controls { flex-direction: row; justify-content: center; gap: 8px; flex-wrap: wrap; align-items: center; }
 
 .audit-btn-action {
@@ -339,6 +335,7 @@ html, body {
 .audit-btn-action--edit:hover { border-color: var(--audit-blue); color: var(--audit-blue); background: rgba(30, 83, 142, 0.04); }
 .audit-btn-action--delete { border: 1px solid #FCA5A5; color: #DC2626; }
 .audit-btn-action--delete:hover { background: #FEF2F2; border-color: #EF4444; }
+.audit-btn-action:disabled, .audit-modal button:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .audit-empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 20px; text-align: center; }
 .audit-empty-icon { color: var(--audit-border); margin-bottom: 16px; }
@@ -381,30 +378,6 @@ html, body {
 .cnp-required { color: #ef4444; }
 .cnp-field input, .cnp-field select, .cnp-field textarea { border: 1px solid var(--audit-border); border-radius: 8px; padding: 0.625rem 0.875rem; font-size: 0.875rem; color: var(--audit-navy); font-family: inherit; background: rgba(30, 83, 142, 0.02); }
 .cnp-field input:focus, .cnp-field select:focus, .cnp-field textarea:focus { outline: none; background: var(--audit-surface); border-color: var(--audit-blue); box-shadow: var(--audit-focus); }
-.cnp-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-
-/* Exclusive grid styling for event duration window */
-.cnp-event-window-pane {
-  background: rgba(30, 83, 142, 0.02);
-  padding: 16px;
-  border-radius: 8px;
-  border: 1px dashed var(--audit-border);
-}
-
-/* Image Upload Preview in Modal */
-.cnp-upload { display: grid; gap: 8px; }
-.cnp-upload__title { font-size: 13px; font-weight: 700; color: var(--audit-navy); }
-.cnp-upload__input { display: none; }
-.cnp-upload__box { border: 2px dashed var(--audit-border); border-radius: 12px; min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--audit-muted); font-size: 13px; padding: 20px; text-align: center; cursor: pointer; transition: all 0.2s ease; background: rgba(30, 83, 142, 0.02); }
-.cnp-upload__box:hover { border-color: var(--audit-blue); background: rgba(30, 83, 142, 0.05); color: var(--audit-blue); }
-.cnp-upload__icon-wrapper { width: 40px; height: 40px; border-radius: 50%; background: var(--audit-surface); display: grid; place-items: center; box-shadow: var(--shadow-sm); }
-.cnp-upload__empty { color: var(--audit-muted); font-size: 12px; }
-.cnp-upload__file-list { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
-.cnp-file-item { display: flex; align-items: center; justify-content: space-between; background: var(--audit-surface); padding: 8px 12px; border-radius: 8px; border: 1px solid var(--audit-border); }
-.cnp-file-name { font-size: 13px; color: var(--audit-navy); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
-.cnp-file-preview-btn { background: rgba(30, 83, 142, 0.02); border: 1px solid var(--audit-border); border-radius: 6px; display: grid; place-items: center; padding: 6px; color: var(--audit-blue); cursor: pointer; transition: all 0.2s; }
-.cnp-file-preview-btn:hover { background: var(--audit-blue); color: var(--audit-white); border-color: var(--audit-blue); }
-
 .cnp-editor-block { border: 1px solid var(--audit-border); border-radius: 8px; overflow: hidden; }
 .cnp-editor-block__head { display: flex; justify-content: space-between; padding: 8px 12px; background: rgba(30, 83, 142, 0.03); border-bottom: 1px solid var(--audit-border); align-items: center;}
 .cnp-editor-toolbar { display: flex; gap: 4px; }
@@ -424,15 +397,6 @@ html, body {
 .cnp-btn--secondary:hover { background: rgba(30, 83, 142, 0.04); }
 
 .cnp-error-banner { margin-top: 16px; padding: 12px; background: #FEF2F2; border-left: 4px solid #EF4444; color: #991B1B; font-weight: 600; font-size: 13px; border-radius: 0 6px 6px 0; }
-.capitalize { text-transform: capitalize; }
-
-/* Image Preview Modal */
-.cnp-image-modal-backdrop { position: fixed; inset: 0; background: rgba(20, 49, 82, 0.85); backdrop-filter: blur(8px); display: grid; place-items: center; z-index: 3000; padding: 24px; }
-.cnp-image-modal { position: relative; background: transparent; display: flex; flex-direction: column; align-items: center; max-width: 95vw; max-height: 95vh; animation: modalFadeIn 0.2s ease-out; }
-.cnp-image-modal__close { position: absolute; top: -40px; right: 0; width: 36px; height: 36px; border-radius: 50%; background: rgba(255,255,255,0.1); color: #fff; border: none; display: grid; place-items: center; cursor: pointer; z-index: 10; transition: all 0.2s ease; }
-.cnp-image-modal__close:hover { background: rgba(255,255,255,0.2); transform: scale(1.05); }
-.cnp-image-modal__img { max-width: 100%; max-height: calc(90vh - 40px); object-fit: contain; border-radius: 12px; box-shadow: var(--shadow-lg); }
-
 /* =========================================
    7. PAGINATION
    ========================================= */
@@ -491,7 +455,6 @@ html, body {
   .audit-modal { width: 100%; max-height: 92vh; margin: 20px; } /* 🆕 modal fits viewport, stays centered */
   .audit-modal__body { padding: 24px 18px; } /* 🆕 */
 
-  .cnp-grid-2 { grid-template-columns: 1fr; } /* 🆕 metadata fields stack */
   .cnp-review-grid { grid-template-columns: 1fr; } /* 🆕 review cards stack */
 
   .audit-modal__footer { gap: 12px; } /* 🆕 */
@@ -547,5 +510,4 @@ html, body {
 
   .cnp-field input, .cnp-field select, .cnp-field textarea { font-size: 0.8125rem; padding: 0.5rem 0.75rem; } /* 🆕 */
   .cnp-editor { min-height: 160px; padding: 12px; font-size: 13.5px; } /* 🆕 */
-  .cnp-upload__box { min-height: 96px; padding: 14px; } /* 🆕 */
 }

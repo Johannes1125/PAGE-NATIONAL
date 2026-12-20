@@ -25,7 +25,9 @@ const nextConfig: NextConfig = {
   experimental: {
     // Restoring the dev cache on Windows can keep the CPU saturated before the first page loads.
     turbopackFileSystemCacheForDev: process.platform !== "win32",
-    proxyClientMaxBodySize: '50mb',
+    // Allow multipart headers in addition to a full 50 MiB library PDF.
+    proxyClientMaxBodySize: '51mb',
+    proxyTimeout: 300_000,
   },
   async rewrites() {
     return [

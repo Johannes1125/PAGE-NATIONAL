@@ -20,7 +20,7 @@ import {
   Printer
 } from "lucide-react";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
-import { MembershipApplication } from "../../lib/membership-types";
+import type { MembershipApplication } from "../../lib/membership-types";
 import {
   listMembershipApplications,
   updateMembershipApplicationStatus
@@ -100,7 +100,7 @@ export default function MembershipApplicationsPage() {
     try {
       const data = await listMembershipApplications();
       setApplications(data);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
       gooeyToast.error("Failed to load membership applications.");
     } finally {
@@ -142,15 +142,15 @@ export default function MembershipApplicationsPage() {
     setRejectionError("");
   };
 
-  const handlePrintAcroform = async (app: any) => {
+  const handlePrintAcroform = async (app: MembershipApplication) => {
     try {
       setIsGeneratingPdf(true);
       const { generateAcroform } = await import("../../lib/acroform-helper");
       await generateAcroform(app);
-      gooeyToast.success("Official PDF form generated and downloaded successfully!");
-    } catch (err: any) {
+      gooeyToast.success("Official PDF generated. Download started.");
+    } catch (err) {
       console.error(err);
-      gooeyToast.error(err.message || "Failed to generate official PDF form.");
+      gooeyToast.error((err instanceof Error && err.message) || "Failed to generate official PDF form.");
     } finally {
       setIsGeneratingPdf(false);
     }
@@ -168,9 +168,9 @@ export default function MembershipApplicationsPage() {
       );
       gooeyToast.success(`Application approved successfully.`);
       handleCloseReview();
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      gooeyToast.error(err.message || "Failed to approve application.");
+      gooeyToast.error((err instanceof Error && err.message) || "Failed to approve application.");
     }
   };
 
@@ -203,9 +203,9 @@ export default function MembershipApplicationsPage() {
       );
       gooeyToast.success(`Application rejected. Feedback has been sent.`);
       handleCloseReview();
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      gooeyToast.error(err.message || "Failed to reject application.");
+      gooeyToast.error((err instanceof Error && err.message) || "Failed to reject application.");
     }
   };
 
@@ -659,7 +659,7 @@ export default function MembershipApplicationsPage() {
                     <section className="detail-section">
                       <div className="detail-section__title">Endorsement References</div>
                       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "16px" }}>
-                        {selectedApp.referencesData?.characterReferences?.map((r: any, idx: number) => (
+                        {selectedApp.referencesData?.characterReferences?.map((r, idx) => (
                           <div key={idx} style={{ padding: "12px", background: "var(--af-cream)", borderRadius: "8px" }}>
                             <div style={{ fontWeight: "bold", fontSize: "14px" }}>Character Reference #{idx + 1}: {r.name}</div>
                             {r.position && <div style={{ fontSize: "12px", color: "var(--admin-muted)" }}>Position: {r.position}</div>}

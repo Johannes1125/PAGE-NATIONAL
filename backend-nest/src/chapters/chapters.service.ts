@@ -86,13 +86,14 @@ export class ChaptersService {
   }
 
   private async ensureUniqueSlug(
+    tx: Prisma.TransactionClient,
     baseSlug: string,
     excludeId?: string,
   ): Promise<string> {
     let slug = baseSlug;
     let counter = 0;
     while (true) {
-      const existing = await this.prisma.chapter.findUnique({
+      const existing = await tx.chapter.findUnique({
         where: { slug },
       });
       if (!existing || existing.id === excludeId) break;
@@ -100,6 +101,16 @@ export class ChaptersService {
       slug = `${baseSlug}-${counter}`;
     }
     return slug;
+  }
+
+  private async lockChapter(tx: Prisma.TransactionClient, id: string) {
+    // Serialize content and status changes for the same chapter.
+    await tx.$queryRaw`SELECT id FROM chapters WHERE id = ${id} FOR UPDATE`;
+    const chapter = await tx.chapter.findUnique({ where: { id } });
+    if (!chapter) {
+      throw new NotFoundException(`Chapter with id "${id}" not found.`);
+    }
+    return chapter;
   }
 
   // ── File Uploads ────────────────────────────────────────────────────────────
@@ -348,9 +359,8 @@ export class ChaptersService {
     this.validateOfficers(dto.officers);
 
     const baseSlug = this.generateSlug(dto.title);
-    const slug = await this.ensureUniqueSlug(baseSlug);
-
     const chapter = await this.prisma.$transaction(async (tx) => {
+      const slug = await this.ensureUniqueSlug(tx, baseSlug);
       const ch = await tx.chapter.create({
         data: {
           title: dto.title,
@@ -361,7 +371,8 @@ export class ChaptersService {
           overview: dto.overview,
           mission: dto.mission ?? null,
           vision: dto.vision ?? null,
-          status: 'draft',
+          status: dto.publish ? 'published' : 'draft',
+          published_at: dto.publish ? new Date() : null,
           created_by: user.id,
           updated_by: user.id,
           images: {
@@ -411,7 +422,7 @@ export class ChaptersService {
 
     await this.logActivity(
       user.id,
-      `Created chapter: ${chapter.title}`,
+      `${dto.publish ? 'Created and published' : 'Created'} chapter: ${chapter.title}`,
       ipAddress,
     );
 
@@ -430,112 +441,113 @@ export class ChaptersService {
     user: { id: bigint },
     ipAddress: string,
   ) {
-    const existing = await this.prisma.chapter.findUnique({ where: { id } });
-    if (!existing)
-      throw new NotFoundException(`Chapter with id "${id}" not found.`);
+    const { chapter, published } = await this.prisma.$transaction(
+      async (tx) => {
+        const existing = await this.lockChapter(tx, id);
+        const island_group = dto.island_group ?? existing.island_group;
+        const region = dto.region ?? existing.region;
+        this.validateRegion(island_group, region);
+        this.validateOfficers(dto.officers);
 
-    // Validate region/island_group if provided
-    const island_group = dto.island_group ?? existing.island_group;
-    const region = dto.region ?? existing.region;
-    this.validateRegion(island_group, region);
-    if (dto.officers !== undefined) this.validateOfficers(dto.officers);
+        const slug =
+          dto.title && dto.title !== existing.title
+            ? await this.ensureUniqueSlug(tx, this.generateSlug(dto.title), id)
+            : existing.slug;
+        const published =
+          dto.publish === true && existing.status !== 'published';
 
-    // Re-generate slug if title changed
-    let slug = existing.slug;
-    if (dto.title && dto.title !== existing.title) {
-      const baseSlug = this.generateSlug(dto.title);
-      slug = await this.ensureUniqueSlug(baseSlug, id);
-    }
+        // Replace nested collections only if supplied in the payload
+        if (dto.images !== undefined) {
+          await tx.chapterImage.deleteMany({ where: { chapter_id: id } });
+        }
+        if (dto.documents !== undefined) {
+          await tx.chapterDocument.deleteMany({ where: { chapter_id: id } });
+        }
+        if (dto.officers !== undefined) {
+          await tx.chapterOfficer.deleteMany({ where: { chapter_id: id } });
+        }
+        if (dto.activities !== undefined) {
+          await tx.chapterActivity.deleteMany({ where: { chapter_id: id } });
+        }
+        if (dto.announcements !== undefined) {
+          await tx.chapterAnnouncement.deleteMany({
+            where: { chapter_id: id },
+          });
+        }
 
-    const chapter = await this.prisma.$transaction(async (tx) => {
-      // Replace nested collections only if supplied in the payload
-      if (dto.images !== undefined) {
-        await tx.chapterImage.deleteMany({ where: { chapter_id: id } });
-      }
-      if (dto.documents !== undefined) {
-        await tx.chapterDocument.deleteMany({ where: { chapter_id: id } });
-      }
-      if (dto.officers !== undefined) {
-        await tx.chapterOfficer.deleteMany({ where: { chapter_id: id } });
-      }
-      if (dto.activities !== undefined) {
-        await tx.chapterActivity.deleteMany({ where: { chapter_id: id } });
-      }
-      if (dto.announcements !== undefined) {
-        await tx.chapterAnnouncement.deleteMany({ where: { chapter_id: id } });
-      }
-
-      const ch = await tx.chapter.update({
-        where: { id },
-        data: {
-          title: dto.title ?? existing.title,
-          slug,
-          short_description:
-            dto.short_description ?? existing.short_description,
-          island_group,
-          region,
-          overview: dto.overview ?? existing.overview,
-          mission: dto.mission !== undefined ? dto.mission : existing.mission,
-          vision: dto.vision !== undefined ? dto.vision : existing.vision,
-          updated_by: user.id,
-          ...(dto.images !== undefined && {
-            images: {
-              create: dto.images.map((img, idx) => ({
-                file_url: img.file_url,
-                file_name: img.file_name,
-                sort_order: img.sort_order ?? idx,
-              })),
-            },
-          }),
-          ...(dto.documents !== undefined && {
-            documents: {
-              create: dto.documents.map((doc) => ({
-                file_url: doc.file_url,
-                file_name: doc.file_name,
-                file_type: doc.file_type,
-              })),
-            },
-          }),
-          ...(dto.officers !== undefined && {
-            officers: {
-              create: dto.officers.map((off, idx) => ({
-                name: off.name,
-                category_type: off.category_type,
-                year_joined: Number(off.year_joined),
-                year_end: off.year_end ? Number(off.year_end) : null,
-                sort_order: off.sort_order ?? idx,
-                image_url: off.image_url ?? null,
-              })),
-            },
-          }),
-          ...(dto.activities !== undefined && {
-            activities: {
-              create: dto.activities.map((act) => ({
-                title: act.title,
-                description: act.description,
-                date: new Date(act.date),
-                image_url: act.image_url ?? null,
-              })),
-            },
-          }),
-          ...(dto.announcements !== undefined && {
-            announcements: {
-              create: dto.announcements.map((ann) => ({
-                title: ann.title,
-                content: ann.content,
-                date: new Date(ann.date),
-              })),
-            },
-          }),
-        },
-        include: CHAPTER_INCLUDE,
-      });
-      return ch;
-    });
+        const ch = await tx.chapter.update({
+          where: { id },
+          data: {
+            title: dto.title ?? existing.title,
+            slug,
+            short_description:
+              dto.short_description ?? existing.short_description,
+            island_group,
+            region,
+            overview: dto.overview ?? existing.overview,
+            mission: dto.mission !== undefined ? dto.mission : existing.mission,
+            vision: dto.vision !== undefined ? dto.vision : existing.vision,
+            updated_by: user.id,
+            ...(published && { status: 'published', published_at: new Date() }),
+            ...(dto.images !== undefined && {
+              images: {
+                create: dto.images.map((img, idx) => ({
+                  file_url: img.file_url,
+                  file_name: img.file_name,
+                  sort_order: img.sort_order ?? idx,
+                })),
+              },
+            }),
+            ...(dto.documents !== undefined && {
+              documents: {
+                create: dto.documents.map((doc) => ({
+                  file_url: doc.file_url,
+                  file_name: doc.file_name,
+                  file_type: doc.file_type,
+                })),
+              },
+            }),
+            ...(dto.officers !== undefined && {
+              officers: {
+                create: dto.officers.map((off, idx) => ({
+                  name: off.name,
+                  category_type: off.category_type,
+                  year_joined: Number(off.year_joined),
+                  year_end: off.year_end ? Number(off.year_end) : null,
+                  sort_order: off.sort_order ?? idx,
+                  image_url: off.image_url ?? null,
+                })),
+              },
+            }),
+            ...(dto.activities !== undefined && {
+              activities: {
+                create: dto.activities.map((act) => ({
+                  title: act.title,
+                  description: act.description,
+                  date: new Date(act.date),
+                  image_url: act.image_url ?? null,
+                })),
+              },
+            }),
+            ...(dto.announcements !== undefined && {
+              announcements: {
+                create: dto.announcements.map((ann) => ({
+                  title: ann.title,
+                  content: ann.content,
+                  date: new Date(ann.date),
+                })),
+              },
+            }),
+          },
+          include: CHAPTER_INCLUDE,
+        });
+        return { chapter: ch, published };
+      },
+    );
 
     await this.logActivity(
       user.id,
-      `Updated chapter: ${chapter.title}`,
+      `${published ? 'Updated and published' : 'Updated'} chapter: ${chapter.title}`,
       ipAddress,
     );
     return {
@@ -553,22 +565,21 @@ export class ChaptersService {
     user: { id: bigint },
     ipAddress: string,
   ) {
-    const existing = await this.prisma.chapter.findUnique({ where: { id } });
-    if (!existing)
-      throw new NotFoundException(`Chapter with id "${id}" not found.`);
-
-    const chapter = await this.prisma.chapter.update({
-      where: { id },
-      data: {
-        status: dto.status,
-        updated_by: user.id,
-        published_at:
-          dto.status === 'published' && existing.status !== 'published'
-            ? new Date()
-            : dto.status !== 'published'
-              ? null
-              : existing.published_at,
-      },
+    const chapter = await this.prisma.$transaction(async (tx) => {
+      const existing = await this.lockChapter(tx, id);
+      return tx.chapter.update({
+        where: { id },
+        data: {
+          status: dto.status,
+          updated_by: user.id,
+          published_at:
+            dto.status === 'published' && existing.status !== 'published'
+              ? new Date()
+              : dto.status !== 'published'
+                ? null
+                : existing.published_at,
+        },
+      });
     });
 
     await this.logActivity(

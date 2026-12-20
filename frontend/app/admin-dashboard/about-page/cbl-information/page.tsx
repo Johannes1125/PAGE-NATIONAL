@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import { motion } from "framer-motion";
 import AdminSidebarLayout from "../../components/AdminSidebarLayout";
-import { api, PaginatedResponse, PaginationMeta } from "../../../lib/api-client";
+import { api, type PaginatedResponse } from "../../../lib/api-client";
 import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
 import "../about-page.css";
@@ -267,6 +267,8 @@ export default function CblInformationManagement() {
 
   const [activeTab, setActiveTab] = useState<"process" | "governance">("process");
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
 
@@ -275,7 +277,6 @@ export default function CblInformationManagement() {
   const [articles, setArticles] = useState<CBLArticle[]>([]);
   const [articlePage, setArticlePage] = useState(1);
   const [articleLimit, setArticleLimit] = useState(10);
-  const [articleMeta, setArticleMeta] = useState<PaginationMeta>({ page: 1, limit: 10, totalPages: 1, totalItems: 0 });
 
   const [title, setTitle] = useState("");
   const [generalDescription, setGeneralDescription] = useState("");
@@ -296,53 +297,60 @@ export default function CblInformationManagement() {
   const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
   const [showPublishModal, setShowPublishModal] = useState(false);
 
+  const savedTitle = governanceDoc
+    ? governanceDoc.title && governanceDoc.title.trim().toLowerCase() !== "csa" ? governanceDoc.title : "Constitution and By-Laws"
+    : "";
   const hasUnsavedGeneralInfoChanges =
-    title !== (governanceDoc?.title || "") ||
+    title !== savedTitle ||
     generalDescription !== (governanceDoc?.general_description || "");
 
   const isPublishButtonDisabled = (section?.status === "published") && !hasUnsavedGeneralInfoChanges;
 
   // ── DATA LOADING ─────────────────────────────────────────────────────────
 
-  const fetchAllData = async (page = articlePage, limit = articleLimit) => {
-    try {
-      setIsLoading(true);
-      const [secRes, govRes, artRes] = await Promise.all([
-        api.get("/about-page/sections/cbl_information"),
-        api.get("/about-page/cbl/governance"),
-        api.get<PaginatedResponse<CBLArticle>>(`/about-page/cbl/articles?page=${page}&limit=${limit}`),
-      ]);
-      if (secRes.success && secRes.data) setSection(secRes.data as Section);
-      if (govRes.success && govRes.data) {
-        const doc = govRes.data as GovernanceDoc;
-        setGovernanceDoc(doc);
-        setTitle(doc.title && doc.title.trim().toLowerCase() !== "csa" ? doc.title : "Constitution and By-Laws");
-        setGeneralDescription(doc.general_description);
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const [secRes, govRes, artRes] = await Promise.all([
+          api.get<{ success: boolean; data?: Section }>("/about-page/sections/cbl_information").catch((error: unknown) => {
+            if (error instanceof Error && "status" in error && error.status === 404) return { success: true, data: undefined };
+            throw error;
+          }),
+          api.get<{ success: boolean; data?: GovernanceDoc }>("/about-page/cbl/governance"),
+          api.get<PaginatedResponse<CBLArticle>>("/about-page/cbl/articles"),
+        ]);
+        if (!active) return;
+        if (!secRes.success || !govRes.success || !artRes.success || !Array.isArray(artRes.data)) {
+          throw new Error("Failed to load Constitution and By-Laws data.");
+        }
+        if (secRes.data) setSection(secRes.data);
+        if (govRes.data) {
+          const doc = govRes.data;
+          setGovernanceDoc(doc);
+          setTitle(doc.title && doc.title.trim().toLowerCase() !== "csa" ? doc.title : "Constitution and By-Laws");
+          setGeneralDescription(doc.general_description || "");
+        }
+        setArticles(artRes.data);
+      } catch {
+        if (active) setLoadError("Failed to load Constitution and By-Laws data.");
+      } finally {
+        if (active) setIsLoading(false);
       }
-      if (artRes.success && artRes.data) {
-        setArticles(artRes.data as CBLArticle[]);
-        if (artRes.meta) setArticleMeta(artRes.meta);
-      }
-    } catch (err) {
-      console.error("Failed to load CBL data:", err);
-      gooeyToast.error("Failed to load Constitution and By-Laws data.");
-    } finally {
-      setIsLoading(false);
     }
-  };
-
-  const handleArticlePageChange = (newPage: number) => {
-    setArticlePage(newPage);
-    fetchAllData(newPage, articleLimit);
-  };
+    void load();
+    return () => { active = false; };
+  }, [loadAttempt]);
 
   const handleArticleLimitChange = (newLimit: number) => {
     setArticleLimit(newLimit);
     setArticlePage(1);
-    fetchAllData(1, newLimit);
   };
 
-  useEffect(() => { fetchAllData(articlePage, articleLimit); }, []);
+  const handleArticleSearch = (query: string) => {
+    setSearchQueryTable(query);
+    setArticlePage(1);
+  };
 
   const isOverlayOpen =
     isDrawerOpen ||
@@ -424,23 +432,20 @@ export default function CblInformationManagement() {
         const res = await api.patch(`/about-page/cbl/articles/${selectedArticleId}`, {
           article_number: articleNumber, article_name: articleName, article_description: articleDescription,
         });
-        if (res.success) {
-          setArticles((prev) => prev.map((a) => a.id === selectedArticleId ? res.data : a).sort((a, b) => a.sort_order - b.sort_order));
-          gooeyToast.success("Article updated successfully!");
-          handleCloseDrawer();
-        }
+        if (!res.success) throw new Error(res.message || "Failed to update article.");
+        setArticles((prev) => prev.map((a) => a.id === selectedArticleId ? res.data : a));
+        gooeyToast.success("Article updated successfully!");
       } else {
         const res = await api.post("/about-page/cbl/articles", {
           article_number: articleNumber, article_name: articleName, article_description: articleDescription,
         });
-        if (res.success) {
-          setArticles((prev) => [...prev, res.data].sort((a, b) => a.sort_order - b.sort_order));
-          gooeyToast.success("Article created successfully!");
-          handleCloseDrawer();
-        }
+        if (!res.success) throw new Error(res.message || "Failed to create article.");
+        setArticles((prev) => [...prev, res.data]);
+        gooeyToast.success("Article created successfully!");
       }
-    } catch (err: any) {
-      gooeyToast.error(err.message || "Failed to save article.");
+      handleCloseDrawer();
+    } catch (err) {
+      gooeyToast.error((err instanceof Error && err.message) || "Failed to save article.");
     } finally { setIsSaving(false); }
   };
 
@@ -450,10 +455,11 @@ export default function CblInformationManagement() {
       const res = await api.patch(`/about-page/cbl/articles/${id}/archive`, {});
       if (res.success) {
         setArticles((prev) => prev.filter((a) => a.id !== id));
+        setSelectedArticleIds((prev) => prev.filter((selected) => selected !== id));
         if (selectedArticleId === id) handleCloseDrawer();
         setShowDeleteArticleModal(null);
         gooeyToast.success("Article archived successfully!");
-      }
+      } else throw new Error("Failed to archive article.");
     } catch {
       gooeyToast.error("Failed to archive article.");
     } finally { setIsSaving(false); }
@@ -465,6 +471,7 @@ export default function CblInformationManagement() {
     const files = e.target.files;
     if (!files?.length) return;
     const file = files[0];
+    e.target.value = "";
     if (file.type !== "application/pdf") { gooeyToast.error("Only PDF files are allowed."); return; }
     if (file.size > 10 * 1024 * 1024) { gooeyToast.error("File size exceeds 10MB."); return; }
     setIsUploading(true);
@@ -479,7 +486,10 @@ export default function CblInformationManagement() {
         formData.append("general_description", generalDescription || "");
         res = await api.postMultipart("/about-page/cbl/governance", formData);
       }
-      if (res.success) { setGovernanceDoc(res.data); gooeyToast.success("Governance PDF linked successfully!"); }
+      if (!res.success) throw new Error("Failed to upload governance document PDF.");
+      if (!governanceDoc?.id) setTitle(res.data.title);
+      setGovernanceDoc(res.data);
+      gooeyToast.success("Governance PDF linked successfully!");
     } catch {
       gooeyToast.error("Failed to upload governance document PDF.");
     } finally { setIsUploading(false); }
@@ -508,26 +518,34 @@ export default function CblInformationManagement() {
   const formatDate = (dateStr?: string) => !dateStr ? "—" :
     new Date(dateStr).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" });
 
-  const query = searchQueryTable.toLowerCase();
+  const query = searchQueryTable.trim().toLowerCase();
   const filteredArticles = articles
     .filter(article => article.article_number.toLowerCase().includes(query) ||
       article.article_name.toLowerCase().includes(query))
     .sort((a, b) => a.sort_order - b.sort_order);
+  const totalArticlePages = Math.max(1, Math.ceil(filteredArticles.length / articleLimit));
+  const visibleArticlePage = Math.min(articlePage, totalArticlePages);
+  const articleOffset = (visibleArticlePage - 1) * articleLimit;
+  const pagedArticles = filteredArticles.slice(articleOffset, articleOffset + articleLimit);
+  if (articlePage !== visibleArticlePage) setArticlePage(visibleArticlePage);
 
   // ── LOADING ──────────────────────────────────────────────────────────────
 
-  if (isLoading) {
+  if (isLoading || loadError) {
     return (
       <AdminSidebarLayout
         pageClassName="admin-dashboard"
         mainClassName="admin-main"
         title="CBL Information"
-        subtitle="Loading CBL configurations..."
+        subtitle="Manage Constitution and By-Laws articles and governance documents."
         eyebrow="Content Manager"
         seniorFriendlyHeader={true}
       >
         <div style={{ display: "flex", justifyContent: "center", alignItems: "center", padding: "80px 0" }}>
-          <Loader2 className="animate-spin" size={40} style={{ color: T.blue }} />
+          {loadError ? <div role="alert">
+            <p>{loadError}</p>
+            <button type="button" onClick={() => { setLoadError(""); setIsLoading(true); setLoadAttempt((value) => value + 1); }}>Try again</button>
+          </div> : <Loader2 className="animate-spin" size={40} style={{ color: T.blue }} />}
         </div>
       </AdminSidebarLayout>
     );
@@ -789,7 +807,7 @@ export default function CblInformationManagement() {
                       type="text"
                       placeholder="Search articles..."
                       value={searchQueryTable}
-                      onChange={(e) => setSearchQueryTable(e.target.value)}
+                      onChange={(e) => handleArticleSearch(e.target.value)}
                       className="w-full text-[14px] text-slate-800 border-none outline-none bg-transparent placeholder-slate-400"
                       style={{
                         fontFamily: "var(--font-body)",
@@ -798,7 +816,7 @@ export default function CblInformationManagement() {
                     {searchQueryTable && (
                       <button
                         type="button"
-                        onClick={() => setSearchQueryTable("")}
+                        onClick={() => handleArticleSearch("")}
                         className="bg-transparent border-none cursor-pointer p-0.5 text-slate-400 hover:text-slate-600 rounded"
                       >
                         <X size={14} />
@@ -847,7 +865,7 @@ export default function CblInformationManagement() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredArticles.map((art, idx) => {
+                    {pagedArticles.map((art, idx) => {
                       return (
                         <tr
                           key={art.id}
@@ -862,6 +880,11 @@ export default function CblInformationManagement() {
                           {/* Number + Badge */}
                           <td style={{ padding: "12px 18px" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                              <input type="checkbox" aria-label={`Select ${art.article_name}`} checked={selectedArticleIds.includes(art.id)}
+                                onChange={(event) => {
+                                  const selected = event.target.checked;
+                                  setSelectedArticleIds((ids) => selected ? [...ids, art.id] : ids.filter((id) => id !== art.id));
+                                }} />
                               <span style={{
                                 width: 28, height: 28, borderRadius: "50%",
                                 background: "#1e3a5f", color: "#ffffff",
@@ -869,7 +892,7 @@ export default function CblInformationManagement() {
                                 display: "flex", alignItems: "center", justifyContent: "center",
                                 flexShrink: 0,
                               }}>
-                                {idx + 1}
+                                {articleOffset + idx + 1}
                               </span>
                               <span style={{ fontWeight: 700, color: "#1e3a5f", fontSize: "14px" }}>{art.article_number}</span>
                             </div>
@@ -959,19 +982,19 @@ export default function CblInformationManagement() {
                 </table>
               </div>
 
-              <div className="cbl-articles-pagination pagination" role="navigation" aria-label="News article pagination">
+              <div className="cbl-articles-pagination pagination" role="navigation" aria-label="CBL article pagination">
                 <span className="cbl-articles-pagination__summary">
-                  Showing <strong>{(articlePage - 1) * articleLimit + 1}</strong>-<strong>{Math.min(articlePage * articleLimit, articleMeta.totalItems)}</strong> of <strong>{articleMeta.totalItems}</strong> records
+                  {pagedArticles.length ? `Showing ${articleOffset + 1}–${articleOffset + pagedArticles.length} of ${filteredArticles.length} records` : "No matching records"}
                 </span>
-                <button type="button" className="pagination__nav" onClick={() => handleArticlePageChange(articlePage - 1)} disabled={articlePage <= 1 || isLoading} aria-label="Previous page">Prev</button>
+                <button type="button" className="pagination__nav" onClick={() => setArticlePage(visibleArticlePage - 1)} disabled={visibleArticlePage <= 1} aria-label="Previous page">Prev</button>
                 <ul className="pagination__list">
-                  {Array.from({ length: articleMeta.totalPages }, (_, index) => index + 1).map((page) => (
+                  {Array.from({ length: totalArticlePages }, (_, index) => index + 1).map((page) => (
                     <li key={page} className="pagination__item">
-                      <button type="button" className={`pagination__link ${page === articlePage ? "pagination__link--active" : ""}`} onClick={() => handleArticlePageChange(page)} disabled={isLoading} aria-current={page === articlePage ? "page" : undefined}>{page}</button>
+                      <button type="button" className={`pagination__link ${page === visibleArticlePage ? "pagination__link--active" : ""}`} onClick={() => setArticlePage(page)} aria-current={page === visibleArticlePage ? "page" : undefined}>{page}</button>
                     </li>
                   ))}
                 </ul>
-                <button type="button" className="pagination__nav" onClick={() => handleArticlePageChange(articlePage + 1)} disabled={articlePage >= articleMeta.totalPages || isLoading} aria-label="Next page">Next</button>
+                <button type="button" className="pagination__nav" onClick={() => setArticlePage(visibleArticlePage + 1)} disabled={visibleArticlePage >= totalArticlePages} aria-label="Next page">Next</button>
                 <label className="cbl-articles-pagination__limit">
                   Per page:
                   <select value={articleLimit} onChange={(event) => handleArticleLimitChange(Number(event.target.value))} disabled={isLoading}>
@@ -1812,11 +1835,19 @@ export default function CblInformationManagement() {
                 onClick={async () => {
                   try {
                     setIsSaving(true);
-                    await Promise.all(selectedArticleIds.map(id => api.patch(`/about-page/cbl/articles/${id}/archive`, {})));
-                    setArticles(prev => prev.filter(art => !selectedArticleIds.includes(art.id)));
-                    setSelectedArticleIds([]);
-                    setShowBulkDeleteModal(false);
-                    gooeyToast.success("Selected articles archived successfully!");
+                    const archived = new Set<string>();
+                    for (const id of selectedArticleIds) {
+                      const result = await api.patch<{ success: boolean }>(`/about-page/cbl/articles/${id}/archive`, {}).catch(() => null);
+                      if (result?.success) archived.add(id);
+                    }
+                    setArticles(prev => prev.filter(art => !archived.has(art.id)));
+                    setSelectedArticleIds(prev => prev.filter(id => !archived.has(id)));
+                    if (archived.size === selectedArticleIds.length) {
+                      setShowBulkDeleteModal(false);
+                      gooeyToast.success("Selected articles archived.");
+                    } else {
+                      gooeyToast.error(`${selectedArticleIds.length - archived.size} article(s) could not be archived. Try again.`);
+                    }
                   } catch {
                     gooeyToast.error("Failed to archive some articles.");
                   } finally {
@@ -1964,17 +1995,15 @@ export default function CblInformationManagement() {
                       setGovernanceDoc(res.data);
                     }
 
-                    const endpoint = `/about-page/sections/cbl_information/publish`;
-                    const res = await api.post(endpoint, {});
-                    if (res.success) {
-                      setSection(res.data);
-                      gooeyToast.success("Constitution & By-Laws published successfully!");
-                      setShowPublishModal(false);
-                      router.push("/admin-dashboard/about-page");
-                    }
-                  } catch (err: any) {
+                    const res = await api.post<{ success: boolean; data: Section }>("/about-page/cbl/publish", {});
+                    if (!res.success) throw new Error("Failed to publish content.");
+                    setSection(res.data);
+                    gooeyToast.success("Constitution & By-Laws published successfully!");
+                    setShowPublishModal(false);
+                    router.push("/admin-dashboard/about-page");
+                  } catch (err) {
                     console.error("Failed to publish content:", err);
-                    gooeyToast.error(err.message || "Failed to publish content.");
+                    gooeyToast.error((err instanceof Error && err.message) || "Failed to publish content.");
                   } finally {
                     setIsSaving(false);
                   }

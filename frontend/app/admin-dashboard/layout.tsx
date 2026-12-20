@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import AdminHeader from "./components/AdminHeader";
 import AdminSidebar from "./components/AdminSidebar";
@@ -14,13 +14,34 @@ function joinClasses(...parts: Array<string | false | undefined>) {
   return parts.filter(Boolean).join(" ");
 }
 
-function AdminSidebarLayoutShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
+const mobileViewportQuery = `(max-width: ${ADMIN_MOBILE_BREAKPOINT_PX}px)`;
+
+// The session is checked on hydration and navigation.
+function subscribeToSessionSnapshot() {
+  return () => {};
+}
+
+function getAdminSessionSnapshot() {
+  try {
+    const payload = window.localStorage.getItem("page_user_payload");
+    const user: unknown = payload ? JSON.parse(payload) : null;
+    return !!user && typeof user === "object" && "role" in user && user.role === "admin";
+  } catch {
+    return false;
+  }
+}
+
+function getServerSessionSnapshot() {
+  return null;
+}
+
+function AdminSidebarLayoutShell({ children, pathname }: { children: ReactNode; pathname: string }) {
   const { headerConfig } = useAdminLayout();
   
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [isMobileViewport, setIsMobileViewport] = useState(false);
-  const [hasLoadedConfig, setHasLoadedConfig] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
+    window.localStorage.getItem("admin-sidebar-collapsed") === "true",
+  );
+  const [isMobileViewport, setIsMobileViewport] = useState(() => window.matchMedia(mobileViewportQuery).matches);
   const [drawer, setDrawer] = useState<{
     pathname: string;
     open: boolean;
@@ -29,8 +50,6 @@ function AdminSidebarLayoutShell({ children }: { children: ReactNode }) {
   }>({ pathname, open: false, animate: false, focusAfterClose: null });
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-
-  const [isAuthVerified, setIsAuthVerified] = useState(false);
 
   if (drawer.pathname !== pathname) {
     setDrawer({
@@ -44,37 +63,11 @@ function AdminSidebarLayoutShell({ children }: { children: ReactNode }) {
   const isMobileNavOpen = drawer.open;
 
   useEffect(() => {
-    const userStr = localStorage.getItem("page_user_payload");
-    if (!userStr) {
-      window.location.href = "/admin-login";
-      return;
-    }
-    try {
-      const user = JSON.parse(userStr);
-      if (user.role !== "admin") {
-        window.location.href = "/admin-login";
-        return;
-      }
-      setIsAuthVerified(true);
-    } catch {
-      window.location.href = "/admin-login";
-    }
-  }, [pathname]);
+    window.localStorage.setItem("admin-sidebar-collapsed", String(isSidebarCollapsed));
+  }, [isSidebarCollapsed]);
 
   useEffect(() => {
-    const collapsed = window.localStorage.getItem("admin-sidebar-collapsed") === "true";
-    setIsSidebarCollapsed(collapsed);
-    setHasLoadedConfig(true);
-  }, []);
-
-  useEffect(() => {
-    if (hasLoadedConfig) {
-      window.localStorage.setItem("admin-sidebar-collapsed", String(isSidebarCollapsed));
-    }
-  }, [isSidebarCollapsed, hasLoadedConfig]);
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia(`(max-width: ${ADMIN_MOBILE_BREAKPOINT_PX}px)`);
+    const mediaQuery = window.matchMedia(mobileViewportQuery);
 
     const syncViewport = () => {
       setIsMobileViewport(mediaQuery.matches);
@@ -113,10 +106,10 @@ function AdminSidebarLayoutShell({ children }: { children: ReactNode }) {
   const isDesktopCollapsed = !isMobileViewport && isSidebarCollapsed;
   const desktopSidebarWidth = isDesktopCollapsed ? "88px" : "248px";
 
-  const rootStyle = {
-    ["--admin-sidebar-width" as never]: isMobileViewport ? "0px" : desktopSidebarWidth,
-    ["--admin-sidebar-collapsed-width" as never]: "88px",
-  } as CSSProperties;
+  const rootStyle: CSSProperties & Record<"--admin-sidebar-width" | "--admin-sidebar-collapsed-width", string> = {
+    "--admin-sidebar-width": isMobileViewport ? "0px" : desktopSidebarWidth,
+    "--admin-sidebar-collapsed-width": "88px",
+  };
 
   const shellClassName = joinClasses(
     headerConfig.pageClassName,
@@ -142,10 +135,6 @@ function AdminSidebarLayoutShell({ children }: { children: ReactNode }) {
       setDrawer({ pathname, open: false, animate: false, focusAfterClose: "heading" });
     }
   };
-
-  if (!isAuthVerified) {
-    return <AdminTypewriterLoader label="Verifying admin session..." />;
-  }
 
   return (
     <main className={shellClassName} style={rootStyle}>
@@ -187,9 +176,24 @@ function AdminSidebarLayoutShell({ children }: { children: ReactNode }) {
 }
 
 export default function AdminDashboardLayout({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const isAuthVerified = useSyncExternalStore(
+    subscribeToSessionSnapshot,
+    getAdminSessionSnapshot,
+    getServerSessionSnapshot,
+  );
+
+  useEffect(() => {
+    if (isAuthVerified === false) window.location.href = "/admin-login";
+  }, [isAuthVerified, pathname]);
+
+  if (!isAuthVerified) {
+    return <AdminTypewriterLoader label="Verifying admin session..." />;
+  }
+
   return (
     <AdminLayoutProvider>
-      <AdminSidebarLayoutShell>{children}</AdminSidebarLayoutShell>
+      <AdminSidebarLayoutShell pathname={pathname}>{children}</AdminSidebarLayoutShell>
     </AdminLayoutProvider>
   );
 }

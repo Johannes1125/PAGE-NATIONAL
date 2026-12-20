@@ -1,16 +1,11 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { record, responseData, responseItems } from './http-fixtures';
+import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { App } from 'supertest/types';
-import { AppModule } from './../src/app.module';
-import { PrismaService } from './../src/prisma/prisma.service';
+import type { App } from 'supertest/types';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { configureHttp } from '../src/configure-http';
+import { httpTestModule } from './http-fixtures';
 import * as crypto from 'crypto';
-
-if (!(BigInt.prototype as any).toJSON) {
-  (BigInt.prototype as any).toJSON = function () {
-    return Number(this);
-  };
-}
 
 describe('Notifications (e2e)', () => {
   let app: INestApplication<App>;
@@ -19,8 +14,14 @@ describe('Notifications (e2e)', () => {
   const adminTokenRaw = `test_admin_token_${Date.now()}`;
   const memberTokenRaw = `test_member_token_${Date.now()}`;
 
-  const adminTokenHashed = crypto.createHash('sha256').update(adminTokenRaw).digest('hex');
-  const memberTokenHashed = crypto.createHash('sha256').update(memberTokenRaw).digest('hex');
+  const adminTokenHashed = crypto
+    .createHash('sha256')
+    .update(adminTokenRaw)
+    .digest('hex');
+  const memberTokenHashed = crypto
+    .createHash('sha256')
+    .update(memberTokenRaw)
+    .digest('hex');
 
   let adminUserId: bigint;
   let memberUserId: bigint;
@@ -29,19 +30,11 @@ describe('Notifications (e2e)', () => {
   const createdNotificationIds: string[] = [];
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
+    const moduleFixture = await httpTestModule().compile();
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(
-      new ValidationPipe({
-        whitelist: true,
-        transform: true,
-      }),
-    );
+    configureHttp(app);
     await app.init();
-    prisma = moduleFixture.get<PrismaService>(PrismaService);
+    prisma = moduleFixture.get(PrismaService);
 
     // Create test admin user
     const adminUser = await prisma.users.create({
@@ -99,9 +92,11 @@ describe('Notifications (e2e)', () => {
   afterAll(async () => {
     // Cleanup created notifications
     if (createdNotificationIds.length > 0) {
-      await prisma.notification.deleteMany({
-        where: { id: { in: createdNotificationIds } },
-      }).catch(() => {});
+      await prisma.notification
+        .deleteMany({
+          where: { id: { in: createdNotificationIds } },
+        })
+        .catch(() => {});
     }
 
     // Cleanup test post & message
@@ -109,75 +104,81 @@ describe('Notifications (e2e)', () => {
       await prisma.posts.delete({ where: { id: testPostId } }).catch(() => {});
     }
     if (testMessageId) {
-      await prisma.messages.delete({ where: { id: testMessageId } }).catch(() => {});
+      await prisma.messages
+        .delete({ where: { id: testMessageId } })
+        .catch(() => {});
     }
 
     // Cleanup test users
     if (memberUserId) {
-      await prisma.users.delete({ where: { id: memberUserId } }).catch(() => {});
+      await prisma.users
+        .delete({ where: { id: memberUserId } })
+        .catch(() => {});
     }
     if (adminUserId) {
       await prisma.users.delete({ where: { id: adminUserId } }).catch(() => {});
     }
 
-    await app.close();
+    await app?.close();
   });
 
   describe('Security & Access Control', () => {
     it('should reject unauthorized requests with 401 when no token is provided', async () => {
-      await request(app.getHttpServer())
-        .get('/notifications')
-        .expect(401);
+      await request(app.getHttpServer()).get('/api/notifications').expect(401);
     });
 
     it('should reject non-admin users with 403 Forbidden', async () => {
       await request(app.getHttpServer())
-        .get('/notifications')
+        .get('/api/notifications')
         .set('Authorization', `Bearer ${memberTokenRaw}`)
         .expect(403);
     });
 
     it('should allow admin users with 200 OK', async () => {
       const res = await request(app.getHttpServer())
-        .get('/notifications')
+        .get('/api/notifications')
         .set('Authorization', `Bearer ${adminTokenRaw}`)
         .expect(200);
 
-      expect(res.body.success).toBe(true);
-      expect(Array.isArray(res.body.data)).toBe(true);
+      expect(record(res.body).success).toBe(true);
+      expect(Array.isArray(record(res.body).data)).toBe(true);
     });
   });
 
   describe('GET /notifications aggregation and sorting', () => {
     it('should return merged feed containing pending posts and messages with correct fields', async () => {
       const res = await request(app.getHttpServer())
-        .get('/notifications')
+        .get('/api/notifications')
         .set('Authorization', `Bearer ${adminTokenRaw}`)
         .expect(200);
 
-      const items = res.body.data;
+      const items = responseItems(res);
       expect(items.length).toBeGreaterThan(0);
 
       // Check chronological sort order (newest first)
       for (let i = 0; i < items.length - 1; i++) {
-        const dateA = new Date(items[i].createdAt).getTime();
-        const dateB = new Date(items[i + 1].createdAt).getTime();
+        const dateA = new Date(String(items[i].createdAt)).getTime();
+        const dateB = new Date(String(items[i + 1].createdAt)).getTime();
         expect(dateA).toBeGreaterThanOrEqual(dateB);
       }
 
       // Check pending post item exists
-      const postItem = items.find((item: any) => item.id === `post_pending:${testPostId}`);
+      const postItem = items.find(
+        (item) => item.id === `post_pending:${testPostId}`,
+      );
       expect(postItem).toBeDefined();
-      expect(postItem.type).toBe('post_pending');
-      expect(postItem.source).toBe('approve-post');
-      expect(postItem.isRead).toBe(false);
-      expect(postItem.isDeleted).toBe(false);
+      expect(postItem?.type).toBe('post_pending');
+      expect(postItem?.source).toBe('approve-post');
+      expect(postItem?.isRead).toBe(false);
+      expect(postItem?.isDeleted).toBe(false);
 
       // Check message item exists
-      const msgItem = items.find((item: any) => item.id === `message:${testMessageId}`);
+      const msgItem = items.find(
+        (item) => item.id === `message:${testMessageId}`,
+      );
       expect(msgItem).toBeDefined();
-      expect(msgItem.type).toBe('message');
-      expect(msgItem.source).toBe('messages');
+      expect(msgItem?.type).toBe('message');
+      expect(msgItem?.source).toBe('messages');
     });
   });
 
@@ -187,23 +188,25 @@ describe('Notifications (e2e)', () => {
       createdNotificationIds.push(targetId);
 
       const patchRes = await request(app.getHttpServer())
-        .patch(`/notifications/${encodeURIComponent(targetId)}/read`)
+        .patch(`/api/notifications/${encodeURIComponent(targetId)}/read`)
         .set('Authorization', `Bearer ${adminTokenRaw}`)
         .expect(200);
 
-      expect(patchRes.body.success).toBe(true);
-      expect(patchRes.body.data.id).toBe(targetId);
-      expect(patchRes.body.data.isRead).toBe(true);
+      expect(record(patchRes.body).success).toBe(true);
+      expect(responseData(patchRes).id).toBe(targetId);
+      expect(responseData(patchRes).isRead).toBe(true);
 
       // Subsequent GET should reflect isRead = true
       const getRes = await request(app.getHttpServer())
-        .get('/notifications')
+        .get('/api/notifications')
         .set('Authorization', `Bearer ${adminTokenRaw}`)
         .expect(200);
 
-      const updatedItem = getRes.body.data.find((item: any) => item.id === targetId);
+      const updatedItem = responseItems(getRes).find(
+        (item) => item.id === targetId,
+      );
       expect(updatedItem).toBeDefined();
-      expect(updatedItem.isRead).toBe(true);
+      expect(updatedItem?.isRead).toBe(true);
     });
   });
 
@@ -213,20 +216,22 @@ describe('Notifications (e2e)', () => {
       createdNotificationIds.push(targetId);
 
       const deleteRes = await request(app.getHttpServer())
-        .delete(`/notifications/${encodeURIComponent(targetId)}`)
+        .delete(`/api/notifications/${encodeURIComponent(targetId)}`)
         .set('Authorization', `Bearer ${adminTokenRaw}`)
         .expect(200);
 
-      expect(deleteRes.body.success).toBe(true);
-      expect(deleteRes.body.data.isDeleted).toBe(true);
+      expect(record(deleteRes.body).success).toBe(true);
+      expect(responseData(deleteRes).isDeleted).toBe(true);
 
       // Subsequent GET should no longer return this notification
       const getRes = await request(app.getHttpServer())
-        .get('/notifications')
+        .get('/api/notifications')
         .set('Authorization', `Bearer ${adminTokenRaw}`)
         .expect(200);
 
-      const deletedItem = getRes.body.data.find((item: any) => item.id === targetId);
+      const deletedItem = responseItems(getRes).find(
+        (item) => item.id === targetId,
+      );
       expect(deletedItem).toBeUndefined();
     });
 
@@ -235,21 +240,23 @@ describe('Notifications (e2e)', () => {
       createdNotificationIds.push(targetId);
 
       const batchRes = await request(app.getHttpServer())
-        .post('/notifications/batch-delete')
+        .post('/api/notifications/batch-delete')
         .set('Authorization', `Bearer ${adminTokenRaw}`)
         .send({ ids: [targetId] })
         .expect(200);
 
-      expect(batchRes.body.success).toBe(true);
-      expect(batchRes.body.data.deletedCount).toBe(1);
+      expect(record(batchRes.body).success).toBe(true);
+      expect(responseData(batchRes).deletedCount).toBe(1);
 
       // Subsequent GET should no longer include the batch-deleted item
       const getRes = await request(app.getHttpServer())
-        .get('/notifications')
+        .get('/api/notifications')
         .set('Authorization', `Bearer ${adminTokenRaw}`)
         .expect(200);
 
-      const deletedItem = getRes.body.data.find((item: any) => item.id === targetId);
+      const deletedItem = responseItems(getRes).find(
+        (item) => item.id === targetId,
+      );
       expect(deletedItem).toBeUndefined();
     });
   });

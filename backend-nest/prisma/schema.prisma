@@ -80,8 +80,8 @@ model message_attachments {
   message_id BigInt
   file_path  String    @db.VarChar(255)
   file_name  String    @db.VarChar(255)
-  created_at DateTime? @db.Timestamp(0)
-  updated_at DateTime? @db.Timestamp(0)
+  created_at DateTime? @default(now()) @db.Timestamp(0)
+  updated_at DateTime? @default(now()) @updatedAt @db.Timestamp(0)
   messages   messages  @relation(fields: [message_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "message_attachments_message_id_foreign")
 }
 
@@ -93,8 +93,8 @@ model messages {
   subject                           String?               @db.VarChar(255)
   text                              String
   status                            String                @default("sent") @db.VarChar(255)
-  created_at                        DateTime?             @db.Timestamp(0)
-  updated_at                        DateTime?             @db.Timestamp(0)
+  created_at                        DateTime?             @default(now()) @db.Timestamp(0)
+  updated_at                        DateTime?             @default(now()) @updatedAt @db.Timestamp(0)
   message_attachments               message_attachments[]
   users_messages_receiver_idTousers users?                @relation("messages_receiver_idTousers", fields: [receiver_id], references: [id], onUpdate: NoAction, map: "messages_receiver_id_foreign")
   users_messages_sender_idTousers   users                 @relation("messages_sender_idTousers", fields: [sender_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "messages_sender_id_foreign")
@@ -120,8 +120,8 @@ model post_attachments {
   file_path  String    @db.VarChar(255)
   file_type  String    @db.VarChar(255)
   file_name  String    @db.VarChar(255)
-  created_at DateTime? @db.Timestamp(0)
-  updated_at DateTime? @db.Timestamp(0)
+  created_at DateTime? @default(now()) @db.Timestamp(0)
+  updated_at DateTime? @default(now()) @updatedAt @db.Timestamp(0)
   posts      posts     @relation(fields: [post_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "post_attachments_post_id_foreign")
 }
 
@@ -138,8 +138,8 @@ model posts {
   scheduled_at     DateTime?          @db.Timestamp(0)
   published_at     DateTime?          @db.Timestamp(0)
   assigned_members String?            @db.VarChar(255)
-  created_at       DateTime?          @db.Timestamp(0)
-  updated_at       DateTime?          @db.Timestamp(0)
+  created_at       DateTime?          @default(now()) @db.Timestamp(0)
+  updated_at       DateTime?          @default(now()) @updatedAt @db.Timestamp(0)
   post_attachments post_attachments[]
   users            users              @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "posts_user_id_foreign")
 }
@@ -161,12 +161,14 @@ model user_activities {
   user_id    BigInt
   action     String    @db.VarChar(255)
   ip_address String?   @db.VarChar(255)
-  created_at DateTime? @db.Timestamp(0)
-  updated_at DateTime? @db.Timestamp(0)
+  created_at DateTime? @default(now()) @db.Timestamp(0)
+  updated_at DateTime? @default(now()) @updatedAt @db.Timestamp(0)
   users      users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_activities_user_id_foreign")
 }
 
 model users {
+  libraryDocuments LibraryDocument[]
+  cancelledUploads LibraryUploadCancellation[]
   id                                                         BigInt                @id @default(autoincrement())
   name                                                       String                @db.VarChar(255)
   email                                                      String                @unique(map: "users_email_unique") @db.VarChar(255)
@@ -570,4 +572,52 @@ model Notification {
   @@index([type, sourceId])
   @@index([isDeleted, isRead])
   @@map("notifications")
+}
+
+enum LibraryDocumentType {
+  JOURNAL
+  RESEARCH_PAPER
+  REPORT
+  CONFERENCE_PAPER
+}
+
+enum LibraryDocumentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model LibraryUploadCancellation {
+  uploadedBy BigInt
+  uploadId   String   @db.Uuid
+  cancelledAt DateTime @default(now())
+  uploader   users    @relation(fields: [uploadedBy], references: [id], onDelete: Cascade)
+
+  @@id([uploadedBy, uploadId])
+  @@index([cancelledAt])
+  @@map("library_upload_cancellations")
+}
+
+model LibraryDocument {
+  id          String                @id @db.Uuid
+  fileName    String
+  fileSize    Int
+  storagePath String                @unique
+  contentHash String
+  title       String?
+  author      String?
+  type        LibraryDocumentType?
+  year        Int?
+  status      LibraryDocumentStatus @default(DRAFT)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  publishedAt DateTime?
+  archivedAt  DateTime?
+  archivedBy  String?
+  uploadedBy  BigInt
+  uploader    users                 @relation(fields: [uploadedBy], references: [id], onDelete: Restrict)
+
+  @@index([status])
+  @@index([uploadedBy, status])
+  @@map("library_documents")
 }

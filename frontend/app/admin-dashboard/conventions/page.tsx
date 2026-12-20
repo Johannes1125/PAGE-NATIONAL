@@ -38,6 +38,7 @@ export default function ConventionsPage() {
   const [error, setError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Convention | null>(null);
   const [publishTarget, setPublishTarget] = useState<Convention | null>(null);
+  const [isMutating, setIsMutating] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -76,28 +77,35 @@ export default function ConventionsPage() {
   async function confirmPublication() {
     if (!publishTarget) return;
     const target = publishTarget;
-    setPublishTarget(null);
+    setIsMutating(true);
     const published = target.status === "published";
     try {
       const res = published ? await conventionsApi.unpublish(target.id) : await conventionsApi.publish(target.id);
       if (!res.success || !res.data) throw new Error(res.message || "Could not update publication status.");
       setConventions(prev => prev.map(c => c.id === target.id ? res.data : c));
+      setPublishTarget(null);
       gooeyToast.success(published ? `“${target.title}” moved to drafts.` : `“${target.title}” published.`);
     } catch (err) {
       gooeyToast.error(err instanceof Error ? err.message : "Could not update publication status.");
+    } finally {
+      setIsMutating(false);
     }
   }
 
   async function confirmDelete() {
     if (!deleteTarget) return;
     const target = deleteTarget;
-    setDeleteTarget(null);
+    setIsMutating(true);
     try {
-      await conventionsApi.delete(target.id);
+      const result = await conventionsApi.delete(target.id);
+      if (!result?.success) throw new Error(result?.message || "Could not delete the convention.");
       setConventions(prev => prev.filter(c => c.id !== target.id));
+      setDeleteTarget(null);
       gooeyToast.success(`“${target.title}” deleted.`);
     } catch (err) {
       gooeyToast.error(err instanceof Error ? err.message : "Could not delete the convention.");
+    } finally {
+      setIsMutating(false);
     }
   }
 
@@ -167,12 +175,12 @@ export default function ConventionsPage() {
       </AdminSidebarLayout>
 
       <ConfirmDialog open={Boolean(deleteTarget)} title="Delete convention?" message={`Permanently delete “${deleteTarget?.title}” and its program details?`}
-        confirmLabel="Delete convention" onConfirm={confirmDelete} onCancel={() => setDeleteTarget(null)} />
+        confirmLabel="Delete convention" busy={isMutating} onConfirm={confirmDelete} onCancel={() => setDeleteTarget(null)} />
       <ConfirmDialog open={Boolean(publishTarget)} title={publishTarget?.status === "published" ? "Unpublish convention?" : "Publish convention?"}
         message={publishTarget?.status === "published" ? `Move “${publishTarget.title}” to drafts and hide it from the public website?` : `Make “${publishTarget?.title}” visible on the public website?`}
         confirmLabel={publishTarget?.status === "published" ? "Unpublish" : "Publish"} variant="primary"
         icon={publishTarget?.status === "published" ? <EyeOff size={28} /> : <Globe size={28} />}
-        onConfirm={confirmPublication} onCancel={() => setPublishTarget(null)} />
+        busy={isMutating} onConfirm={confirmPublication} onCancel={() => setPublishTarget(null)} />
     </>
   );
 }

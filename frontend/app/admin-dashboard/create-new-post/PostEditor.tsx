@@ -3,7 +3,7 @@ import {
   Bold, Check, ChevronDown, Italic, Link2, List, ListOrdered, Quote,
   Redo2, Strikethrough, Underline, Undo2, Unlink, X,
 } from "lucide-react";
-import { externalUrl } from "../lib/post-body";
+import { externalUrl } from "../../lib/post-body";
 import styles from "./post.module.css";
 
 const marks = [

@@ -48,6 +48,7 @@ function source<T extends SourceRecord>(
 }
 
 type Article = SourceRecord & { article_name: string; article_number: string; article_description?: string };
+type Governance = SourceRecord & { title?: string; general_description?: string };
 type Milestone = SourceRecord & { title: string; yearStart: number; programType: string; description?: string };
 type Logo = SourceRecord & { title: string; sequenceNumber: string; description?: string; imageUrl?: string };
 type Officer = SourceRecord & { memberName: string; role: string; positionCategory?: string; description?: string; imageUrl?: string };
@@ -59,6 +60,10 @@ const sources = [
     title: r.article_name || "Untitled article",
     subtitle: [r.article_number, "Constitution and By-Laws"].filter(Boolean).join(" · "),
     description: r.article_description?.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(),
+  })),
+  source<Governance>("/about-page/cbl/governance", "cbl", "Governance document", (r) => ({
+    title: r.title || "Constitution and By-Laws",
+    description: r.general_description?.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(),
   })),
   source<Milestone>("/historical-records", "history", "Historical record", (r) => ({
     title: r.title,

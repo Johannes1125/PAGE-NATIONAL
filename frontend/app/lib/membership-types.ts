@@ -145,15 +145,52 @@ export interface MembershipApplicationDocument {
   uploadedAt: string;
 }
 
+type ProfileData = Partial<Pick<ApplicationFormState,
+  | 'fullName' | 'name' | 'email' | 'emailAddress' | 'phone' | 'telMobileNo'
+  | 'telephoneNo' | 'region' | 'homeAddress' | 'collegeUniversityName'
+  | 'institutionAddress' | 'presidentName' | 'deanHeadGraduateSchool'
+>> & {
+  firstName?: string;
+  lastName?: string;
+  enrolleeCount?: string | number;
+};
+
+type EducationJobData = Partial<Pick<ApplicationFormState,
+  | 'institution' | 'address' | 'whereEmployed' | 'businessAddress' | 'presentPosition'
+  | 'degreeObtained' | 'specialization' | 'degreeInstitution' | 'yearObtained'
+  | 'accreditationDetails' | 'educationCoursesOffered' | 'graduateCoursesOffered'
+  | 'enrollmentYearRange' | 'currentEnrollmentStatus' | 'expectedGraduationYear'
+  | 'currentGraduateSchool' | 'degreeProgram' | 'currentAcademicStatus' | 'researchInterests'
+>> & {
+  totalGraduateFaculty?: string | number;
+  currentEnrollmentCount?: string | number;
+};
+
+type ExperienceData = Pick<ApplicationFormState,
+  | 'teachingExperience' | 'administrativeExperience' | 'recentPublications'
+  | 'professionalMemberships' | 'professionalAffiliations'
+  | 'teachingExp' | 'teachingInst' | 'teachingFrom' | 'teachingTo'
+  | 'adminExp' | 'adminInst' | 'adminFrom' | 'adminTo'
+  | 'pub1' | 'pub2' | 'pub3' | 'pub4' | 'assoc1' | 'assoc2' | 'assoc3'
+> & {
+  yearsActiveInPAGE?: string | number;
+  relevantActivities?: string;
+};
+
+type ReferencesData = Pick<ApplicationFormState,
+  | 'characterReferences' | 'regionalChapterBoardReference'
+  | 'ref1Name' | 'ref1Position' | 'ref1Address' | 'ref2Name' | 'ref2Position' | 'ref2Address'
+> & { privacyPolicyConsent?: boolean };
+
 export interface MembershipApplication {
   id: string;
-  membershipType: 'life' | 'institutional' | 'associate' | 'regular';
+  membershipType: MembershipCategory['id'] | Uppercase<MembershipCategory['id']>;
   status: 'draft' | 'submitted' | 'under_review' | 'approved' | 'rejected';
   currentStep: number;
-  profileData: Record<string, any> | null;
-  educationJobData: Record<string, any> | null;
-  experienceData: Record<string, any> | null;
-  referencesData: Record<string, any> | null;
+  profileData: ProfileData | null;
+  educationJobData: EducationJobData | null;
+  experienceData: ExperienceData | null;
+  referencesData: ReferencesData | null;
   feeAmount: number | string;
   applicantId?: number | null;
   createdAt: string;

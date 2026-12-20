@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useRef } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -193,7 +194,7 @@ function ImageViewerModal({ image, onClose }: { image: ViewingImage; onClose: ()
       >
         <X size={20} />
       </button>
-      <img
+      <Image unoptimized width={900} height={600}
         src={image.src}
         alt={image.alt}
         className="conv-image-viewer-img"
@@ -237,6 +238,7 @@ export default function ConventionWizard({ mode, conventionId: initialConvention
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
+  const wasPublished = initialData?.status === "published";
 
   const goTo = useCallback((next: number) => {
     setDirection(next > step ? 1 : -1);
@@ -254,12 +256,11 @@ export default function ConventionWizard({ mode, conventionId: initialConvention
       location: s1.location.trim(),
       start_date: s1.start_date,
       end_date: s1.end_date,
-      status: "draft" as const,
     };
 
     let id = conventionId;
     if (!id) {
-      const res = await conventionsApi.create(payload);
+      const res = await conventionsApi.create({ ...payload, status: "draft" });
       if (!res?.success || !res.data?.id) {
         throw new Error(res?.message ?? "Failed to create convention.");
       }
@@ -273,35 +274,23 @@ export default function ConventionWizard({ mode, conventionId: initialConvention
       }
     }
 
-    const newAttachments: ConventionAttachment[] = [...s1.attachments];
-
-    for (const img of s1.pendingImages) {
-      const res = await conventionsApi.addAttachment(id, img.file);
-      if (res?.success && res.data) {
-        newAttachments.push(res.data);
-      } else {
-        throw new Error(res?.message ?? `Failed to upload image "${img.file.name}".`);
+    for (const pending of [...s1.pendingImages, ...s1.pendingPdfs]) {
+      const result = await conventionsApi.addAttachment(id, pending.file);
+      if (!result?.success || !result.data) {
+        throw new Error(result?.message ?? `Failed to upload "${pending.file.name}".`);
       }
+      const attachment = result.data;
+      setFormData((prev) => ({
+        ...prev,
+        step1: {
+          ...prev.step1,
+          attachments: [...prev.step1.attachments, attachment],
+          pendingImages: prev.step1.pendingImages.filter((file) => file._key !== pending._key),
+          pendingPdfs: prev.step1.pendingPdfs.filter((file) => file._key !== pending._key),
+        },
+      }));
+      if (pending.previewUrl) URL.revokeObjectURL(pending.previewUrl);
     }
-
-    for (const pdf of s1.pendingPdfs) {
-      const res = await conventionsApi.addAttachment(id, pdf.file);
-      if (res?.success && res.data) {
-        newAttachments.push(res.data);
-      } else {
-        throw new Error(res?.message ?? `Failed to upload PDF "${pdf.file.name}".`);
-      }
-    }
-
-    setFormData((prev) => ({
-      ...prev,
-      step1: {
-        ...prev.step1,
-        attachments: newAttachments,
-        pendingImages: [],
-        pendingPdfs: [],
-      },
-    }));
 
     return id;
   };
@@ -345,7 +334,7 @@ export default function ConventionWizard({ mode, conventionId: initialConvention
     }
   };
 
-  const handleSaveDraft = async () => {
+  const handleSave = async () => {
     if (!conventionId) return;
     setIsSaving(true);
     setStepError(null);
@@ -359,10 +348,10 @@ export default function ConventionWizard({ mode, conventionId: initialConvention
         }
       }
       await saveStep1();
-      showSuccess("Convention saved as draft.");
+      showSuccess(mode === "create" ? "Convention saved as draft." : "Convention changes saved.");
       router.push("/admin-dashboard/conventions");
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to save draft.";
+      const msg = err instanceof Error ? err.message : "Failed to save convention.";
       setStepError(msg);
       showError(msg);
     } finally {
@@ -405,7 +394,7 @@ export default function ConventionWizard({ mode, conventionId: initialConvention
         currentStep={step}
         completedSteps={completedSteps}
         onStepClick={handleStepClick}
-        allowJump={step === 4}
+        allowJump={step === 4 && !isSaving}
       />
 
       {stepError && (
@@ -431,7 +420,9 @@ export default function ConventionWizard({ mode, conventionId: initialConvention
               errors={errors}
               conventionId={conventionId}
               isSaving={isSaving}
-              onChange={(step1) => setFormData((prev) => ({ ...prev, step1 }))}
+              onChange={(change) => setFormData((prev) => ({
+                ...prev, step1: typeof change === "function" ? change(prev.step1) : change,
+              }))}
             />
           )}
           {step === 2 && (
@@ -453,7 +444,7 @@ export default function ConventionWizard({ mode, conventionId: initialConvention
           {step === 4 && (
             <Step4Review
               data={formData}
-              onEditStep={goTo}
+              onEditStep={(targetStep) => { if (!isSaving) goTo(targetStep); }}
             />
           )}
         </motion.div>
@@ -490,13 +481,13 @@ export default function ConventionWizard({ mode, conventionId: initialConvention
               <button
                 type="button"
                 className="wizard-btn wizard-btn--secondary"
-                onClick={handleSaveDraft}
+                onClick={handleSave}
                 disabled={isSaving}
               >
                 {isSaving ? <Loader2 size={20} className="wizard-spin-icon" aria-hidden="true" /> : null}
-                Save as Draft
+                {mode === "create" ? "Save as Draft" : "Save Changes"}
               </button>
-              <button
+              {!wasPublished && <button
                 type="button"
                 className="wizard-btn wizard-btn--success"
                 onClick={handlePublish}
@@ -504,7 +495,7 @@ export default function ConventionWizard({ mode, conventionId: initialConvention
               >
                 {isSaving ? <Loader2 size={20} className="wizard-spin-icon" aria-hidden="true" /> : null}
                 Publish Convention
-              </button>
+              </button>}
             </>
           )}
         </div>
@@ -589,7 +580,7 @@ function Step1Info({
   errors: Record<string, string>;
   conventionId?: string;
   isSaving: boolean;
-  onChange: (d: WizardStep1) => void;
+  onChange: (d: React.SetStateAction<WizardStep1>) => void;
 }) {
   const imageInputRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
@@ -639,6 +630,11 @@ function Step1Info({
   };
 
   const removePendingImage = (key: string) => {
+    const preview = data.pendingImages.find((image) => image._key === key)?.previewUrl;
+    if (preview) {
+      if (viewingImage?.src === preview) setViewingImage(null);
+      URL.revokeObjectURL(preview);
+    }
     onChange({ ...data, pendingImages: data.pendingImages.filter((p) => p._key !== key) });
   };
 
@@ -652,8 +648,9 @@ function Step1Info({
       return;
     }
     try {
-      await conventionsApi.removeAttachment(conventionId, attachment.id);
-      onChange({ ...data, attachments: data.attachments.filter((a) => a.id !== attachment.id) });
+      const result = await conventionsApi.removeAttachment(conventionId, attachment.id);
+      if (!result?.success) throw new Error(result?.message || "Failed to remove attachment.");
+      onChange((current) => ({ ...current, attachments: current.attachments.filter((a) => a.id !== attachment.id) }));
       showSuccess(`"${attachment.file_name}" removed.`);
     } catch (err: unknown) {
       showError(err instanceof Error ? err.message : "Failed to remove attachment.");
@@ -784,7 +781,7 @@ function Step1Info({
           <div className="conv-upload-grid" aria-label="Image previews">
             {savedImages.map((img) => (
               <div key={img.id} className="conv-upload-thumb">
-                <img
+                <Image unoptimized width={200} height={140}
                   src={img.file_url}
                   alt={img.file_name}
                   onClick={() => setViewingImage({ src: img.file_url, alt: img.file_name })}
@@ -793,6 +790,7 @@ function Step1Info({
                   type="button"
                   className="conv-upload-thumb__remove"
                   aria-label={`Remove ${img.file_name}`}
+                  disabled={isSaving}
                   onClick={() => removeSavedAttachment(img)}
                 >
                   <Trash2 size={16} />
@@ -802,7 +800,7 @@ function Step1Info({
             {data.pendingImages.map((img) => (
               <div key={img._key} className="conv-upload-thumb">
                 {img.previewUrl ? (
-                  <img
+                  <Image unoptimized width={200} height={140}
                     src={img.previewUrl}
                     alt={img.file.name}
                     onClick={() => setViewingImage({ src: img.previewUrl!, alt: img.file.name })}
@@ -816,6 +814,7 @@ function Step1Info({
                   type="button"
                   className="conv-upload-thumb__remove"
                   aria-label={`Remove ${img.file.name}`}
+                  disabled={isSaving}
                   onClick={() => removePendingImage(img._key)}
                 >
                   <Trash2 size={16} />
@@ -860,6 +859,7 @@ function Step1Info({
                   type="button"
                   className="wizard-row__delete"
                   aria-label={`Remove ${pdf.file_name}`}
+                  disabled={isSaving}
                   onClick={() => removeSavedAttachment(pdf)}
                 >
                   <Trash2 size={18} />
@@ -1403,7 +1403,7 @@ function Step4Review({
               <div className="conv-upload-grid" style={{ marginBottom: 16 }}>
                 {images.map((img) => (
                   <div key={img.id} className="conv-upload-thumb">
-                    <img
+                    <Image unoptimized width={200} height={140}
                       src={img.file_url}
                       alt={img.file_name}
                       onClick={() => setViewingImage({ src: img.file_url, alt: img.file_name })}

@@ -279,7 +279,7 @@ export default function CBLInformationPage() {
                   </div>
 
                   {/* Download Card */}
-                  <div className="cbl-download-card">
+                  {cbl.pdfUrl && <div className="cbl-download-card">
                     <div className="cbl-download-header">
                       <h3 className="cbl-download-title">Download Official Document</h3>
                       <p className="cbl-download-description">
@@ -294,7 +294,7 @@ export default function CBLInformationPage() {
                       <DownloadIcon />
                       <span>Download PDF</span>
                     </a>
-                  </div>
+                  </div>}
 
                   {/* Quick Info Card */}
                   <div className="cbl-info-card">

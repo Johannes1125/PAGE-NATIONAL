@@ -127,10 +127,11 @@ export default function RecentActivityPage() {
     setErrorMessage(null);
 
     try {
-      const response = await api.get("/admin/metrics");
-      const recentActivities: RawRecentActivity[] = Array.isArray(response?.recentActivities)
-        ? response.recentActivities
-        : [];
+      const response = await api.get<{ success: boolean; recentActivities: RawRecentActivity[] }>("/admin/metrics");
+      if (!response?.success || !Array.isArray(response.recentActivities)) {
+        throw new Error("Recent activity data is unavailable.");
+      }
+      const recentActivities = response.recentActivities;
 
       const mappedActivities: RecentActivityItem[] = [...recentActivities]
         .sort((a, b) => {

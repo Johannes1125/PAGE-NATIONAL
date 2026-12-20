@@ -13,6 +13,7 @@ import "../../admin-dashboard.css";
 
 import SecRegistrationModal from "./components/SecRegistrationModal";
 import SecRegistrationForm from "./components/SecRegistrationForm";
+import type { SecRegistrationFormValues } from "./components/SecRegistrationForm";
 
 interface SecRegistration {
   id: string;
@@ -92,13 +93,13 @@ export default function SecRegistrationsPage() {
 
   // Handle Create or Update Submission
   const handleFormSubmit = async (
-    values: any,
+    values: SecRegistrationFormValues,
     imageFile: File | null,
     clearImage: boolean
   ) => {
     setIsSubmitting(true);
     try {
-      let finalImageUrl = values.imageUrl;
+      let finalImageUrl: string | null = values.imageUrl ?? null;
 
       // Handle Image Upload if selected
       if (imageFile) {
@@ -110,14 +111,14 @@ export default function SecRegistrationsPage() {
             "/sec-registrations/upload",
             formData
           );
-          if (uploadRes.success) {
+          if (uploadRes?.success && uploadRes.imageUrl) {
             finalImageUrl = uploadRes.imageUrl;
           } else {
             throw new Error("Upload failed");
           }
-        } catch (uploadErr: any) {
+        } catch (uploadErr) {
           console.error(uploadErr);
-          const errText = uploadErr.message || "";
+          const errText = uploadErr instanceof Error ? uploadErr.message : "";
           if (errText.includes("exceeds") || errText.includes("5MB")) {
             gooeyToast.error("File exceeds 5 MB");
           } else if (errText.includes("format") || errText.includes("only")) {
@@ -125,7 +126,6 @@ export default function SecRegistrationsPage() {
           } else {
             gooeyToast.error("Upload failed");
           }
-          setIsSubmitting(false);
           return;
         }
       } else if (clearImage) {
@@ -156,7 +156,7 @@ export default function SecRegistrationsPage() {
           gooeyToast.error("Failed to update record");
         }
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
       gooeyToast.error("Failed to save record");
     } finally {
@@ -174,6 +174,7 @@ export default function SecRegistrationsPage() {
         gooeyToast.success("SEC registration archived successfully");
         setShowArchiveModal(false);
         setRecord(null);
+        void fetchRecord();
       } else {
         gooeyToast.error("Failed to archive record");
       }

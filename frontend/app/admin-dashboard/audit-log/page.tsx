@@ -1,377 +1,161 @@
 "use client";
 
-import { useMemo, useState, useEffect, useRef } from "react";
-import { api } from "../../lib/api-client";
+import { useEffect, useMemo, useState } from "react";
 import {
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  Search,
-  ShieldAlert,
-  Clock,
-  UserRound,
-  Edit,
-  X,
-  Check,
-  List,
-  ListOrdered,
-  Trash2,
-  Filter,
-  BarChart3,
-  Globe,
-  FileCheck,
-  XOctagon,
-  Eye,
-  Image as ImageIcon,
-  BookOpen,
-  Newspaper,
-  FileText
+  BarChart3, BookOpen, ChevronLeft, ChevronRight, Clock, Edit, FileText, Filter,
+  Globe, RefreshCw, Search, ShieldAlert, Trash2, UserRound, XOctagon,
 } from "lucide-react";
-import AdminSidebarLayout from "../components/AdminSidebarLayout";
+import { gooeyToast } from "goey-toast";
+import { api } from "../../lib/api-client";
 import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
-import { gooeyToast } from "goey-toast"; 
+import AdminSidebarLayout from "../components/AdminSidebarLayout";
+import EditPostDialog from "./EditPostDialog";
+import {
+  canPublishDraft,
+  formatPostDate,
+  getDraftPublishIssue,
+  getPostCounts,
+  getPostDirectoryPage,
+  getPostStatusLabel,
+  getPostTimelineDate,
+  postCategories,
+  postStatusFilters,
+  toPostUpdate,
+  type DirectoryPost,
+  type PostEdit,
+  type SortOrder,
+  type StatusFilter,
+} from "./post-directory";
 import "goey-toast/styles.css";
 import "./audit-log.css";
 import "../admin-dashboard.css";
 
-type LogCategory = "instant" | "approval";
-type PostStatus = "Published" | "Approved" | "Pending" | "Rejected";
-
-type PostData = {
-  title: string;
-  category: string;
-  author: string;
-  date: string;
-  endDate?: string; 
-  assigned: string;
-  visibility: string;
-  excerpt: string;
-  contentHtml: string;
-};
-
-type AuditLogEntry = {
-  id: string;
-  date: string;
-  time: string;
-  adminName: string;
-  actionType: string;
-  status: PostStatus;
-  targetEntity: string;
-  logCategory: LogCategory;
-  postData: PostData;
-};
-
-type WizardStepId = 1 | 2 | 3;
-const wizardSteps = [
-  { id: 1 as WizardStepId, label: "Metadata", description: "Authorship & timeline." },
-  { id: 2 as WizardStepId, label: "Manuscript", description: "Abstract & attachments." },
-  { id: 3 as WizardStepId, label: "Verification", description: "Review & finalize." },
+const statsCards = [
+  { key: "total", accent: "navy", label: "Total Posts", icon: BarChart3 },
+  { key: "published", accent: "blue", label: "Published", icon: Globe },
+  { key: "pending", accent: "green", label: "Pending Review", icon: Clock },
+  { key: "rejected", accent: "red", label: "Rejected", icon: XOctagon },
+  { key: "draft", accent: "navy", label: "Drafts", icon: FileText },
 ] as const;
 
-// Helper to format ISO dates into sleek UI strings: "Jun 05 • 09:00 AM"
-const formatEventDate = (isoStr: string) => {
-  if (!isoStr) return "—";
-  const d = new Date(isoStr);
-  if (isNaN(d.getTime())) return isoStr; 
-  
-  const datePart = d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
-  const timePart = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-  return `${datePart} • ${timePart}`;
-};
+type PostUpdateResult = { success: boolean; post: DirectoryPost };
+
+async function updatePostWithImage(endpoint: string, body: FormData): Promise<PostUpdateResult> {
+  const token = localStorage.getItem("page_user_token");
+  const headers = new Headers({ Accept: "application/json" });
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "/api"}${endpoint}`, {
+    method: "PUT",
+    headers,
+    body,
+  });
+  if (response.status === 401) {
+    localStorage.removeItem("page_user_token");
+    localStorage.removeItem("page_user_payload");
+    window.location.href = "/admin-login";
+    throw new Error("Session expired. Please log in again.");
+  }
+  const result: (PostUpdateResult & { message?: string | string[] }) | null =
+    await response.json().catch(() => null);
+  if (!response.ok || !result?.success) {
+    const message = Array.isArray(result?.message) ? result.message.join(" ") : result?.message;
+    throw new Error(message || "Could not update the post. Try again.");
+  }
+  return result;
+}
 
 export default function AuditLogPage() {
-  const [logs, setLogs] = useState<AuditLogEntry[]>([]);
-  const [activeTab, setActiveTab] = useState<LogCategory>("instant");
-  
-  const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("ALL");
-  const [sortOrder, setSortOrder] = useState("NEWEST");
-  
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 5;
-
-  const [editingLogId, setEditingPostId] = useState<string | null>(null);
-  const [activeStep, setActiveStep] = useState<WizardStepId>(1);
-  const [modalError, setModalError] = useState("");
-  
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState("article");
-  const [author, setAuthor] = useState("");
-  const [dateTime, setDateTime] = useState("");
-  const [endDateTime, setEndDateTime] = useState(""); 
-  const [assignedMembers, setAssignedMembers] = useState("none");
-  const [visibility, setVisibility] = useState("public");
-  const [excerpt, setExcerpt] = useState("");
-  const [contentHtml, setContentHtml] = useState("");
-  const [featuredImageFiles, setFeaturedImageFiles] = useState<File[]>([]);
-  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  const editorRef = useRef<HTMLDivElement | null>(null);
-
-  const fetchLogs = async () => {
-    try {
-      const response = await api.get('/posts');
-      const mapped: AuditLogEntry[] = response.posts.map((post: any) => {
-        const isInstant = post.status === 'published' && (!post.assigned_members || post.assigned_members === 'none');
-        return {
-          id: post.id.toString(),
-          date: new Date(post.created_at).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
-          time: new Date(post.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) + " PST",
-          adminName: post.author || "System",
-          actionType: isInstant ? "INSTANT PUBLISH" : "MODERATION",
-          status: (post.status.charAt(0).toUpperCase() + post.status.slice(1)) as PostStatus,
-          targetEntity: post.title,
-          logCategory: isInstant ? "instant" : "approval",
-          postData: {
-            title: post.title,
-            category: post.category,
-            author: post.author || "System",
-            date: post.created_at ? post.created_at.slice(0, 16) : "",
-            endDate: post.scheduled_at ? post.scheduled_at.slice(0, 16) : undefined,
-            assigned: post.assigned_members || "none",
-            visibility: post.visibility || "public",
-            excerpt: post.excerpt || "",
-            contentHtml: post.content_html || "",
-          }
-        };
-      });
-      setLogs(mapped);
-    } catch (err) {
-      console.error("Failed to load audit logs", err);
-      gooeyToast.error("Failed to load records from Supabase database.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const [posts, setPosts] = useState<DirectoryPost[] | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [status, setStatus] = useState<StatusFilter>("published");
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const [sort, setSort] = useState<SortOrder>("newest");
+  const [requestedPage, setRequestedPage] = useState(1);
+  const [editingPost, setEditingPost] = useState<DirectoryPost | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ id: DirectoryPost["id"]; type: "delete" | "publish" } | null>(null);
 
   useEffect(() => {
-    fetchLogs();
-  }, []);
+    let active = true;
 
-  const stats = useMemo(() => {
-    return {
-      total: logs.length,
-      published: logs.filter(l => l.status === "Published").length,
-      approved: logs.filter(l => l.status === "Approved").length,
-      rejected: logs.filter(l => l.status === "Rejected").length,
-    };
-  }, [logs]);
-
-  const filteredLogs = useMemo(() => {
-    let result = logs.filter((log) => {
-      const matchesTab = log.logCategory === activeTab;
-      const matchesSearch =
-        log.targetEntity.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        log.adminName.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesCategory = categoryFilter === "ALL" || log.postData.category.toLowerCase() === categoryFilter.toLowerCase();
-      
-      return matchesTab && matchesSearch && matchesCategory;
-    });
-
-    if (sortOrder === "OLDEST") {
-      result = [...result].reverse();
-    }
-    return result;
-  }, [logs, activeTab, searchQuery, categoryFilter, sortOrder]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredLogs.length / pageSize));
-
-  const pagedLogs = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filteredLogs.slice(start, start + pageSize);
-  }, [currentPage, filteredLogs]);
-
-  const visiblePages = useMemo(() => {
-    let start = Math.max(1, currentPage - 1);
-    const end = Math.min(totalPages, start + 3);
-    if (end - start < 3) start = Math.max(1, end - 3);
-    const pages = [];
-    for (let i = start; i <= end; i++) pages.push(i);
-    return pages;
-  }, [currentPage, totalPages]);
-
-  useEffect(() => setCurrentPage(1), [activeTab, searchQuery, categoryFilter]);
-
-  const handleDeletePost = async (id: string) => {
-    if (window.confirm("Are you sure you want to permanently delete this record? This action cannot be undone.")) {
+    async function loadPosts() {
       try {
-        setIsLoading(true);
-        await api.delete(`/posts/${id}`);
-        setLogs((current) => current.filter((log) => log.id !== id));
-        gooeyToast.success("Record permanently removed from the database.");
-      } catch (err) {
-        console.error("Failed to delete post", err);
-        gooeyToast.error("Failed to delete record from database.");
+        const response = await api.get<{ posts: DirectoryPost[] }>("/posts");
+        if (!Array.isArray(response?.posts)) throw new Error("Post records missing from response.");
+        if (active) setPosts(response.posts);
+      } catch {
+        if (active) setLoadError(true);
       } finally {
-        setIsLoading(false);
+        if (active) setIsRefreshing(false);
       }
     }
-  };
 
-  const openEditModal = (log: AuditLogEntry) => {
-    setEditingPostId(log.id);
-    setActiveStep(1);
-    setModalError("");
-    
-    setTitle(log.postData.title);
-    setCategory(log.postData.category);
-    setAuthor(log.postData.author);
-    setDateTime(log.postData.date);
-    setEndDateTime(log.postData.endDate ?? "");
-    setAssignedMembers(log.postData.assigned);
-    setVisibility(log.postData.visibility);
-    setExcerpt(log.postData.excerpt);
-    setContentHtml(log.postData.contentHtml);
-    setFeaturedImageFiles([]);
-  };
+    void loadPosts();
+    return () => { active = false; };
+  }, [refreshVersion]);
 
-  const closeEditModal = () => {
-    setEditingPostId(null);
-    setImagePreviewUrl(null);
-  };
+  const counts = useMemo(() => getPostCounts(posts ?? []), [posts]);
+  const { page, totalPages, posts: pagePosts } = useMemo(() =>
+    getPostDirectoryPage(posts ?? [], { status, search, category, sort, page: requestedPage }),
+  [posts, status, search, category, sort, requestedPage]);
 
-  const applyFormat = (command: string, value?: string) => {
-    document.execCommand(command, false, value);
-    setContentHtml(editorRef.current?.innerHTML ?? "");
-  };
+  const firstPage = Math.min(Math.max(1, page - 1), Math.max(1, totalPages - 3));
+  const visiblePages = Array.from({ length: Math.min(4, totalPages) }, (_, index) => firstPage + index);
+  const rowActionsDisabled = isRefreshing || pendingAction !== null || editingPost !== null;
 
-  const validateStep = (step: WizardStepId): string | null => {
-    if (step === 1) {
-      if (!title.trim()) return "Please enter a Post Title.";
-      if (!author.trim()) return "Please enter an Author's Name.";
-      if (!dateTime.trim()) return "Please set a Start Date & Time.";
-      if (category === "events" && !endDateTime.trim()) return "Please set an End Date & Time for this event.";
-    }
-    if (step === 2) {
-      if (!excerpt.trim()) return "An abstract/excerpt is required.";
-      const strippedContent = contentHtml.replace(/<[^>]*>?/gm, '').trim();
-      if (!strippedContent) return "The manuscript body cannot be empty.";
-    }
-    return null;
-  };
+  function refresh() {
+    setLoadError(false);
+    setIsRefreshing(true);
+    setRefreshVersion((version) => version + 1);
+  }
 
-  const goNext = () => {
-    const stepError = validateStep(activeStep);
-    if (stepError) {
-      setModalError(stepError);
-      return;
-    }
-    setModalError("");
-    setActiveStep((current) => (current < 3 ? (current + 1) as WizardStepId : current));
-  };
-
-  const goBack = () => {
-    setModalError("");
-    setActiveStep((current) => (current > 1 ? (current - 1) as WizardStepId : current));
-  };
-
-  const goToStep = (step: WizardStepId) => {
-    if (step < activeStep) {
-      setModalError("");
-      setActiveStep(step);
-    } else if (step === activeStep + 1) {
-      goNext();
-    } else if (step > activeStep + 1) {
-      setModalError("Please complete the current step before skipping ahead.");
-    }
-  };
-
-  const handleSaveChanges = async () => {
-    const stepError = validateStep(1) || validateStep(2);
-    if (stepError) {
-      gooeyToast.error("Validation failed. Please check your inputs.");
-      return;
-    }
-
+  async function deletePost(post: DirectoryPost) {
+    if (!window.confirm(`Permanently delete "${post.title}"?`)) return;
+    setPendingAction({ id: post.id, type: "delete" });
     try {
-      setIsLoading(true);
-      const post = logs.find(l => l.id === editingLogId);
-      const targetStatus = post ? post.status.toLowerCase() : "published";
-
-      const res = await api.put(`/posts/${editingLogId}`, {
-        title,
-        category,
-        content_html: contentHtml,
-        excerpt,
-        assigned_members: assignedMembers,
-        status: targetStatus,
-      });
-
-      if (res.success) {
-        setLogs((currentLogs) => 
-          currentLogs.map(log => 
-            log.id === editingLogId 
-              ? {
-                  ...log,
-                  targetEntity: title, 
-                  postData: {
-                    ...log.postData,
-                    title, category, author, date: dateTime, endDate: category === "events" ? endDateTime : undefined, assigned: assignedMembers, visibility, excerpt, contentHtml
-                  }
-                } 
-              : log
-          )
-        );
-        gooeyToast.success("Manuscript data successfully updated.");
-        closeEditModal();
-      }
-    } catch (err) {
-      console.error("Failed to update post", err);
-      gooeyToast.error("Failed to update post in database.");
+      const response = await api.delete<{ success: boolean }>(`/posts/${post.id}`);
+      if (!response.success) throw new Error("Delete failed.");
+      setPosts((current) => current?.filter(({ id }) => id !== post.id) ?? null);
+      gooeyToast.success("Post deleted.");
+    } catch {
+      gooeyToast.error("Could not delete the post. Try again.");
     } finally {
-      setIsLoading(false);
+      setPendingAction(null);
     }
-  };
+  }
 
-  const renderFileList = (files: File[]) => {
-    if (files.length === 0) return <small className="cnp-upload__empty">No image chosen</small>;
+  function replacePost(id: DirectoryPost["id"], post: DirectoryPost) {
+    if (!post || String(post.id) !== String(id)) throw new Error("Could not confirm the change. Refresh and try again.");
+    setPosts((current) => current?.map((record) => record.id === id ? post : record) ?? null);
+  }
 
-    return (
-      <ul className="cnp-upload__file-list">
-        {files.map((file, idx) => (
-          <li key={idx} className="cnp-file-item">
-            <span className="cnp-file-name" title={file.name}>{file.name}</span>
-            {file.type.startsWith("image/") && (
-              <button
-                type="button"
-                className="cnp-file-preview-btn"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setImagePreviewUrl(URL.createObjectURL(file));
-                }}
-                aria-label={`Preview ${file.name}`}
-              >
-                <Eye size={14} />
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-    );
-  };
+  async function savePost(id: DirectoryPost["id"], edit: PostEdit) {
+    const endpoint = `/posts/${id}`;
+    const body = toPostUpdate(edit);
+    const { success, post } = body instanceof FormData
+      ? await updatePostWithImage(endpoint, body)
+      : await api.put<PostUpdateResult>(endpoint, body);
+    if (!success) throw new Error("Could not update the post. Try again.");
+    replacePost(id, post);
+    setEditingPost(null);
+    gooeyToast.success("Post updated.");
+  }
 
-  const getCategoryIcon = (cat: string) => {
-    switch (cat.toLowerCase()) {
-      case 'events': return <CalendarDays size={14} />;
-      case 'news': return <Newspaper size={14} />;
-      case 'journal': return <BookOpen size={14} />;
-      default: return <FileText size={14} />;
+  async function publishDraft(draft: DirectoryPost) {
+    if (!canPublishDraft(draft) || !window.confirm(`Publish "${draft.title}" on the public site now?`)) return;
+    setPendingAction({ id: draft.id, type: "publish" });
+    try {
+      const { success, post } = await api.post<{ success: boolean; post: DirectoryPost }>(`/posts/${draft.id}/publish`, {});
+      if (!success || post?.status !== "published") throw new Error("Could not confirm publication. Refresh and try again.");
+      replacePost(draft.id, post);
+      gooeyToast.success("Post published.");
+    } catch (cause) {
+      gooeyToast.error(cause instanceof Error ? cause.message : "Could not publish the draft. Try again.");
+    } finally {
+      setPendingAction(null);
     }
-  };
-
-  if (isLoading) {
-    return (
-      <AdminSidebarLayout
-        pageClassName="audit-page"
-        mainClassName="audit-main"
-        title="National Post Directory"
-        subtitle="Manage, audit, and modify published records across the research portal."
-        eyebrow="Database Management"
-      >
-        <AdminTypewriterLoader label="Loading national post directory..." />
-      </AdminSidebarLayout>
-    );
   }
 
   return (
@@ -380,422 +164,211 @@ export default function AuditLogPage() {
         pageClassName="audit-page"
         mainClassName="audit-main"
         title="National Post Directory"
-        subtitle="Manage, audit, and modify published records across the research portal."
-        eyebrow="Database Management"
+        subtitle="Review, edit, and delete national posts."
+        eyebrow="Content Management"
       >
-        <section className="audit-content">
-
-          {/* 1. Status Cards */}
-          <div className="audit-stats-grid">
-            <div className="audit-stat-card audit-stat-card--accent-navy">
-              <div className="audit-stat-icon audit-stat-icon--total"><BarChart3 size={22} /></div>
-              <div className="audit-stat-info">
-                <span className="audit-stat-label">Total Records</span>
-                <span className="audit-stat-value">{stats.total}</span>
+        {posts === null && isRefreshing ? (
+          <AdminTypewriterLoader label="Loading national post directory..." />
+        ) : (
+          <section className="audit-content">
+            {loadError && (
+              <div className="audit-load-error" role="alert">
+                <span>{posts === null ? "Could not load posts." : "Could not refresh posts. Showing the last loaded records."}</span>
+                <button type="button" className="audit-btn-action audit-btn-action--edit" onClick={refresh} disabled={rowActionsDisabled}>
+                  Retry
+                </button>
               </div>
-            </div>
-            <div className="audit-stat-card audit-stat-card--accent-blue">
-              <div className="audit-stat-icon audit-stat-icon--published"><Globe size={22} /></div>
-              <div className="audit-stat-info">
-                <span className="audit-stat-label">Instant Published</span>
-                <span className="audit-stat-value">{stats.published}</span>
-              </div>
-            </div>
-            <div className="audit-stat-card audit-stat-card--accent-green">
-              <div className="audit-stat-icon audit-stat-icon--approved"><FileCheck size={22} /></div>
-              <div className="audit-stat-info">
-                <span className="audit-stat-label">Moderated</span>
-                <span className="audit-stat-value">{stats.approved}</span>
-              </div>
-            </div>
-            <div className="audit-stat-card audit-stat-card--accent-red">
-              <div className="audit-stat-icon audit-stat-icon--rejected"><XOctagon size={22} /></div>
-              <div className="audit-stat-info">
-                <span className="audit-stat-label">Revisions</span>
-                <span className="audit-stat-value">{stats.rejected}</span>
-              </div>
-            </div>
-          </div>
-          
-          {/* 2. Research Standard Tabs */}
-          <div className="audit-header-area">
-            <div className="audit-tabs">
-              <button 
-                className={`audit-tab ${activeTab === 'instant' ? 'audit-tab--active' : ''}`}
-                onClick={() => setActiveTab('instant')}
-              >
-                Instant Publications
-              </button>
-              <button 
-                className={`audit-tab ${activeTab === 'approval' ? 'audit-tab--active' : ''}`}
-                onClick={() => setActiveTab('approval')}
-              >
-                Moderated Submissions
-              </button>
-            </div>
-          </div>
+            )}
 
-          {/* 3. Control Bar */}
-          <div className="audit-toolbar-card">
-            <div className="audit-toolbar__search">
-              <Search size={16} className="audit-toolbar__search-icon" />
-              <input 
-                type="text" 
-                placeholder="Search manuscripts, authors, or IDs..." 
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-
-            <div className="audit-toolbar__filters">
-              <div className="audit-filter-group">
-                <Filter size={14} className="audit-filter-icon" />
-                <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="audit-select">
-                  <option value="ALL">All Document Types</option>
-                  <option value="article">Article</option>
-                  <option value="events">Event</option>
-                  <option value="journal">Journal</option>
-                  <option value="news">News</option>
-                  <option value="research">Research</option>
-                </select>
-              </div>
-
-              <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} className="audit-select audit-select--sort">
-                <option value="NEWEST">Sort: Newest First</option>
-                <option value="OLDEST">Sort: Oldest First</option>
-              </select>
-            </div>
-          </div>
-
-          {/* 4. Grid Table */}
-          <div className="audit-list-container">
-            <div className="audit-list-header">
-              <div className="audit-col audit-col--header">Timeline window</div>
-              <div className="audit-col audit-col--header">Author / Registrar</div>
-              <div className="audit-col audit-col--header">Document Type</div>
-              <div className="audit-col audit-col--details-header">Manuscript Title</div>
-              <div className="audit-col audit-col--header">Actions</div>
-            </div>
-
-            <div className="audit-list">
-              {pagedLogs.map((log) => {
-                const isEvent = log.postData.category === "events";
-                return (
-                  <div key={log.id} className="audit-row">
-                    
-                    {/* Centered Timeline Window Column */}
-                    <div className="audit-col audit-col--time">
-                      <div className="audit-time-stack">
-                        {isEvent && log.postData.endDate ? (
-                          <>
-                            <div className="audit-dt-row">
-                              <span className="audit-dt-badge">START</span>
-                              <span className="audit-dt-value">{formatEventDate(log.postData.date)}</span>
-                            </div>
-                            <div className="audit-dt-row audit-dt-row--muted">
-                              <span className="audit-dt-badge audit-dt-badge--muted">END</span>
-                              <span className="audit-dt-value">{formatEventDate(log.postData.endDate)}</span>
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <div className="audit-dt-row">
-                              <div className="audit-dt-icon-wrapper"><CalendarDays size={14} className="audit-icon-muted" /></div>
-                              <span className="audit-dt-value">{log.date}</span>
-                            </div>
-                            <div className="audit-dt-row audit-dt-row--muted">
-                              <div className="audit-dt-icon-wrapper"><Clock size={14} className="audit-icon-muted" /></div>
-                              <span className="audit-dt-value">{log.time}</span>
-                            </div>
-                          </>
-                        )}
+            {posts !== null && (
+              <>
+                <div className="audit-stats-grid">
+                  {statsCards.map(({ key, accent, label, icon: Icon }) => (
+                    <div key={key} className={`audit-stat-card audit-stat-card--accent-${accent}`}>
+                      <div className={`audit-stat-icon audit-stat-icon--${key}`}><Icon size={22} /></div>
+                      <div className="audit-stat-info">
+                        <span className="audit-stat-label">{label}</span>
+                        <span className="audit-stat-value">{counts[key]}</span>
                       </div>
                     </div>
-                    
-                    <div className="audit-col audit-col--user">
-                      <div className="audit-user-box">
-                        <UserRound size={16} className="audit-icon-muted" />
-                        <span className="audit-user-text">{log.adminName}</span>
-                      </div>
-                    </div>
+                  ))}
+                </div>
 
-                    <div className="audit-col audit-col--type">
-                      <span className="audit-type-badge">
-                        {getCategoryIcon(log.postData.category)}
-                        {log.postData.category}
-                      </span>
-                    </div>
-                    
-                    <div className="audit-col audit-col--details">
-                      <strong className="audit-target-entity" title={log.targetEntity}>
-                        {log.targetEntity}
-                      </strong>
-                    </div>
-                    
-                    <div className="audit-col audit-col--controls">
-                      <button className="audit-btn-action audit-btn-action--edit" onClick={() => openEditModal(log)}>
-                        <Edit size={14} /> Edit
+                <div className="audit-header-area">
+                  <div className="audit-tabs" role="group" aria-label="Post status">
+                    {postStatusFilters.map(({ value, label }) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className={`audit-tab ${value === status ? "audit-tab--active" : ""}`}
+                        aria-pressed={value === status}
+                        onClick={() => { setStatus(value); setRequestedPage(1); }}
+                      >
+                        {label}
                       </button>
-                      <button className="audit-btn-action audit-btn-action--delete" onClick={() => handleDeletePost(log.id)}>
-                        <Trash2 size={14} /> Delete
-                      </button>
-                    </div>
-
+                    ))}
                   </div>
-                );
-              })}
-
-              {filteredLogs.length === 0 && (
-                <div className="audit-empty-state">
-                  <ShieldAlert size={40} className="audit-empty-icon" />
-                  <h3>No records found</h3>
-                  <p>Try adjusting your search or filter settings to find what you&apos;re looking for.</p>
                 </div>
-              )}
-            </div>
-          </div>
 
-          {/* 5. Pagination */}
-          {filteredLogs.length > 0 && (
-            <nav className="audit-pagination">
-              <button
-                type="button"
-                className="audit-pagination__nav"
-                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                disabled={currentPage === 1}
-              >
-                <ChevronLeft size={16} />
-              </button>
-
-              <div className="audit-pagination__pages">
-                {visiblePages.map((page) => (
-                  <button
-                    key={page}
-                    type="button"
-                    className={`audit-pagination__page ${page === currentPage ? "audit-pagination__page--active" : ""}`}
-                    onClick={() => setCurrentPage(page)}
-                  >
-                    {page}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                className="audit-pagination__nav"
-                onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-                disabled={currentPage === totalPages}
-              >
-                <ChevronRight size={16} />
-              </button>
-            </nav>
-          )}
-        </section>
-      </AdminSidebarLayout>
-
-      {/* EDIT MODAL (THE WIZARD) */}
-      {editingLogId && (
-        <div className="audit-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="audit-modal">
-            <div className="audit-modal__header">
-              <div>
-                <h2 className="audit-modal__title">Modify Manuscript Record</h2>
-                <p className="audit-modal__subtitle">Database ID: {editingLogId}</p>
-              </div>
-            </div>
-
-            <div className="audit-modal__body">
-              <nav className="cnp-stepper">
-                <div className="cnp-stepper__track">
-                  <div 
-                    className="cnp-stepper__progress" 
-                    style={{ width: `${((activeStep - 1) / (wizardSteps.length - 1)) * 100}%` }} 
-                  />
-                </div>
-                {wizardSteps.map((step) => {
-                  const isActive = step.id === activeStep;
-                  const isCompleted = step.id < activeStep;
-                  return (
-                    <button
-                      key={step.id}
-                      type="button"
-                      className={`cnp-stepper__item ${isActive ? "cnp-stepper__item--active" : ""} ${isCompleted ? "cnp-stepper__item--completed" : ""}`}
-                      onClick={() => goToStep(step.id)}
-                      disabled={step.id > activeStep + 1}
-                    >
-                      <div className="cnp-stepper__node">{isCompleted ? <Check size={16} strokeWidth={3}/> : step.id}</div>
-                      <div className="cnp-stepper__copy">
-                        <span className="cnp-stepper__label">{step.label}</span>
-                        <span className="cnp-stepper__description">{step.description}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </nav>
-
-              {/* Step 1: Basics / Metadata */}
-              {activeStep === 1 && (
-                <div className="audit-modal-step">
-                  <label className="cnp-field">
-                    <span>Manuscript Title <span className="cnp-required">*</span></span>
-                    <input value={title} onChange={(e) => setTitle(e.target.value)} />
-                  </label>
-                  <div className="cnp-grid-2">
-                    <label className="cnp-field">
-                      <span>Document Type</span>
-                      <select value={category} onChange={(e) => setCategory(e.target.value)}>
-                        <option value="article">Article</option>
-                        <option value="research">Research</option>
-                        <option value="journal">Journal</option>
-                        <option value="events">Events</option>
-                        <option value="news">News</option>
-                        <option value="announcement">Announcement</option>
-                      </select>
-                    </label>
-                    <label className="cnp-field">
-                      <span>Primary Author <span className="cnp-required">*</span></span>
-                      <input value={author} onChange={(e) => setAuthor(e.target.value)} />
-                    </label>
-                  </div>
-
-                  {/* Conditional rendering for events timeline windows */}
-                  {category === "events" ? (
-                    <div className="cnp-grid-2 cnp-event-window-pane">
-                      <label className="cnp-field">
-                        <span>Event Start Window <span className="cnp-required">*</span></span>
-                        <input type="datetime-local" value={dateTime} onChange={(e) => setDateTime(e.target.value)} />
-                      </label>
-                      <label className="cnp-field">
-                        <span>Event End Window <span className="cnp-required">*</span></span>
-                        <input type="datetime-local" value={endDateTime} onChange={(e) => setEndDateTime(e.target.value)} />
-                      </label>
-                    </div>
-                  ) : (
-                    <div className="cnp-grid-2">
-                      <label className="cnp-field">
-                        <span>Publication Date <span className="cnp-required">*</span></span>
-                        <input type="datetime-local" value={dateTime} onChange={(e) => setDateTime(e.target.value)} />
-                      </label>
-                      <label className="cnp-field">
-                        <span>Archive Visibility</span>
-                        <select value={visibility} onChange={(e) => setVisibility(e.target.value)}>
-                          <option value="public">Open Access (Public)</option>
-                          <option value="members">Institutional Access Only</option>
-                        </select>
-                      </label>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Step 2: Content & Featured Image */}
-              {activeStep === 2 && (
-                <div className="audit-modal-step">
-                  <label className="cnp-field">
-                    <span>Abstract (Excerpt) <span className="cnp-required">*</span></span>
-                    <textarea rows={3} value={excerpt} onChange={(e) => setExcerpt(e.target.value)} />
-                  </label>
-
-                  {/* ONLY show image uploader if category is strictly 'events' */}
-                  {category === "events" && (
-                    <label className="cnp-upload">
-                      <span className="cnp-upload__title">Event Featured Image (Optional)</span>
-                      <label htmlFor="featured-image-input" className="cnp-upload__box">
-                        <div className="cnp-upload__icon-wrapper"><ImageIcon size={20} /></div>
-                        <span>Click or drag image to upload and preview</span>
-                      </label>
-                      <input
-                        id="featured-image-input"
-                        className="cnp-upload__input"
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        onChange={(e) => setFeaturedImageFiles(Array.from(e.target.files ?? []))}
-                      />
-                      {renderFileList(featuredImageFiles)}
-                    </label>
-                  )}
-                  
-                  <section className="cnp-editor-block">
-                    <div className="cnp-editor-block__head">
-                      <span>Full Manuscript Body <span className="cnp-required">*</span></span>
-                      <div className="cnp-editor-toolbar">
-                        <button type="button" onClick={() => applyFormat("bold")}>B</button>
-                        <button type="button" onClick={() => applyFormat("italic")}>I</button>
-                        <button type="button" onClick={() => applyFormat("underline")}>U</button>
-                        <div className="cnp-editor-divider" />
-                        <button type="button" onClick={() => applyFormat("insertUnorderedList")}><List size={16}/></button>
-                        <button type="button" onClick={() => applyFormat("insertOrderedList")}><ListOrdered size={16}/></button>
-                      </div>
-                    </div>
-                    <div
-                      ref={editorRef}
-                      className="cnp-editor"
-                      contentEditable
-                      onInput={() => setContentHtml(editorRef.current?.innerHTML ?? "")}
-                      dangerouslySetInnerHTML={{ __html: contentHtml }}
-                      suppressContentEditableWarning
+                <div className="audit-toolbar-card">
+                  <div className="audit-toolbar__search">
+                    <Search size={16} className="audit-toolbar__search-icon" />
+                    <input
+                      type="search"
+                      aria-label="Search posts"
+                      placeholder="Search titles, authors, or IDs..."
+                      value={search}
+                      onChange={(event) => { setSearch(event.target.value); setRequestedPage(1); }}
                     />
-                  </section>
-                </div>
-              )}
-
-              {/* Step 3: Review */}
-              {activeStep === 3 && (
-                <div className="audit-modal-step">
-                  <div className="cnp-review-grid">
-                    <article><span>Title</span><strong>{title}</strong></article>
-                    <article><span>Category</span><strong className="capitalize">{category}</strong></article>
-                    <article><span>Author</span><strong>{author}</strong></article>
-                    <article>
-                      <span>Timeline Details</span>
-                      <strong>
-                        {category === "events" 
-                          ? `Duration: ${formatEventDate(dateTime)} to ${formatEventDate(endDateTime)}` 
-                          : `Published: ${formatEventDate(dateTime)}`
-                        }
-                      </strong>
-                    </article>
+                  </div>
+                  <div className="audit-toolbar__filters">
+                    <div className="audit-filter-group">
+                      <Filter size={14} className="audit-filter-icon" />
+                      <select
+                        aria-label="Document type"
+                        value={category}
+                        onChange={(event) => { setCategory(event.target.value); setRequestedPage(1); }}
+                        className="audit-select"
+                      >
+                        <option value="">All Document Types</option>
+                        {postCategories.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                      </select>
+                    </div>
+                    <select
+                      aria-label="Sort posts"
+                      value={sort}
+                      onChange={(event) => { setSort(event.target.value === "oldest" ? "oldest" : "newest"); setRequestedPage(1); }}
+                      className="audit-select audit-select--sort"
+                    >
+                      <option value="newest">Sort: Newest First</option>
+                      <option value="oldest">Sort: Oldest First</option>
+                    </select>
+                    <button type="button" className="audit-btn-action audit-btn-action--edit" onClick={refresh} disabled={rowActionsDisabled}>
+                      <RefreshCw size={14} /> {isRefreshing ? "Refreshing…" : "Refresh"}
+                    </button>
                   </div>
                 </div>
-              )}
 
-              {modalError && <div className="cnp-error-banner">{modalError}</div>}
-            </div>
+                <div className="audit-list-container" aria-busy={isRefreshing}>
+                  <div className="audit-list-header">
+                    <div className="audit-col audit-col--header">Date</div>
+                    <div className="audit-col audit-col--header">Author</div>
+                    <div className="audit-col audit-col--header">Document Type</div>
+                    <div className="audit-col audit-col--details-header">Post</div>
+                    <div className="audit-col audit-col--header">Actions</div>
+                  </div>
+                  <div className="audit-list">
+                    {pagePosts.map((post) => {
+                      const timeline = getPostTimelineDate(post);
+                      const date = formatPostDate(timeline.timestamp);
+                      const categoryLabel = postCategories.find((option) => option.value === post.category)?.label ?? post.category;
+                      const publishIssue = post.status === "draft" ? getDraftPublishIssue(post) : "";
+                      const isPublishing = pendingAction?.id === post.id && pendingAction.type === "publish";
+                      const isDeleting = pendingAction?.id === post.id && pendingAction.type === "delete";
+                      return (
+                        <div key={post.id} className="audit-row">
+                          <div className="audit-col audit-col--time">
+                            <div className="audit-time-stack">
+                              <div className="audit-dt-row">
+                                <span className="audit-dt-badge">{timeline.label}</span>
+                                <span className="audit-dt-value">{date?.date ?? "Unavailable"}</span>
+                              </div>
+                              {date && (
+                                <div className="audit-dt-row audit-dt-row--muted">
+                                  <div className="audit-dt-icon-wrapper"><Clock size={14} className="audit-icon-muted" /></div>
+                                  <span className="audit-dt-value">{date.time}</span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
 
-            <div className="audit-modal__footer">
-              <button
-                className="cnp-btn cnp-btn--secondary"
-                onClick={() => (activeStep === 1 ? closeEditModal() : goBack())}
-              >
-                Back
-              </button>
-              {activeStep < 3 ? (
-                <button className="cnp-btn cnp-btn--primary" onClick={goNext}>Continue</button>
-              ) : (
-                <button className="cnp-btn cnp-btn--primary" onClick={handleSaveChanges}>Update Record</button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+                          <div className="audit-col audit-col--user">
+                            <div className="audit-user-box">
+                              <UserRound size={16} className="audit-icon-muted" />
+                              <span>{post.author || "Unavailable"}</span>
+                            </div>
+                          </div>
 
-      {/* IMAGE PREVIEW MODAL */}
-      {imagePreviewUrl && (
-        <section 
-          className="cnp-image-modal-backdrop" 
-          role="dialog" 
-          aria-modal="true" 
-          onClick={() => setImagePreviewUrl(null)}
-        >
-          <div className="cnp-image-modal" onClick={e => e.stopPropagation()}>
-            <button type="button" className="cnp-image-modal__close" onClick={() => setImagePreviewUrl(null)}>
-              <X size={20} />
-            </button>
-            <img src={imagePreviewUrl} alt="File Preview" className="cnp-image-modal__img" />
-          </div>
-        </section>
-      )}
+                          <div className="audit-col audit-col--type">
+                            <span className="audit-type-badge">
+                              {post.category === "journal" ? <BookOpen size={14} /> : <FileText size={14} />}
+                              {categoryLabel}
+                            </span>
+                          </div>
+
+                          <div className="audit-col audit-col--details">
+                            <strong className="audit-target-entity" title={post.title}>{post.title}</strong>
+                            <span className="audit-post-status">{getPostStatusLabel(post.status)}</span>
+                          </div>
+
+                          <div className="audit-col audit-col--controls">
+                            <button type="button" className="audit-btn-action audit-btn-action--edit" onClick={() => setEditingPost(post)} disabled={rowActionsDisabled}>
+                              <Edit size={14} /> Edit
+                            </button>
+                            <button type="button" className="audit-btn-action audit-btn-action--delete" onClick={() => deletePost(post)} disabled={rowActionsDisabled}>
+                              <Trash2 size={14} /> {isDeleting ? "Deleting…" : "Delete"}
+                            </button>
+                            {post.status === "draft" && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="audit-btn-action audit-btn-action--edit"
+                                  onClick={() => publishDraft(post)}
+                                  disabled={rowActionsDisabled || !!publishIssue}
+                                  aria-describedby={publishIssue ? `audit-publish-note-${post.id}` : undefined}
+                                >
+                                  <Globe size={14} /> {isPublishing ? "Publishing…" : "Publish Now"}
+                                </button>
+                                {publishIssue && (
+                                  <span className="audit-action-note" id={`audit-publish-note-${post.id}`}>
+                                    {publishIssue}
+                                  </span>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {pagePosts.length === 0 && (
+                      <div className="audit-empty-state">
+                        <ShieldAlert size={40} className="audit-empty-icon" />
+                        <h3>No posts found</h3>
+                        <p>Try another status, search, or document type.</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {totalPages > 1 && (
+                  <nav className="audit-pagination" aria-label="Post pages">
+                    <button type="button" className="audit-pagination__nav" aria-label="Previous page" onClick={() => setRequestedPage(page - 1)} disabled={page === 1}>
+                      <ChevronLeft size={16} />
+                    </button>
+                    <div className="audit-pagination__pages">
+                      {visiblePages.map((number) => (
+                        <button
+                          key={number}
+                          type="button"
+                          className={`audit-pagination__page ${number === page ? "audit-pagination__page--active" : ""}`}
+                          aria-current={number === page ? "page" : undefined}
+                          onClick={() => setRequestedPage(number)}
+                        >
+                          {number}
+                        </button>
+                      ))}
+                    </div>
+                    <button type="button" className="audit-pagination__nav" aria-label="Next page" onClick={() => setRequestedPage(page + 1)} disabled={page === totalPages}>
+                      <ChevronRight size={16} />
+                    </button>
+                  </nav>
+                )}
+              </>
+            )}
+          </section>
+        )}
+      </AdminSidebarLayout>
+      {editingPost && <EditPostDialog key={editingPost.id} post={editingPost} onClose={() => setEditingPost(null)} onSave={savePost} />}
     </>
   );
 }

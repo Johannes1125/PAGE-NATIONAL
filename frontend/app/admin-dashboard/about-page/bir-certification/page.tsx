@@ -14,6 +14,7 @@ import "../../admin-dashboard.css";
 
 import BirCertificationModal from "./components/BirCertificationModal";
 import BirCertificationForm from "./components/BirCertificationForm";
+import type { BirCertificationFormValues } from "./components/BirCertificationForm";
 
 interface BirCertification {
   id: string;
@@ -93,7 +94,7 @@ export default function BirCertificationPage() {
 
   // Handle Form Submission (Create or Edit)
   const handleFormSubmit = async (
-    values: any,
+    values: BirCertificationFormValues,
     certFile: File | null,
     clearCert: boolean,
     receiptFile: File | null,
@@ -101,8 +102,8 @@ export default function BirCertificationPage() {
   ) => {
     setIsSubmitting(true);
     try {
-      let finalCertUrl = values.imageUrl;
-      let finalReceiptUrl = values.receiptUrl;
+      let finalCertUrl: string | null = values.imageUrl ?? null;
+      let finalReceiptUrl: string | null = values.receiptUrl ?? null;
 
       // Upload Certificate File if selected
       if (certFile) {
@@ -112,9 +113,8 @@ export default function BirCertificationPage() {
           "/bir-certifications/upload",
           formData
         );
-        if (uploadRes.success) {
-          finalCertUrl = uploadRes.imageUrl;
-        }
+        if (!uploadRes?.success || !uploadRes.imageUrl) throw new Error("Failed to upload the BIR certificate.");
+        finalCertUrl = uploadRes.imageUrl;
       } else if (clearCert) {
         finalCertUrl = null;
       }
@@ -127,9 +127,8 @@ export default function BirCertificationPage() {
           "/bir-certifications/upload",
           formData
         );
-        if (uploadRes.success) {
-          finalReceiptUrl = uploadRes.imageUrl;
-        }
+        if (!uploadRes?.success || !uploadRes.imageUrl) throw new Error("Failed to upload the official receipt.");
+        finalReceiptUrl = uploadRes.imageUrl;
       } else if (clearReceipt) {
         finalReceiptUrl = null;
       }
@@ -161,9 +160,9 @@ export default function BirCertificationPage() {
           gooeyToast.error("Failed to update documents");
         }
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      const errMsg = err.message || "Failed to save record";
+      const errMsg = (err instanceof Error && err.message) || "Failed to save record";
       gooeyToast.error(errMsg);
     } finally {
       setIsSubmitting(false);
@@ -180,6 +179,7 @@ export default function BirCertificationPage() {
         gooeyToast.success("BIR certification archived successfully");
         setShowArchiveModal(false);
         setRecord(null);
+        void fetchRecord();
       } else {
         gooeyToast.error("Failed to archive record");
       }

@@ -1,13 +1,9 @@
 ﻿import { BookOpen } from "lucide-react";
-import type { PublishedLibraryDocument } from "./document-library-state";
+import type { DocumentMetadata } from "../../lib/documents-api";
 import styles from "./PublicationCover.module.css";
 
-type Publication = Pick<PublishedLibraryDocument, "id" | "title"> & {
-  type: PublishedLibraryDocument["type"] | "";
-};
+type Publication = Pick<DocumentMetadata, "title" | "type"> & { id: string };
 
-// Original jacket designs for the sample publications. New records use
-// the same print series, chosen by publication type.
 const byType = {
   Journal: "forest",
   "Research paper": "wave",
@@ -16,9 +12,9 @@ const byType = {
 };
 
 const byId: Record<string, string> = {
-  "doc-urban-mobility": "city",
-  "doc-public-health": "orbit",
-  "doc-digital-literacy": "pixels",
+  "0": "city",
+  "1": "orbit",
+  "2": "pixels",
 };
 
 function Print({ design }: { design: string }) {
@@ -89,7 +85,8 @@ function Print({ design }: { design: string }) {
 }
 
 export default function PublicationCover({ record }: { record: Publication }) {
-  const design = byId[record.id] ?? (record.type ? byType[record.type] : "wave");
+  const typeDesign = record.type ? byType[record.type] : "wave";
+  const design = byId[record.id.at(-1) ?? ""] ?? typeDesign;
   return (
     <span className={styles.stage} data-design={design} aria-hidden="true">
       <span className={styles.book}>

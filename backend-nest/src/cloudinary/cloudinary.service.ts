@@ -1,108 +1,92 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { v2 as cloudinary } from 'cloudinary';
-import * as dotenv from 'dotenv';
-import * as fs from 'fs';
-import * as path from 'path';
+import { v2 as cloudinary, type UploadApiResponse } from 'cloudinary';
+
+export type CloudinaryAsset = {
+  url: string;
+  publicId: string;
+  resourceType: UploadApiResponse['resource_type'];
+};
 
 @Injectable()
 export class CloudinaryService {
   private readonly logger = new Logger(CloudinaryService.name);
 
-  constructor(private configService: ConfigService) {
-    let cloudName = this.configService.get<string>('CLOUDINARY_CLOUD_NAME')?.trim();
-    let apiKey = this.configService.get<string>('CLOUDINARY_API_KEY')?.trim();
-    let apiSecret = this.configService.get<string>('CLOUDINARY_API_SECRET')?.trim();
-
-    try {
-      const envFilePath = path.join(process.cwd(), '.env');
-      if (fs.existsSync(envFilePath)) {
-        const envConfig = dotenv.parse(fs.readFileSync(envFilePath));
-        if (envConfig.CLOUDINARY_CLOUD_NAME) cloudName = envConfig.CLOUDINARY_CLOUD_NAME.trim();
-        if (envConfig.CLOUDINARY_API_KEY) apiKey = envConfig.CLOUDINARY_API_KEY.trim();
-        if (envConfig.CLOUDINARY_API_SECRET) apiSecret = envConfig.CLOUDINARY_API_SECRET.trim();
-      }
-    } catch (err) {
-      this.logger.warn('Failed to parse local .env file directly: ' + err.message);
-    }
-
-    if (process.env.CLOUDINARY_URL) {
-      delete process.env.CLOUDINARY_URL;
-    }
-
+  constructor(configService: ConfigService) {
     cloudinary.config({
-      cloud_name: cloudName,
-      api_key: apiKey,
-      api_secret: apiSecret,
+      cloud_name: configService.get<string>('CLOUDINARY_CLOUD_NAME')?.trim(),
+      api_key: configService.get<string>('CLOUDINARY_API_KEY')?.trim(),
+      api_secret: configService.get<string>('CLOUDINARY_API_SECRET')?.trim(),
     });
   }
 
-  async upload(file: Express.Multer.File, folder: string = 'page_portal'): Promise<string | null> {
-    try {
-      return new Promise((resolve) => {
-        const uploadStream = cloudinary.uploader.upload_stream(
-          { 
-            folder,
-            resource_type: 'auto', // Support PDF, DOCX, Images automatically
-          },
-          (error, result) => {
-            if (error) {
-              this.logger.error('Cloudinary upload failed: ' + JSON.stringify(error));
-              return resolve(null);
-            }
-            resolve(result?.secure_url || null);
-          }
-        );
-        uploadStream.end(file.buffer);
-      });
-    } catch (e: any) {
-      this.logger.error('Cloudinary upload exception: ' + e.message);
-      return null;
-    }
+  async upload(
+    file: Express.Multer.File,
+    folder: string = 'page_portal',
+  ): Promise<string | null> {
+    return (await this.uploadAsset(file, folder))?.url ?? null;
   }
 
   async uploadWithPublicId(
     file: Express.Multer.File,
     folder: string = 'page_portal',
   ): Promise<{ imageUrl: string; imagePublicId: string } | null> {
+    const asset = await this.uploadAsset(file, folder);
+    return asset
+      ? { imageUrl: asset.url, imagePublicId: asset.publicId }
+      : null;
+  }
+
+  async uploadAsset(
+    file: Express.Multer.File,
+    folder: string,
+  ): Promise<CloudinaryAsset | null> {
     try {
-      return new Promise((resolve) => {
+      return await new Promise<CloudinaryAsset>((resolve, reject) => {
         const uploadStream = cloudinary.uploader.upload_stream(
           {
             folder,
             resource_type: 'auto',
           },
           (error, result) => {
-            if (error) {
-              this.logger.error('Cloudinary upload failed: ' + JSON.stringify(error));
-              return resolve(null);
+            if (
+              error ||
+              !result?.secure_url ||
+              !result.public_id ||
+              !result.resource_type
+            ) {
+              reject(new Error('Upload did not return an asset.'));
+              return;
             }
-            if (result && result.secure_url) {
-              resolve({
-                imageUrl: result.secure_url,
-                imagePublicId: result.public_id,
-              });
-            } else {
-              resolve(null);
-            }
+            resolve({
+              url: result.secure_url,
+              publicId: result.public_id,
+              resourceType: result.resource_type,
+            });
           },
         );
+        uploadStream.once('error', reject);
         uploadStream.end(file.buffer);
       });
-    } catch (e: any) {
-      this.logger.error('Cloudinary upload exception: ' + e.message);
+    } catch {
+      this.logger.error(`Cloudinary upload failed in ${folder}.`);
       return null;
     }
   }
 
-  async delete(publicId: string): Promise<boolean> {
+  async delete(
+    publicId: string,
+    resourceType: string = 'image',
+  ): Promise<boolean> {
     try {
-      const result = await cloudinary.uploader.destroy(publicId);
-      return result.result === 'ok';
-    } catch (e: any) {
-      this.logger.error('Cloudinary delete exception: ' + e.message);
+      const result = (await cloudinary.uploader.destroy(publicId, {
+        resource_type: resourceType,
+        invalidate: true,
+      })) as { result?: string };
+      return result.result === 'ok' || result.result === 'not found';
+    } catch {
+      this.logger.error('Cloudinary asset deletion failed.');
       return false;
     }
   }
 }
-

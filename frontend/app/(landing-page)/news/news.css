@@ -279,6 +279,20 @@ ul { list-style: none; }
   flex-shrink: 0;
 }
 
+.news-card__photo {
+  object-fit: cover;
+}
+
+.news-state {
+  padding: 3rem 0;
+  text-align: center;
+}
+
+.news-state button {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
 .news-card__image::before {
   content: '';
   position: absolute;

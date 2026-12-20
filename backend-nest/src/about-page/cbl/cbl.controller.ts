@@ -17,7 +17,7 @@ import { TokenAuthGuard } from '../../auth/token-auth.guard';
 import { RolesGuard } from '../../auth/roles.guard';
 import { Roles } from '../../auth/roles.decorator';
 import { GetUser } from '../../auth/get-user.decorator';
-import { CblService } from './cbl.service';
+import { CblService, type CblUser } from './cbl.service';
 import { CreateCblArticleDto } from './dto/create-cbl-article.dto';
 import { UpdateCblArticleDto } from './dto/update-cbl-article.dto';
 import { CreateGovernanceDocumentDto } from './dto/create-governance-document.dto';
@@ -28,6 +28,11 @@ import { UpdateGovernanceDocumentDto } from './dto/update-governance-document.dt
 @Roles('admin')
 export class CblController {
   constructor(private readonly cblService: CblService) {}
+
+  @Post('publish')
+  publish(@GetUser() user: { id: bigint }, @Req() req: Request) {
+    return this.cblService.publish(user.id, req.ip || '127.0.0.1');
+  }
 
   // ── ARTICLES ENDPOINTS ───────────────────────────────────────────────────
 
@@ -56,7 +61,7 @@ export class CblController {
   @Post('articles')
   createArticle(
     @Body() dto: CreateCblArticleDto,
-    @GetUser() user: any,
+    @GetUser() user: CblUser,
     @Req() req: Request,
   ) {
     return this.cblService.createArticle(dto, user, req.ip || '127.0.0.1');
@@ -66,7 +71,7 @@ export class CblController {
   updateArticle(
     @Param('id') id: string,
     @Body() dto: UpdateCblArticleDto,
-    @GetUser() user: any,
+    @GetUser() user: CblUser,
     @Req() req: Request,
   ) {
     return this.cblService.updateArticle(id, dto, user, req.ip || '127.0.0.1');
@@ -75,7 +80,7 @@ export class CblController {
   @Patch('articles/:id/archive')
   archiveArticle(
     @Param('id') id: string,
-    @GetUser() user: any,
+    @GetUser() user: CblUser,
     @Req() req: Request,
   ) {
     return this.cblService.archiveArticle(id, user, req.ip || '127.0.0.1');
@@ -84,7 +89,7 @@ export class CblController {
   @Patch('articles/:id/unarchive')
   unarchiveArticle(
     @Param('id') id: string,
-    @GetUser() user: any,
+    @GetUser() user: CblUser,
     @Req() req: Request,
   ) {
     return this.cblService.unarchiveArticle(id, user, req.ip || '127.0.0.1');
@@ -107,10 +112,15 @@ export class CblController {
   createGovernance(
     @Body() dto: CreateGovernanceDocumentDto,
     @UploadedFile() file: Express.Multer.File | undefined,
-    @GetUser() user: any,
+    @GetUser() user: CblUser,
     @Req() req: Request,
   ) {
-    return this.cblService.createGovernance(dto, file, user, req.ip || '127.0.0.1');
+    return this.cblService.createGovernance(
+      dto,
+      file,
+      user,
+      req.ip || '127.0.0.1',
+    );
   }
 
   @Patch('governance/:id')
@@ -119,16 +129,22 @@ export class CblController {
     @Param('id') id: string,
     @Body() dto: UpdateGovernanceDocumentDto,
     @UploadedFile() file: Express.Multer.File | undefined,
-    @GetUser() user: any,
+    @GetUser() user: CblUser,
     @Req() req: Request,
   ) {
-    return this.cblService.updateGovernance(id, dto, file, user, req.ip || '127.0.0.1');
+    return this.cblService.updateGovernance(
+      id,
+      dto,
+      file,
+      user,
+      req.ip || '127.0.0.1',
+    );
   }
 
   @Patch('governance/:id/archive')
   archiveGovernance(
     @Param('id') id: string,
-    @GetUser() user: any,
+    @GetUser() user: CblUser,
     @Req() req: Request,
   ) {
     return this.cblService.archiveGovernance(id, user, req.ip || '127.0.0.1');
@@ -137,7 +153,7 @@ export class CblController {
   @Patch('governance/:id/unarchive')
   unarchiveGovernance(
     @Param('id') id: string,
-    @GetUser() user: any,
+    @GetUser() user: CblUser,
     @Req() req: Request,
   ) {
     return this.cblService.unarchiveGovernance(id, user, req.ip || '127.0.0.1');

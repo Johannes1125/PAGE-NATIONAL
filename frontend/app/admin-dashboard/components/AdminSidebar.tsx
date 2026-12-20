@@ -30,10 +30,8 @@ import {
 import styles from "./AdminSidebar.module.css";
 import { ADMIN_MOBILE_BREAKPOINT_PX } from "./AdminSidebarLayout";
 import { VERSION_UPDATES } from "../../lib/version-updates";
-import {
-  DOCUMENT_LIBRARY_STATE_EVENT,
-  getDocumentLibraryState,
-} from "../documents/document-library-state";
+import { documentsApi } from "../../lib/documents-api";
+import { useDocumentResource } from "../../lib/use-document-library";
 
 type AdminNavItem = {
   href: string;
@@ -200,7 +198,6 @@ const documentMenuItems: SidebarDropdownItem[] = [
     href: "/admin-dashboard/documents/library",
     label: "Document library",
     icon: FileStack,
-    badgeCount: 128,
   },
   {
     href: "/admin-dashboard/documents/bulk-upload",
@@ -211,7 +208,6 @@ const documentMenuItems: SidebarDropdownItem[] = [
     href: "/admin-dashboard/documents/archive",
     label: "Archive",
     icon: Archive,
-    badgeCount: 24,
   },
 ];
 
@@ -245,7 +241,7 @@ const adminSections: AdminSidebarSection[] = [
   {
     title: "System",
     items: [
-      { href: "/admin-dashboard/audit-log", label: "Audit log", icon: ClipboardList },
+      { href: "/admin-dashboard/audit-log", label: "Post directory", icon: ClipboardList },
       { href: "/admin-dashboard/archives", label: "Archives", icon: Archive },
     ],
   },
@@ -330,7 +326,7 @@ export default function AdminSidebar({
   const [activeGroups, setActiveGroups] = useState({ content: isWebsiteRoute, documents: isDocumentsRoute });
   const [isContentExpanded, setIsContentExpanded] = useState(isWebsiteRoute);
   const [isDocumentsExpanded, setIsDocumentsExpanded] = useState(isDocumentsRoute);
-  const [documentCounts, setDocumentCounts] = useState({ libraryCount: 128, archiveCount: 24 });
+  const { data: documentCounts } = useDocumentResource(documentsApi.counts);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const flyoutRef = useRef<HTMLDivElement>(null);
@@ -466,20 +462,6 @@ export default function AdminSidebar({
     if (isDocumentsRoute) setIsDocumentsExpanded(true);
   }
 
-  useEffect(() => {
-    const syncCounts = () => {
-      const { libraryCount, archiveCount } = getDocumentLibraryState();
-      setDocumentCounts({ libraryCount, archiveCount });
-    };
-
-    syncCounts();
-    window.addEventListener("storage", syncCounts);
-    window.addEventListener(DOCUMENT_LIBRARY_STATE_EVENT, syncCounts);
-    return () => {
-      window.removeEventListener("storage", syncCounts);
-      window.removeEventListener(DOCUMENT_LIBRARY_STATE_EVENT, syncCounts);
-    };
-  }, []);
 
   const groups = {
     "#website-content": {
@@ -497,9 +479,9 @@ export default function AdminSidebar({
       currentItem: currentDocumentItem,
       items: documentMenuItems.map((item) => ({
         ...item,
-        badgeCount: item.badgeCount === undefined
-          ? undefined
-          : item.href.endsWith("/library") ? documentCounts.libraryCount : documentCounts.archiveCount,
+        badgeCount: item.href.endsWith("/library")
+          ? documentCounts?.libraryCount
+          : item.href.endsWith("/archive") ? documentCounts?.archiveCount : undefined,
       })),
       isActive: isDocumentsRoute,
       isExpanded: isDocumentsExpanded,

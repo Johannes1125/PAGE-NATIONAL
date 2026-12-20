@@ -277,3 +277,23 @@
 @media (max-width: 350px) {
   .headerActions a { padding-inline: 8px; gap: 5px; font-size: .78rem; }
 }
+.metadata {
+  display: grid;
+  gap: 12px;
+}
+
+.metadata label {
+  display: grid;
+  gap: 5px;
+  font-size: 0.875rem;
+}
+
+.metadata input,
+.metadata select {
+  min-width: 0;
+  border: 1px solid #d2dbe5;
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: inherit;
+  font: inherit;
+}

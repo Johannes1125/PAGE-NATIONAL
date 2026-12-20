@@ -134,10 +134,8 @@ export default function Footer() {
             <div className="footer-column">
               <h4 className="footer-heading">Resources</h4>
               <ul className="footer-links">
-                <li><Link href="/library">Graduate Education Standards</Link></li>
-                <li><Link href="/library?tab=cmo">Policies & CMOs</Link></li>
+                <li><Link href="/library">Document Library</Link></li>
                 <li><Link href="/journals">Research & Publications</Link></li>
-                <li><Link href="/library?tab=other">Forms & Templates</Link></li>
                 <li><Link href="/news">News & Updates</Link></li>
                 <li><Link href="/activities">Events & Activities</Link></li>
               </ul>

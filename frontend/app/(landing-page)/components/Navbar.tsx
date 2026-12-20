@@ -2,6 +2,7 @@
 import "./navbar.css";
 import type { PublishedChapter } from "../chapters/types";
 import { useState, useEffect, useRef, Suspense } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence, type Variants } from "framer-motion";
@@ -97,10 +98,8 @@ const MEMBERSHIP_DROPDOWN_ITEMS = [
 ];
 
 const RESOURCES_DROPDOWN_ITEMS = [
-  { label: "Graduate Education Standards", href: "/library" },
-  { label: "Policies & Advocacy",           href: "/library?tab=cmo" },
+  { label: "Document Library",             href: "/library" },
   { label: "Research & Journals",           href: "/journals" },
-  { label: "Forms & Templates",             href: "/library?tab=other" },
   { label: "Member Directory",              href: "/membership" },
   { label: "Partnerships",                  href: "/partners" },
 ];
@@ -126,7 +125,7 @@ const dropdownVariants: Variants = {
 function NavbarContent({ scrolled }: { scrolled: boolean }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<{ name: string; role: string } | null>(null);
   const [publishedChapters, setPublishedChapters] = useState<PublishedChapter[]>([]);
 
   useEffect(() => {
@@ -797,7 +796,7 @@ export default function Navbar() {
         <nav className="navbar__inner">
           <div className="navbar__logo">
             <div className="navbar__logo-mark">
-              <img src="/PAGE-favicon.png" width={50} height={50} alt="PAGE Logo" />
+              <Image src="/PAGE-favicon.png" width={50} height={50} alt="PAGE Logo" />
             </div>
           </div>
           <div className="navbar__links" style={{ opacity: 0.7 }}>

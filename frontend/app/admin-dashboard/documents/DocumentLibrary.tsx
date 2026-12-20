@@ -8,87 +8,11 @@ import {
 } from "lucide-react";
 import { gooeyToast } from "goey-toast";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
-import {
-  DOCUMENT_LIBRARY_STATE_EVENT, getDocumentLibraryState, saveArchivedDocumentIds,
-  type PublishedLibraryDocument,
-} from "./document-library-state";
+import { documentsApi, pdfUrl, type AdminLibraryRecord as LibraryDocument } from "../../lib/documents-api";
+import { notifyDocumentLibraryChanged, useDocumentResource } from "../../lib/use-document-library";
+import DocumentMetadataForm from "./DocumentMetadataForm";
 import PublicationCover from "./PublicationCover";
 import styles from "./[slug]/documents.module.css";
-
-export type LibraryDocument = PublishedLibraryDocument;
-
-export const documents: LibraryDocument[] = [
-  {
-    id: "doc-environmental-studies",
-    title: "Journal of Environmental Studies, Vol. 18",
-    author: "R. Chen et al.",
-    size: "4.2 MB",
-    pages: 86,
-    type: "Journal",
-    uploaded: "Oct 24, 2026",
-    uploadedIso: "2026-10-24",
-  },
-  {
-    id: "doc-clinical-decision",
-    title: "AI in Clinical Decision-Making",
-    author: "Dr. Maya Patel",
-    size: "2.8 MB",
-    pages: 24,
-    type: "Research paper",
-    uploaded: "Oct 23, 2026",
-    uploadedIso: "2026-10-23",
-  },
-  {
-    id: "doc-urban-mobility",
-    title: "Urban Mobility & Sustainable Cities",
-    author: "James Wilson",
-    size: "3.6 MB",
-    pages: 42,
-    type: "Research paper",
-    uploaded: "Oct 22, 2026",
-    uploadedIso: "2026-10-22",
-  },
-  {
-    id: "doc-public-health",
-    title: "Quarterly Review of Public Health",
-    author: "Health Research Council",
-    size: "5.1 MB",
-    pages: 112,
-    type: "Journal",
-    uploaded: "Oct 21, 2026",
-    uploadedIso: "2026-10-21",
-  },
-  {
-    id: "doc-energy-outlook",
-    title: "Renewable Energy Outlook 2026",
-    author: "Institute for Energy Policy",
-    size: "6.4 MB",
-    pages: 68,
-    type: "Report",
-    uploaded: "Oct 20, 2026",
-    uploadedIso: "2026-10-20",
-  },
-  {
-    id: "doc-materials-science",
-    title: "Advances in Materials Science",
-    author: "Prof. Elena Rossi",
-    size: "1.9 MB",
-    pages: 18,
-    type: "Conference paper",
-    uploaded: "Oct 19, 2026",
-    uploadedIso: "2026-10-19",
-  },
-  {
-    id: "doc-digital-literacy",
-    title: "Digital Literacy in Higher Education",
-    author: "A. Thompson & S. Lee",
-    size: "2.3 MB",
-    pages: 32,
-    type: "Research paper",
-    uploaded: "Oct 18, 2026",
-    uploadedIso: "2026-10-18",
-  },
-];
 
 const categories = [
   ["all", "All documents"],
@@ -99,7 +23,7 @@ const categories = [
 ] as const;
 
 type Category = (typeof categories)[number][0];
-type Dialog = { kind: "details"; record: LibraryDocument } | { kind: "archive"; ids: string[] };
+type Dialog = { kind: "details"; record: LibraryDocument } | { kind: "edit"; record: LibraryDocument } | { kind: "archive"; ids: string[] };
 const pageSize = 12;
 
 const headerActions = (
@@ -113,12 +37,10 @@ const headerActions = (
   </div>
 );
 
-function fileInfo(record: LibraryDocument) {
-  return [record.size, record.pages != null && `${record.pages} pages`].filter(Boolean).join(" · ");
-}
-
 export default function DocumentLibrary() {
-  const [library, setLibrary] = useState(getDocumentLibraryState);
+  const { data, error, loading, retry } = useDocumentResource(documentsApi.listAdmin);
+  const [pending, setPending] = useState(false);
+  const [mutationError, setMutationError] = useState("");
   const [search, setSearch] = useState("");
   const [type, setType] = useState<Category>("all");
   const [day, setDay] = useState("");
@@ -132,16 +54,6 @@ export default function DocumentLibrary() {
   const searchInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const sync = () => setLibrary(getDocumentLibraryState());
-    window.addEventListener("storage", sync);
-    window.addEventListener(DOCUMENT_LIBRARY_STATE_EVENT, sync);
-    return () => {
-      window.removeEventListener("storage", sync);
-      window.removeEventListener(DOCUMENT_LIBRARY_STATE_EVENT, sync);
-    };
-  }, []);
-
-  useEffect(() => {
     const element = modal.current;
     if (!dialog || !element) return;
     element.showModal();
@@ -149,8 +61,8 @@ export default function DocumentLibrary() {
   }, [dialog]);
 
   const query = search.trim().toLowerCase();
-  const filtered = [...library.publishedDocuments, ...documents].filter(record =>
-    !library.archivedIds.includes(record.id) && (!day || record.uploadedIso === day) &&
+  const filtered = (data ?? []).filter(record =>
+    record.status === "PUBLISHED" && (!day || record.uploadedIso === day) &&
     [record.title, record.author, record.type].some(value => value.toLowerCase().includes(query)),
   );
   const counts = categories.map(([key, label]) => ({
@@ -159,7 +71,7 @@ export default function DocumentLibrary() {
   const matches = filtered.filter(record => type === "all" || record.type === type).sort((a, b) => {
     if (sort === "title") return a.title.localeCompare(b.title);
     if (sort === "author") return a.author.localeCompare(b.author);
-    return sort === "oldest" ? a.uploadedIso.localeCompare(b.uploadedIso) : b.uploadedIso.localeCompare(a.uploadedIso);
+    return sort === "oldest" ? a.createdAt.localeCompare(b.createdAt) : b.createdAt.localeCompare(a.createdAt);
   });
   const pages = Math.max(1, Math.ceil(matches.length / pageSize));
   const current = Math.min(page, pages);
@@ -185,27 +97,37 @@ export default function DocumentLibrary() {
     searchInput.current?.focus();
   }
 
-  function archive(ids: string[]) {
-    const latest = getDocumentLibraryState();
-    const added = ids.filter(id => !latest.archivedIds.includes(id));
-    if (added.length) {
-      saveArchivedDocumentIds([...latest.archivedIds, ...added]);
-      gooeyToast.success(`${added.length} ${added.length === 1 ? "document" : "documents"} archived.`);
-    } else {
-      gooeyToast.info("These documents are already in the archive.");
+  async function archive(ids: string[]) {
+    if (pending) return;
+    setPending(true);
+    setMutationError("");
+    try {
+      const { count } = await documentsApi.archive(ids);
+      notifyDocumentLibraryChanged();
+      if (count) gooeyToast.success(count + (count === 1 ? " document " : " documents ") + "archived.");
+      else gooeyToast.info("No documents needed this change.");
+      setSelected(previous => previous.filter(id => !ids.includes(id)));
+      setDialog(null);
+      searchInput.current?.focus();
+    } catch (cause) {
+      setMutationError(cause instanceof Error ? cause.message : "Could not archive documents.");
+    } finally {
+      setPending(false);
     }
-    setSelected(previous => previous.filter(id => !ids.includes(id)));
-    setDialog(null);
-    searchInput.current?.focus();
   }
 
   return (
     <AdminSidebarLayout
       pageClassName="" mainClassName="" title="Document library"
-      subtitle="Readers can view published PDFs but can’t download, print, or edit them."
+      subtitle="Manage the PDFs readers can open in the public library."
       headerActions={headerActions} centerHeaderActions
     >
       <section className={styles.page} aria-label="Published documents">
+        {error && <div className={styles.empty} role="alert"><p>{error}</p>
+          <button className={styles.secondary} onClick={retry}>Retry</button>
+        </div>}
+        {loading && !data && <p className={styles.empty} role="status">Loading documents…</p>}
+        {data && <>
         <div className={styles.tools}>
           <label className={styles.search}>
             <Search size={19} aria-hidden="true" />
@@ -332,16 +254,28 @@ export default function DocumentLibrary() {
           </nav>
         )}
 
+        </>}
         {dialog && (
           <dialog className={styles.dialog} ref={modal} aria-labelledby="document-dialog-title"
-            onCancel={() => setDialog(null)} onClick={event => {
+            onCancel={() => { setDialog(null); setMutationError(""); }} onClick={event => {
               if (event.target !== event.currentTarget) return;
               const box = event.currentTarget.getBoundingClientRect();
               if (event.clientX < box.left || event.clientX > box.right ||
                 event.clientY < box.top || event.clientY > box.bottom) setDialog(null);
             }}>
             <button className={styles.close} aria-label="Close dialog" onClick={() => setDialog(null)}><X size={20} /></button>
-            {dialog.kind === "details" ? (
+            {dialog.kind === "edit" ? (
+              <>
+                <h2 id="document-dialog-title">Edit document details</h2>
+                <DocumentMetadataForm record={dialog.record}
+                  onCancel={() => setDialog({ kind: "details", record: dialog.record })}
+                  onSave={() => {
+                    notifyDocumentLibraryChanged();
+                    setDialog(null);
+                    gooeyToast.success("Document details saved.");
+                  }} />
+              </>
+            ) : dialog.kind === "details" ? (
               <>
                 <div className={styles.preview}><PublicationCover record={dialog.record} /></div>
                 <span className={styles.kind}>{dialog.record.type}</span>
@@ -350,14 +284,14 @@ export default function DocumentLibrary() {
                   <div><dt>Author</dt><dd>{dialog.record.author}</dd></div>
                   {dialog.record.year && <div><dt>Year</dt><dd>{dialog.record.year}</dd></div>}
                   <div><dt>Uploaded</dt><dd>{dialog.record.uploaded}</dd></div>
-                  <div><dt>File</dt><dd>PDF · {fileInfo(dialog.record)}</dd></div>
-                  <div><dt>Reader access</dt><dd>View only</dd></div>
+                  <div><dt>File</dt><dd>PDF · {dialog.record.size}</dd></div>
                 </dl>
                 <div className={styles.actions}>
                   <button className={styles.secondary} onClick={() => setDialog({ kind: "archive", ids: [dialog.record.id] })}>
                     <Archive size={16} /> Archive
                   </button>
-                  <button className={styles.primary} onClick={() => setDialog(null)}>Close</button>
+                  <button className={styles.secondary} onClick={() => setDialog({ kind: "edit", record: dialog.record })}>Edit details</button>
+                  <a className={styles.primary} href={pdfUrl(dialog.record.id)} target="_blank" rel="noopener noreferrer">Open PDF</a>
                 </div>
               </>
             ) : (
@@ -365,10 +299,11 @@ export default function DocumentLibrary() {
                 <h2 id="document-dialog-title">Archive {dialog.ids.length === 1 ? "document" : `${dialog.ids.length} documents`}?</h2>
                 {dialog.ids.length === 1 && <strong>{matches.find(record => record.id === dialog.ids[0])?.title}</strong>}
                 <p>Readers will lose access. You can restore archived documents from the archive at any time.</p>
+                {mutationError && <p role="alert">{mutationError}</p>}
                 <div className={styles.actions}>
                   <button className={styles.secondary} autoFocus onClick={() => setDialog(null)}>Cancel</button>
-                  <button className={styles.primary} onClick={() => archive(dialog.ids)}>
-                    Archive {dialog.ids.length === 1 ? "document" : "documents"}
+                  <button className={styles.primary} disabled={pending} onClick={() => archive(dialog.ids)}>
+                    {pending ? "Archiving…" : dialog.ids.length === 1 ? "Archive document" : "Archive documents"}
                   </button>
                 </div>
               </>

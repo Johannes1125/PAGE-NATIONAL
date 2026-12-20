@@ -1,5 +1,5 @@
 /* ============================================================
-   PAGE Library Page — CHED Memorandum Orders
+   PAGE Document Library
    Consistent with CBL Design System & Poppins Typography
    ============================================================ */
 
@@ -226,6 +226,37 @@
 
 .library-section-header {
   margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.library-controls, .library-pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.library-controls select {
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg-light);
+  color: var(--color-navy-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.library-pagination {
+  justify-content: center;
+}
+
+.library-pagination .library-download-btn,
+.library-empty-state .library-download-btn {
+  width: auto;
+}
+
+.library-empty-state .library-download-btn {
+  margin-top: 12px;
 }
 
 .library-header-left {
@@ -258,7 +289,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  min-width: 280px;
+  min-width: min(230px, 100%);
 }
 
 .library-search-icon {
@@ -353,11 +384,12 @@
 
 .library-card__title {
   font-family: var(--font-sans);
-  font-size: 14.5px;
+  font-size: 18px;
   font-weight: 600;
   color: var(--color-navy-primary);
   line-height: 1.4;
   margin-bottom: 12px;
+  overflow-wrap: anywhere;
 }
 
 .library-card__date {
@@ -426,6 +458,15 @@
 .library-card__footer {
   border-top: 1px solid var(--color-border);
   padding-top: 18px;
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.library-card__footer > span {
+  flex-shrink: 0;
+  font-size: 12px;
 }
 
 .library-download-btn {
@@ -451,6 +492,11 @@
   background: var(--color-navy-light);
   transform: translateY(-1px);
   box-shadow: 0 6px 16px rgba(8, 23, 52, 0.2);
+}
+
+.library-download-btn:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 
 /* Empty State */

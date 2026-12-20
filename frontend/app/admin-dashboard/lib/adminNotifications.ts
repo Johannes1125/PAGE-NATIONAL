@@ -35,7 +35,7 @@ export async function fetchAllAdminNotifications(): Promise<AdminNotificationIte
   if (res && res.success && Array.isArray(res.data)) {
     return res.data;
   }
-  return [];
+  throw new Error(res?.message || "Failed to load live notifications.");
 }
 
 /**

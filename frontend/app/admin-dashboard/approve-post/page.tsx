@@ -21,7 +21,7 @@ import { gooeyToast } from "goey-toast";
 import { Bricolage_Grotesque } from "next/font/google";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
 import { api } from "../../lib/api-client";
-import { externalUrl, renderPostBody } from "../lib/post-body";
+import { externalUrl, renderPostBody } from "../../lib/post-body";
 import "./approve-post.css";
 
 const bricolageGrotesque = Bricolage_Grotesque({
@@ -54,14 +54,14 @@ type Attachment = {
 };
 
 type PendingPost = {
+  reviewVersion: string;
   id: string | number;
   title: string;
   author?: string | null;
   category?: string | null;
-  created_at: string;
+  created_at: string | null;
   excerpt?: string | null;
   content_html?: string | null;
-  user?: { university?: string | null };
   attachments?: Attachment[];
 };
 
@@ -75,7 +75,8 @@ function categoryOf(post: PendingPost) {
   return post.category?.trim().toLowerCase() || "general";
 }
 
-function dateLabel(value: string) {
+function dateLabel(value: string | null) {
+  if (!value) return "Date unavailable";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Date unavailable" : dateFormat.format(date);
 }
@@ -134,7 +135,7 @@ export default function ApprovePostPage() {
   const search = query.trim().toLowerCase();
   const filteredPosts = posts.filter((post) => (
     (category === "all" || categoryOf(post) === category)
-    && [post.title, post.author, post.user?.university].some((field) => field?.toLowerCase().includes(search))
+    && [post.title, post.author].some((field) => field?.toLowerCase().includes(search))
   ));
   const totalPages = Math.max(1, Math.ceil(filteredPosts.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -224,7 +225,10 @@ export default function ApprovePostPage() {
     setSubmissionError("");
     try {
       const action = decision === "decline" ? "reject" : "approve";
-      await api.post(`/posts/${post.id}/${action}`, decision === "decline" ? { feedback: note } : {});
+      await api.post(`/posts/${post.id}/${action}`, {
+        reviewVersion: post.reviewVersion,
+        ...(decision === "decline" && { feedback: note }),
+      });
       const nextPost = filteredPosts[selectedIndex + 1] ?? filteredPosts[selectedIndex - 1];
       const nextIndex = Math.max(0, Math.min(selectedIndex, filteredPosts.length - 2));
       focusAfterDecision.current = nextPost ? "post" : "queue";
@@ -236,8 +240,10 @@ export default function ApprovePostPage() {
       setDecision(null);
 
       gooeyToast.success(decision === "approve" ? "Post approved and published." : "Post declined. Feedback saved.");
-    } catch {
-      setSubmissionError(decision === "approve"
+    } catch (error) {
+      setSubmissionError(error instanceof Error && "status" in error && error.status === 409
+        ? "This post changed. Close this dialog, refresh the queue, and review the latest version."
+        : decision === "approve"
         ? "Couldn’t approve the post. Try again."
         : "Couldn’t decline the post. Your feedback is still here. Try again.");
     } finally {
@@ -397,7 +403,6 @@ export default function ApprovePostPage() {
                 <h2 id="approve-post-title" ref={postHeadingRef} tabIndex={-1}>{selectedPost.title}</h2>
                 <dl className="approve-review__metadata">
                   <div><dt>Submitted by</dt><dd>{selectedPost.author || "Author unavailable"}</dd></div>
-                  {selectedPost.user?.university && <div><dt>Institution</dt><dd>{selectedPost.user.university}</dd></div>}
                   <div><dt>Submitted on</dt><dd>{dateLabel(selectedPost.created_at)}</dd></div>
                 </dl>
               </header>

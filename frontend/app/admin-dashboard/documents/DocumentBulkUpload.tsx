@@ -33,13 +33,14 @@ import AdminSidebarLayout from "../components/AdminSidebarLayout";
 import PublicationCover from "./PublicationCover";
 import library from "./[slug]/documents.module.css";
 import {
-  publishLibraryDocuments,
-  type PublishedLibraryDocument,
-} from "./document-library-state";
+  documentsApi, publicationTypeCodes, UnconfirmedDocumentUploadError, validateDocumentMetadata,
+  type PublicationType,
+} from "../../lib/documents-api";
+import { notifyDocumentLibraryChanged } from "../../lib/use-document-library";
+import { reconcileDrafts } from "./draft-queue";
 import styles from "./DocumentBulkUpload.module.css";
 
-type PublicationType = PublishedLibraryDocument["type"];
-type UploadStatus = "uploaded" | "uploading" | "failed";
+type UploadStatus = "uploaded" | "uploading" | "queued" | "failed";
 
 type BatchFile = {
   id: string;
@@ -51,109 +52,18 @@ type BatchFile = {
   year: string;
   status: UploadStatus;
   progress: number;
+  error?: string;
+  unconfirmed?: boolean;
+  dirty?: boolean;
+  file?: File;
 };
 
 const MAX_FILE_SIZE_MB = 50;
 const MAX_BATCH_FILES = 20;
 const FILES_PER_PAGE = 5;
+const unconfirmedReminder = "This will also cancel uploads that are still being saved.";
 
-const publicationTypes: PublicationType[] = [
-  "Journal",
-  "Research paper",
-  "Report",
-  "Conference paper",
-];
-
-const initialBatch: BatchFile[] = [
-  {
-    id: "batch-environmental-studies",
-    filename: "environmental-studies-vol19.pdf",
-    sizeMb: 4.8,
-    title: "Journal of Environmental Studies, Vol. 19",
-    author: "R. Chen et al.",
-    type: "Journal",
-    year: "2026",
-    status: "uploaded",
-    progress: 100,
-  },
-  {
-    id: "batch-machine-learning-healthcare",
-    filename: "machine-learning-healthcare.pdf",
-    sizeMb: 4.1,
-    title: "Machine Learning in Healthcare",
-    author: "Dr. Maya Patel",
-    type: "Research paper",
-    year: "2026",
-    status: "uploaded",
-    progress: 100,
-  },
-  {
-    id: "batch-coastal-resilience",
-    filename: "coastal-resilience-report.pdf",
-    sizeMb: 8.2,
-    title: "Coastal Resilience Report",
-    author: "Coastal Research Institute",
-    type: "Report",
-    year: "2026",
-    status: "uploading",
-    progress: 64,
-  },
-  {
-    id: "batch-education-policy",
-    filename: "education-policy-review.pdf",
-    sizeMb: 1.6,
-    title: "Education Policy Review",
-    author: "S. Williams",
-    type: "Research paper",
-    year: "2025",
-    status: "failed",
-    progress: 0,
-  },
-  {
-    id: "batch-urban-mobility",
-    filename: "urban-mobility-study.pdf",
-    sizeMb: 3.6,
-    title: "Urban Mobility & Sustainable Cities",
-    author: "James Wilson",
-    type: "Research paper",
-    year: "2026",
-    status: "uploaded",
-    progress: 100,
-  },
-  {
-    id: "batch-renewable-energy",
-    filename: "renewable-energy-outlook.pdf",
-    sizeMb: 6.4,
-    title: "Renewable Energy Outlook 2026",
-    author: "Institute for Energy Policy",
-    type: "Report",
-    year: "2026",
-    status: "uploaded",
-    progress: 100,
-  },
-  {
-    id: "batch-materials-science",
-    filename: "materials-science-advances.pdf",
-    sizeMb: 1.9,
-    title: "Advances in Materials Science",
-    author: "Prof. Elena Rossi",
-    type: "Conference paper",
-    year: "2026",
-    status: "uploaded",
-    progress: 100,
-  },
-  {
-    id: "batch-digital-literacy",
-    filename: "digital-literacy-higher-ed.pdf",
-    sizeMb: 2.3,
-    title: "Digital Literacy in Higher Education",
-    author: "A. Thompson & S. Lee",
-    type: "Research paper",
-    year: "2025",
-    status: "uploaded",
-    progress: 100,
-  },
-];
+const publicationTypes = Object.keys(publicationTypeCodes) as PublicationType[];
 
 function formatFileSize(sizeMb: number) {
   if (sizeMb < 0.1) return `${Math.ceil(sizeMb * 1024)} KB`;
@@ -170,11 +80,12 @@ function titleFromFilename(filename: string) {
     .replace(/[-_]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+    .replace(/\b\w/g, (letter) => letter.toUpperCase())
+    .slice(0, 200);
 }
 
 function hasDetails(file: BatchFile) {
-  return Boolean(file.title.trim() && file.author.trim() && file.type);
+  return validateDocumentMetadata(file);
 }
 
 const backAction = (
@@ -196,21 +107,23 @@ function UploadFolder() {
   );
 }
 
-function FileStatus({ file, onRetry }: { file: BatchFile; onRetry: () => void }) {
+function FileStatus({ file, onRetry, busy }: { file: BatchFile; onRetry: () => void; busy: boolean }) {
   if (file.status === "uploading") {
     return (
       <span className={styles.progress} title={formatTransferredSize(file.sizeMb, file.progress)}>
         <progress value={file.progress} max={100} aria-label={`Uploading ${file.filename}`} />
-        {file.progress}%
+        {file.progress === 100 ? "Saving…" : file.progress + "%"}
       </span>
     );
   }
+  if (file.status === "queued") return <span className={styles.progress}>Queued</span>;
   if (file.status === "failed") {
     return (
       <button
         className={styles.retry}
         id={`${file.id}-retry`}
-        title="Connection interrupted. Retry upload"
+        title={file.error || "Retry upload"}
+        disabled={busy}
         onClick={onRetry}
       >
         <RotateCw size={15} aria-hidden="true" /> Retry
@@ -225,7 +138,12 @@ function FileStatus({ file, onRetry }: { file: BatchFile; onRetry: () => void })
 }
 
 export default function DocumentBulkUpload() {
-  const [batch, setBatch] = useState(initialBatch);
+  const [batch, setBatch] = useState<BatchFile[]>([]);
+  const [isClearing, setIsClearing] = useState(false);
+  const [savingDraft, setSavingDraft] = useState<string | null>(null);
+  const [queueState, setQueueState] = useState<"loading" | "ready" | "failed">("loading");
+  const [queueError, setQueueError] = useState("");
+  const [queueRevision, setQueueRevision] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [fileErrors, setFileErrors] = useState<string[]>([]);
   const [showValidation, setShowValidation] = useState(false);
@@ -238,6 +156,7 @@ export default function DocumentBulkUpload() {
 
   const uploadedFiles = batch.filter((file) => file.status === "uploaded");
   const readyFiles = uploadedFiles.filter(hasDetails);
+  const filesToPublish = readyFiles.slice(0, MAX_BATCH_FILES);
   const incomplete = uploadedFiles.filter((file) => !hasDetails(file));
   const failed = batch.filter((file) => file.status === "failed");
   const uploadingCount = batch.length - uploadedFiles.length - failed.length;
@@ -250,27 +169,47 @@ export default function DocumentBulkUpload() {
   const allExpanded = batch.every((file) => expanded.includes(file.id));
   const preview = visibleBatch.filter((file) => file.status !== "failed").slice(0, 3);
   const isUploading = uploadingCount > 0;
+  const unavailable = queueState !== "ready" || isPublishing || isClearing || Boolean(savingDraft);
+  const canAdd = !unavailable && !isUploading;
 
+  const mutating = isUploading || isPublishing || isClearing || Boolean(savingDraft);
   useEffect(() => {
-    if (!isUploading) return;
-    const timer = window.setInterval(() => {
-      setBatch((current) =>
-        current.map((file) => {
-          if (file.status !== "uploading") {
-            return file;
-          }
-          const progress = Math.min(file.progress + 18, 100);
-          return {
-            ...file,
-            progress,
-            status: progress === 100 ? "uploaded" : "uploading",
-          };
-        }),
+    if (mutating) return;
+    let active = true;
+    let revision = 0;
+    const refresh = () => {
+      const request = ++revision;
+      void documentsApi.listDrafts().then(
+        (drafts) => {
+          if (!active || request !== revision) return;
+          const remote: BatchFile[] = drafts.map((draft) => ({
+            id: draft.id,
+            filename: draft.fileName,
+            sizeMb: draft.fileSize / (1024 * 1024),
+            title: draft.title ?? titleFromFilename(draft.fileName),
+            author: draft.author ?? "",
+            type: draft.type,
+            year: draft.year,
+            status: "uploaded",
+            progress: 100,
+          }));
+          setBatch(current => reconcileDrafts(current, remote));
+          setQueueState("ready");
+        },
+        (error: unknown) => {
+          if (!active || request !== revision) return;
+          setQueueState("failed");
+          setQueueError(error instanceof Error ? error.message : "Could not load the upload queue.");
+        },
       );
-    }, 450);
-
-    return () => window.clearInterval(timer);
-  }, [isUploading]);
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [queueRevision, mutating]);
 
   useEffect(() => {
     if (!pendingFocusRef.current) {
@@ -306,6 +245,7 @@ export default function DocumentBulkUpload() {
   }
 
   const addFiles = (files: FileList | File[]) => {
+    if (!canAdd) return;
     const fileList = Array.from(files);
     const errors: string[] = [];
     const newFiles: BatchFile[] = [];
@@ -313,7 +253,7 @@ export default function DocumentBulkUpload() {
     const existingNames = new Set(batch.map((file) => file.filename.toLocaleLowerCase()));
 
     for (const file of fileList) {
-      if (!file.name.toLocaleLowerCase().endsWith(".pdf") || file.type !== "application/pdf") {
+      if (!file.name.toLocaleLowerCase().endsWith(".pdf")) {
         errors.push(`${file.name} was not added. Only PDF files are allowed.`);
         continue;
       }
@@ -336,15 +276,16 @@ export default function DocumentBulkUpload() {
       }
 
       newFiles.push({
-        id: `upload-${crypto.randomUUID()}`,
+        id: crypto.randomUUID(),
         filename: file.name,
         sizeMb,
         title: titleFromFilename(file.name),
         author: "",
         type: "",
-        year: String(new Date().getFullYear()),
-        status: "uploading",
+        year: "",
+        status: "queued",
         progress: 0,
+        file,
       });
       existingNames.add(normalizedName);
       remainingSlots -= 1;
@@ -355,6 +296,7 @@ export default function DocumentBulkUpload() {
       setExpanded((current) => [...current, ...newFiles.map((file) => file.id)]);
       setBatch((current) => [...current, ...newFiles]);
       setPage(Math.floor(batch.length / FILES_PER_PAGE) + 1);
+      void uploadFiles(newFiles);
     }
     setFileErrors([...new Set(errors)]);
   };
@@ -378,72 +320,91 @@ export default function DocumentBulkUpload() {
     );
   };
 
-  const removeFile = (id: string) => {
-    const index = batch.findIndex((file) => file.id === id);
-    const next = batch[index + 1] ?? batch[index - 1];
-    pendingFocusRef.current = next ? `${next.id}-name` : "browse-files";
-    setExpanded((current) => current.filter((entry) => entry !== id));
-    setBatch((current) => current.filter((file) => file.id !== id));
-  };
+  async function uploadFiles(files: BatchFile[]) {
+    for (const entry of files) {
+      if (!entry.file) continue;
+      updateFile(entry.id, { status: "uploading", progress: 0, error: undefined, unconfirmed: false });
+      try {
+        await documentsApi.uploadPdf(entry.id, entry.file, (progress) => updateFile(entry.id, { progress }));
+        updateFile(entry.id, { status: "uploaded", progress: 100, file: undefined });
+      } catch (cause) {
+        updateFile(entry.id, {
+          status: "failed",
+          error: cause instanceof Error ? cause.message : "Could not upload the PDF.",
+          unconfirmed: cause instanceof UnconfirmedDocumentUploadError,
+        });
+      }
+    }
+  }
 
-  const retryFile = (id: string) => {
-    document.getElementById(`${id}-name`)?.focus();
-    updateFile(id, { status: "uploading", progress: 0 });
-  };
+  async function removeFile(id: string) {
+    if (unavailable || isUploading) return;
+    if (batch.find((file) => file.id === id)?.unconfirmed &&
+      !window.confirm("Remove this file from the current queue? " + unconfirmedReminder)) return;
+    setIsClearing(true);
+    try {
+      await documentsApi.removeDraft(id);
+      const index = batch.findIndex((file) => file.id === id);
+      const next = batch[index + 1] ?? batch[index - 1];
+      pendingFocusRef.current = next ? next.id + "-name" : "browse-files";
+      setExpanded((current) => current.filter((entry) => entry !== id));
+      setBatch((current) => current.filter((file) => file.id !== id));
+    } catch (cause) {
+      setFileErrors([cause instanceof Error ? cause.message : "Could not remove the PDF."]);
+    } finally {
+      setIsClearing(false);
+    }
+  }
+
+  function retryFile(file: BatchFile) {
+    if (unavailable || isUploading) return;
+    document.getElementById(file.id + "-name")?.focus();
+    void uploadFiles([file]);
+  }
+
+  async function saveDraft(file: BatchFile) {
+    if (savingDraft || unavailable) return;
+    setSavingDraft(file.id);
+    setFileErrors([]);
+    try {
+      await documentsApi.saveDraft(file.id, file);
+      setBatch(current => current.map(entry => entry === file ? { ...entry, dirty: false } : entry));
+      gooeyToast.success("Draft details saved.");
+    } catch (cause) {
+      setFileErrors([cause instanceof Error ? cause.message : "Could not save draft details."]);
+    } finally {
+      setSavingDraft(null);
+    }
+  }
 
   function reviewMissingDetails() {
     const file = incomplete[0];
     if (!file) return;
     setShowValidation(true);
-    const field = !file.title.trim() ? "title" : !file.author.trim() ? "author" : "type";
+    const field = !file.title.trim() ? "title" : !file.author.trim() ? "author" : !file.type ? "type" : "year";
     openEditor(file, field);
   }
 
-  const publishReadyFiles = () => {
-    if (isPublishing || incomplete.length || readyFiles.length === 0) {
-      return;
-    }
-
+  async function publishReadyFiles() {
+    if (unavailable || isUploading || incomplete.length || readyFiles.length === 0) return;
     setIsPublishing(true);
+    setFileErrors([]);
     try {
-      const today = new Date();
-      const uploaded = today.toLocaleDateString("en-US", {
-        month: "short",
-        day: "2-digit",
-        year: "numeric",
-      });
-      const uploadedIso = [
-        today.getFullYear(),
-        String(today.getMonth() + 1).padStart(2, "0"),
-        String(today.getDate()).padStart(2, "0"),
-      ].join("-");
-      const publishedDocuments: PublishedLibraryDocument[] = readyFiles.map((file) => ({
-        id: file.id,
-        title: file.title.trim(),
-        author: file.author.trim(),
-        size: formatFileSize(file.sizeMb),
-        type: file.type as PublicationType,
-        year: file.year,
-        uploaded,
-        uploadedIso,
-      }));
-
-      publishLibraryDocuments(publishedDocuments);
-      const publishedIds = new Set(readyFiles.map((file) => file.id));
+      const { count } = await documentsApi.publish(filesToPublish);
+      const publishedIds = new Set(filesToPublish.map((file) => file.id));
       pendingFocusRef.current = publishedIds.size === batch.length ? "browse-files" : "batch-heading";
       setExpanded((current) => current.filter((id) => !publishedIds.has(id)));
       setBatch((current) => current.filter((file) => !publishedIds.has(file.id)));
       setShowValidation(false);
-      gooeyToast.success(
-        `${publishedDocuments.length} ${publishedDocuments.length === 1 ? "document" : "documents"} published to the library.`,
-      );
+      notifyDocumentLibraryChanged();
+      gooeyToast.success(count + (count === 1 ? " document" : " documents") + " published to the library.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not publish documents.";
-      gooeyToast.error(message);
+      setFileErrors([message]);
     } finally {
       setIsPublishing(false);
     }
-  };
+  }
 
   function markTouched(event: FocusEvent<HTMLInputElement | HTMLSelectElement>) {
     const id = event.currentTarget.id;
@@ -455,16 +416,24 @@ export default function DocumentBulkUpload() {
     return (showValidation || touched.has(id)) && !file[field].trim();
   }
 
-  const cancelBatch = () => {
-    if (!window.confirm("Clear all files from this batch?")) return;
-    setBatch([]);
-    setExpanded([]);
+  async function cancelBatch() {
+    if (unavailable || isUploading) return;
+    const message = batch.some((file) => file.unconfirmed)
+      ? "Clear all files from this batch? " + unconfirmedReminder
+      : "Clear all files from this batch?";
+    if (!window.confirm(message)) return;
+    setIsClearing(true);
+    const results = await Promise.allSettled(batch.map((file) => documentsApi.removeDraft(file.id)));
+    const removed = new Set(batch.filter((_, index) => results[index].status === "fulfilled").map((file) => file.id));
+    setBatch((current) => current.filter((file) => !removed.has(file.id)));
+    setExpanded((current) => current.filter((id) => !removed.has(id)));
     setPage(1);
     setShowValidation(false);
     setTouched(new Set());
-    setFileErrors([]);
-    document.getElementById("browse-files")?.focus();
-  };
+    setFileErrors(removed.size === batch.length ? [] : ["Some files could not be removed. Try clearing the batch again."]);
+    setIsClearing(false);
+    pendingFocusRef.current = "browse-files";
+  }
 
   return (
     <AdminSidebarLayout
@@ -478,9 +447,18 @@ export default function DocumentBulkUpload() {
       <section className={styles.page} aria-label="Bulk upload">
         <div className={styles.workspace} data-empty={!batch.length}>
           <div className={styles.upload}>
+            {queueState === "loading" && <p role="status">Loading upload queue…</p>}
+            {queueState === "failed" && <div className={styles.fileError} role="alert">
+              <p>{queueError}</p>
+              <button type="button" onClick={() => {
+                setQueueState("loading");
+                setQueueRevision((revision) => revision + 1);
+              }}>Retry</button>
+            </div>}
             <button
               type="button"
               id="browse-files"
+              disabled={!canAdd}
               className={styles.dropzone}
               aria-label="Browse files"
               aria-describedby="file-limits"
@@ -572,16 +550,16 @@ export default function DocumentBulkUpload() {
                 </div>
                 <button
                   className={styles.publish}
-                  disabled={!uploadedFiles.length || isPublishing}
+                  disabled={!uploadedFiles.length || unavailable || isUploading}
                   onClick={incomplete.length ? reviewMissingDetails : publishReadyFiles}
                 >
-                  {incomplete.length ? (
+                  {isPublishing ? "Publishing…" : incomplete.length ? (
                     <><PencilLine size={18} /> Review missing details</>
                   ) : (
-                    <><BookOpenCheck size={19} /> Publish {readyFiles.length || ""} {readyFiles.length === 1 ? "file" : "files"}</>
+                    <><BookOpenCheck size={19} /> Publish {filesToPublish.length || ""} {filesToPublish.length === 1 ? "file" : "files"}</>
                   )}
                 </button>
-                <p className={styles.access}><Eye size={15} /> View only in the library</p>
+                <p className={styles.access}><Eye size={15} /> Visible in the public library after publishing</p>
               </div>
             </aside>
           )}
@@ -594,14 +572,14 @@ export default function DocumentBulkUpload() {
                   {allExpanded ? <ListCollapse size={16} /> : <PencilLine size={16} />}
                   {allExpanded ? "Collapse all" : "Edit all"}
                 </button>
-                <button className={styles.clear} onClick={cancelBatch}><Trash2 size={16} />Clear all</button>
+                <button className={styles.clear} disabled={unavailable || isUploading} onClick={cancelBatch}><Trash2 size={16} />Clear all</button>
               </header>
 
               <ul className={styles.files}>
                 {visibleBatch.map((file) => {
                   const isOpen = expanded.includes(file.id);
                   const description = file.status === "failed"
-                    ? "Upload failed · Connection interrupted"
+                    ? file.error || "Upload failed"
                     : isOpen || file.status === "uploading" || !hasDetails(file)
                       ? `${file.filename} · ${formatFileSize(file.sizeMb)}`
                       : [file.author.trim(), file.type, file.year].filter(Boolean).join(" · ");
@@ -618,20 +596,21 @@ export default function DocumentBulkUpload() {
                           <span className={styles.pdf} aria-hidden="true">PDF</span>
                           <span className={styles.fileName}>
                             <strong title={file.title || file.filename}>{file.title.trim() || file.filename}</strong>
-                            <span title={file.filename}>{description}</span>
+                            <span title={file.error || file.filename}>{description}</span>
                           </span>
                           <ChevronDown className={styles.chevron} size={17} aria-hidden="true" />
                         </button>
-                        <FileStatus file={file} onRetry={() => retryFile(file.id)} />
+                        <FileStatus file={file} busy={unavailable || isUploading} onRetry={() => retryFile(file)} />
                         <button
                           className={styles.remove}
+                          disabled={unavailable || isUploading}
                           aria-label={`Remove ${file.filename} from batch`}
                           onClick={() => removeFile(file.id)}
                         >
                           <X size={18} />
                         </button>
                       </div>
-                      <fieldset id={`${file.id}-editor`} className={styles.fields} hidden={!isOpen}>
+                      <fieldset id={`${file.id}-editor`} className={styles.fields} disabled={isPublishing || isClearing} hidden={!isOpen}>
                         <legend className={styles.srOnly}>{file.filename}</legend>
                         {(["title", "author"] as const).map((field) => {
                           const label = field === "title" ? "Title" : "Author";
@@ -642,9 +621,10 @@ export default function DocumentBulkUpload() {
                               {label}
                               <input
                                 required
+                                maxLength={200}
                                 id={id}
                                 value={file[field]}
-                                onChange={(event) => updateFile(file.id, { [field]: event.target.value })}
+                                onChange={(event) => updateFile(file.id, { [field]: event.target.value, dirty: true })}
                                 onBlur={markTouched}
                                 placeholder={field === "title" ? "Document title" : "Author or institution"}
                                 aria-invalid={invalid}
@@ -662,7 +642,7 @@ export default function DocumentBulkUpload() {
                               id={`${file.id}-type`}
                               value={file.type}
                               onChange={(event) =>
-                                updateFile(file.id, { type: event.target.value as PublicationType | "" })
+                                updateFile(file.id, { type: event.target.value as PublicationType | "", dirty: true })
                               }
                               onBlur={markTouched}
                               aria-invalid={fieldError(file, "type")}
@@ -679,14 +659,20 @@ export default function DocumentBulkUpload() {
                           Year (optional)
                           <input
                             id={`${file.id}-year`}
-                            type="number"
-                            min="1000"
-                            max="9999"
+                            inputMode="numeric"
+                            pattern="[1-9][0-9]{3}"
                             value={file.year}
-                            onChange={(event) => updateFile(file.id, { year: event.target.value })}
+                            onChange={(event) => updateFile(file.id, { year: event.target.value, dirty: true })}
+                            aria-invalid={Boolean(file.year && !/^[1-9]\d{3}$/.test(file.year))}
                             aria-label={`Publication year for ${file.filename}`}
                           />
+                          {file.year && !/^[1-9]\d{3}$/.test(file.year) && <span>Enter a four-digit year.</span>}
                         </label>
+                        {file.status === "uploaded" && <button type="button" className={library.secondary}
+                          disabled={Boolean(savingDraft) || Boolean(file.year && !/^[1-9]\d{3}$/.test(file.year))}
+                          onClick={() => saveDraft(file)}>
+                          {savingDraft === file.id ? "Saving…" : "Save draft details"}
+                        </button>}
                       </fieldset>
                     </li>
                   );

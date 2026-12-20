@@ -17,6 +17,7 @@ import {
   Archive,
   AlertTriangle,
   ArrowRight,
+  type LucideIcon,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
@@ -40,7 +41,7 @@ type Section = {
 };
 
 type SectionMeta = {
-  icon: any;
+  icon: LucideIcon;
   route: string;
   description: string;
   contentCountLabel: string;
@@ -214,7 +215,7 @@ export default function AboutPageManagement() {
   // Publish/Unpublish toggle handlers
   const handlePublishToggle = async (section: Section) => {
     const isPublished = section.status === "published";
-    const endpoint = `/about-page/sections/${section.section_key}/${isPublished ? "unpublish" : "publish"}`;
+    const endpoint = `/about-page/sections/${section.section_key}/${isPublished ? "unpublish" : "publish"}` as const;
     setIsToggling(true);
     try {
       const res = await api.post(endpoint, {});

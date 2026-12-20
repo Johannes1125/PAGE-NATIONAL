@@ -29,6 +29,15 @@ type UserActivity = {
   action: string;
 };
 
+type UserRecord = Omit<ManagedUser, "id" | "university" | "position" | "joinDate"> & {
+  id: string | number;
+  university: string | null;
+  position: string | null;
+  created_at: string;
+};
+
+type ActivityRecord = Omit<UserActivity, "id"> & { id: string | number };
+
 // Sidebar now only ever shows "stats" or "history" — the edit modal
 // has its own independent state (editingUser) so it can never blank
 // out the Overview / Composition / Guide panels.
@@ -56,15 +65,15 @@ export default function ManageUsersPage() {
 
   const fetchUsers = async () => {
     try {
-      const response = await api.get('/admin/users');
-      const mapped: ManagedUser[] = response.users.map((u: any) => ({
+      const response = await api.get<{ users: UserRecord[] }>('/admin/users');
+      const mapped: ManagedUser[] = response.users.map((u) => ({
         id: u.id.toString(),
         name: u.name,
         role: u.role.charAt(0).toUpperCase() + u.role.slice(1),
         university: u.university || "N/A",
         position: u.position || "N/A",
-        joinDate: new Date(u.created_at).toLocaleDateString(),
-        status: u.status as UserStatus,
+        joinDate: u.created_at ? new Date(u.created_at).toLocaleDateString() : "Unavailable",
+        status: u.status,
       }));
       setUsersState(mapped);
     } catch (err) {
@@ -139,8 +148,8 @@ export default function ManageUsersPage() {
     setActivePanel("history");
     setIsSidebarLoading(true);
     try {
-      const response = await api.get(`/admin/users/${user.id}/activities`);
-      const mappedActs: UserActivity[] = response.activities.map((act: any) => ({
+      const response = await api.get<{ activities: ActivityRecord[] }>(`/admin/users/${user.id}/activities`);
+      const mappedActs: UserActivity[] = response.activities.map((act) => ({
         id: act.id.toString(),
         timestamp: new Date(act.timestamp).toLocaleString(),
         action: act.action,
@@ -199,6 +208,7 @@ export default function ManageUsersPage() {
 
   const handleDeactivate = async (user: ManagedUser) => {
     if (user.status === "inactive") return;
+    if (!window.confirm(`Deactivate ${user.name}? This will end their access until reactivation.`)) return;
     try {
       setIsLoading(true);
       await api.delete(`/admin/users/${user.id}`);
@@ -340,6 +350,7 @@ export default function ManageUsersPage() {
                               type="button"
                               className="manage-icon-btn manage-icon-btn--danger"
                               aria-label={`Deactivate ${user.name}`}
+                              disabled={isLoading || user.status === "inactive"}
                               onClick={() => handleDeactivate(user)}
                             >
                               <X size={13} />

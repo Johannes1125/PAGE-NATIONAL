@@ -48,7 +48,7 @@ export const chaptersApi = {
     if (params?.page)          qs.set('page', String(params.page));
     if (params?.limit)         qs.set('limit', String(params.limit));
     const query = qs.toString();
-    return api.get(`/chapters${query ? `?${query}` : ''}`);
+    return query ? api.get(`/chapters?${query}` as const) : api.get('/chapters');
   },
 
   /** GET /chapters/stats — total/luzon/visayas/mindanao counts */

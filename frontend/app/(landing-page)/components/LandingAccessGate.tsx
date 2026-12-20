@@ -3,18 +3,6 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
-function getRedirectPath(role?: string) {
-  if (role === "admin") {
-    return "/admin-dashboard";
-  }
-
-  if (role === "organization") {
-    return "/org-dashboard";
-  }
-
-  return "/member-login";
-}
-
 export default function LandingAccessGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
@@ -27,8 +15,9 @@ export default function LandingAccessGate({ children }: { children: React.ReactN
 
     try {
       const payload = JSON.parse(payloadStr);
-      router.replace(getRedirectPath(payload?.role));
-      return;
+      if (payload?.role !== "admin") {
+        router.replace(payload?.role === "organization" ? "/org-dashboard" : "/member-login");
+      }
     } catch (error) {
       console.error(error);
       localStorage.removeItem("page_user_token");

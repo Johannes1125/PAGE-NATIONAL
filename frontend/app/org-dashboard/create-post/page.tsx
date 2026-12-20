@@ -16,7 +16,7 @@ type OrgPostRecord = {
   contentHtml: string;
   imageNames: string[];
   mediaNames: string[];
-  status: OrgPostStatus;
+  status: string;
   createdAt: string;
 };
 
@@ -39,15 +39,15 @@ export default function OrgCreatePostPage() {
     const fetchMyPosts = async () => {
       try {
         const response = await api.get('/posts');
-        const mapped: OrgPostRecord[] = response.data.map((post: any) => ({
+        const mapped: OrgPostRecord[] = response.posts.map((post) => ({
           id: post.id.toString(),
           title: post.title,
           category: post.category,
           contentHtml: post.content_html,
-          imageNames: post.attachments?.filter((a: any) => a.file_type !== 'pdf' && a.file_type !== 'docx').map((a: any) => a.file_name) || [],
-          mediaNames: post.attachments?.filter((a: any) => a.file_type === 'pdf' || a.file_type === 'docx').map((a: any) => a.file_name) || [],
+          imageNames: post.attachments.filter(a => a.file_type === 'featured_image').map(a => a.file_name),
+          mediaNames: post.attachments.filter(a => ['supporting', 'pdf', 'docx'].includes(a.file_type)).map(a => a.file_name),
           status: post.status,
-          createdAt: new Date(post.created_at).toLocaleString(),
+          createdAt: post.created_at ? new Date(post.created_at).toLocaleString() : "Date unavailable",
         }));
         setRecords(mapped);
       } catch (err) {
@@ -87,15 +87,8 @@ export default function OrgCreatePostPage() {
       const excerpt = textOnly.slice(0, 160) + (textOnly.length > 160 ? "..." : "");
       formData.append("excerpt", excerpt);
 
-      // Append image files
-      imageFiles.forEach((file) => {
-        formData.append("attachments[]", file);
-      });
-
-      // Append documents
-      mediaFiles.forEach((file) => {
-        formData.append("attachments[]", file);
-      });
+      if (imageFiles[0]) formData.append("featured_image", imageFiles[0]);
+      if (mediaFiles[0]) formData.append("supporting_file", mediaFiles[0]);
 
       const response = await api.postMultipart('/posts', formData);
 
@@ -127,8 +120,8 @@ export default function OrgCreatePostPage() {
           ? "Submission sent to PAGE system administrator for approval queue."
           : "Draft successfully saved in your institutional account."
       );
-    } catch (err: any) {
-      setError(err.message || "Failed to submit post.");
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "Failed to submit post.");
     } finally {
       setIsLoading(false);
     }
@@ -238,33 +231,31 @@ export default function OrgCreatePostPage() {
 
               <section className="ocp-upload-grid">
                 <label className="ocp-upload">
-                  <span>Images</span>
+                  <span>Featured image</span>
                   <label htmlFor="ocp-image-input" className="ocp-upload__box">
                     <FileImage size={18} />
-                    Click or drag images to upload
+                    Choose an image
                   </label>
                   <input
                     id="ocp-image-input"
                     className="ocp-upload__input"
                     type="file"
                     accept="image/*"
-                    multiple
                     onChange={(event) => setImageFiles(Array.from(event.target.files ?? []))}
                   />
                   <small>{imageFiles.length > 0 ? imageFiles.map((file) => file.name).join(", ") : "No image selected"}</small>
                 </label>
 
                 <label className="ocp-upload">
-                  <span>Media Files</span>
+                  <span>Supporting file</span>
                   <label htmlFor="ocp-media-input" className="ocp-upload__box">
                     <FileImage size={18} />
-                    Upload documents, presentations, or media
+                    Choose a supporting file
                   </label>
                   <input
                     id="ocp-media-input"
                     className="ocp-upload__input"
                     type="file"
-                    multiple
                     onChange={(event) => setMediaFiles(Array.from(event.target.files ?? []))}
                   />
                   <small>{mediaFiles.length > 0 ? mediaFiles.map((file) => file.name).join(", ") : "No media selected"}</small>

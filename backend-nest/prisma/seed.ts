@@ -300,20 +300,23 @@ const INITIAL_HISTORICAL_RECORDS = [
 async function main() {
   console.log('Cleaning up existing database data...');
   
-  // Clear tables in appropriate order due to FK constraints
-  await prisma.cbl_articles.deleteMany({});
-  await prisma.cbl_governance_documents.deleteMany({});
-  await prisma.about_page_documents.deleteMany({});
-  await prisma.about_page_officers.deleteMany({});
-  await prisma.about_page_sections.deleteMany({});
-  await prisma.user_activities.deleteMany({});
-  await prisma.message_attachments.deleteMany({});
-  await prisma.messages.deleteMany({});
-  await prisma.post_attachments.deleteMany({});
-  await prisma.posts.deleteMany({});
-  await prisma.article_submissions.deleteMany({});
-  await prisma.historical_records.deleteMany({});
-  await prisma.users.deleteMany({});
+  // Keep fixture cleanup atomic if a foreign key prevents a delete.
+  await prisma.$transaction([
+    prisma.libraryDocument.deleteMany(),
+    prisma.cbl_articles.deleteMany(),
+    prisma.cbl_governance_documents.deleteMany(),
+    prisma.about_page_documents.deleteMany(),
+    prisma.about_page_officers.deleteMany(),
+    prisma.about_page_sections.deleteMany(),
+    prisma.user_activities.deleteMany(),
+    prisma.message_attachments.deleteMany(),
+    prisma.messages.deleteMany(),
+    prisma.post_attachments.deleteMany(),
+    prisma.posts.deleteMany(),
+    prisma.article_submissions.deleteMany(),
+    prisma.historical_records.deleteMany(),
+    prisma.users.deleteMany(),
+  ]);
 
 
   console.log('Database cleaned. Seeding new data...');

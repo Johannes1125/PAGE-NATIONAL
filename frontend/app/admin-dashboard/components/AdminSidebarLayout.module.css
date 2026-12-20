@@ -34,15 +34,15 @@
 @media (max-width: 980px) {
   .shell,
   .shellCollapsed,
-  :global(.admin-dashboard),
-  :global(.admin-dashboard--sidebar-collapsed),
-  :global(.manage-page),
-  :global(.cnp-page),
-  :global(.messages-page),
-  :global(.audit-page),
-  :global(.approve-page),
-  :global(.archives-page),
-  :global(.chapters-management-page) {
+  .shell:global(.admin-dashboard),
+  .shell:global(.admin-dashboard--sidebar-collapsed),
+  .shell:global(.manage-page),
+  .shell:global(.cnp-page),
+  .shell:global(.messages-page),
+  .shell:global(.audit-page),
+  .shell:global(.approve-page),
+  .shell:global(.archives-page),
+  .shell:global(.chapters-management-page) {
     padding-left: 0;
   }
 

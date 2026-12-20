@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import Image from "next/image";
 import { X, Users, Search, UserCheck, Shield } from "lucide-react";
 import { Chapter } from "../types";
 
@@ -16,7 +17,6 @@ export default function OfficerModal({ open, chapter, onClose }: OfficerModalPro
 
   useEffect(() => {
     if (open) {
-      setSearch("");
       closeBtnRef.current?.focus();
     }
   }, [open]);
@@ -315,7 +315,7 @@ export default function OfficerModal({ open, chapter, onClose }: OfficerModalPro
                 style={{ padding: "14px 16px" }}
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <img
+                  <Image unoptimized width={44} height={44}
                     src={officer.avatarUrl || "/images/officer-placeholder.png"}
                     alt={officer.name}
                     className="officer-modal-avatar rounded-full border-2 border-white object-cover bg-white shrink-0" /* 🆕 added officer-modal-avatar */

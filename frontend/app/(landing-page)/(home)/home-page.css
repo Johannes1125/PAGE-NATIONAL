@@ -469,7 +469,7 @@ body {
 
 .resources-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
   margin-top: 48px;
 }
@@ -888,10 +888,6 @@ body {
    ============================================================ */
 
 @media (max-width: 1200px) {
-  .resources-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-  
   .benefits-grid {
     grid-template-columns: repeat(3, 1fr);
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Archive, BookOpen, ChevronLeft, ChevronRight, FileBarChart2, Files, LibraryBig,
   LockKeyhole, Mic2, NotebookPen, RotateCcw, Search, X,
@@ -9,106 +9,10 @@ import {
 import { gooeyToast } from "goey-toast";
 import ArchiveFolderShelf from "../components/ArchiveFolderShelf";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
-import {
-  DOCUMENT_LIBRARY_STATE_EVENT, getDocumentLibraryState, restoreDefaultArchiveDocuments,
-  saveArchivedDocumentIds, type PublishedLibraryDocument,
-} from "./document-library-state";
-import { documents as libraryDocuments } from "./DocumentLibrary";
+import { documentsApi, type AdminLibraryRecord as ArchiveRecord, type PublicationType } from "../../lib/documents-api";
+import { notifyDocumentLibraryChanged, useDocumentResource } from "../../lib/use-document-library";
+import DocumentMetadataForm from "./DocumentMetadataForm";
 import styles from "./DocumentArchive.module.css";
-
-type DocumentType = PublishedLibraryDocument["type"];
-type ArchiveRecord = PublishedLibraryDocument & {
-  archivedBy: string;
-  archivedAt: string;
-  isInitialRecord?: boolean;
-};
-
-const initialArchiveRecords: ArchiveRecord[] = [
-  {
-    id: "archive-journal-applied-sciences",
-    title: "Journal of Applied Sciences, Vol. 12",
-    author: "Science Research Association",
-    size: "4.6 MB",
-    pages: 94,
-    type: "Journal",
-    year: "2026",
-    uploaded: "Oct 25, 2026",
-    uploadedIso: "2026-10-25",
-    archivedBy: "Alex Morgan",
-    archivedAt: "Oct 25, 2026",
-    isInitialRecord: true,
-  },
-  {
-    id: "archive-remote-learning",
-    title: "Remote Learning: A Longitudinal Study",
-    author: "Dr. Sarah Mitchell",
-    size: "2.4 MB",
-    pages: 36,
-    type: "Research paper",
-    year: "2026",
-    uploaded: "Oct 24, 2026",
-    uploadedIso: "2026-10-24",
-    archivedBy: "Alex Morgan",
-    archivedAt: "Oct 24, 2026",
-    isInitialRecord: true,
-  },
-  {
-    id: "archive-economic-review",
-    title: "Annual Economic Review 2024",
-    author: "Centre for Economic Research",
-    size: "7.2 MB",
-    pages: 128,
-    type: "Report",
-    year: "2024",
-    uploaded: "Oct 22, 2026",
-    uploadedIso: "2026-10-22",
-    archivedBy: "Alex Morgan",
-    archivedAt: "Oct 22, 2026",
-    isInitialRecord: true,
-  },
-  {
-    id: "archive-biodiversity",
-    title: "Biodiversity & Habitat Conservation",
-    author: "L. Garcia et al.",
-    size: "3.8 MB",
-    pages: 74,
-    type: "Research paper",
-    year: "2026",
-    uploaded: "Oct 20, 2026",
-    uploadedIso: "2026-10-20",
-    archivedBy: "Alex Morgan",
-    archivedAt: "Oct 20, 2026",
-    isInitialRecord: true,
-  },
-  {
-    id: "archive-social-policy",
-    title: "Journal of Social Policy, Vol. 8",
-    author: "Policy Studies Institute",
-    size: "5.3 MB",
-    pages: 102,
-    type: "Journal",
-    year: "2026",
-    uploaded: "Oct 18, 2026",
-    uploadedIso: "2026-10-18",
-    archivedBy: "Alex Morgan",
-    archivedAt: "Oct 18, 2026",
-    isInitialRecord: true,
-  },
-  {
-    id: "archive-hci-proceedings",
-    title: "Human-Computer Interaction Proceedings",
-    author: "International HCI Forum",
-    size: "8.1 MB",
-    pages: 164,
-    type: "Conference paper",
-    year: "2026",
-    uploaded: "Oct 15, 2026",
-    uploadedIso: "2026-10-15",
-    archivedBy: "Alex Morgan",
-    archivedAt: "Oct 15, 2026",
-    isInitialRecord: true,
-  },
-];
 
 const publicationTypes = [
   { type: "all", label: "All publications", icon: Files },
@@ -124,22 +28,17 @@ const backToLibrary = (
   </Link>
 );
 
-type Dialog = { kind: "details"; record: ArchiveRecord } | { kind: "restore"; ids: string[] };
+type Dialog = { kind: "details"; record: ArchiveRecord } | { kind: "edit"; record: ArchiveRecord } | { kind: "restore"; ids: string[] };
 const pageSize = 6;
 
-function archiveDay(record: ArchiveRecord) {
-  if (/^\d{4}-\d{2}-\d{2}/.test(record.archivedAt)) return record.archivedAt.slice(0, 10);
-  const date = new Date(record.archivedAt);
-  return Number.isFinite(date.getTime())
-    ? [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-")
-    : "";
-}
-
 export default function DocumentArchive() {
-  const [library, setLibrary] = useState(getDocumentLibraryState);
+  const { data, error, loading, retry } = useDocumentResource(documentsApi.listAdmin);
+  const [pending, setPending] = useState(false);
+  const [mutationError, setMutationError] = useState("");
   const [search, setSearch] = useState("");
-  const [type, setType] = useState<DocumentType | "all">("all");
+  const [type, setType] = useState<PublicationType | "all">("all");
   const [day, setDay] = useState("");
+  const [sort, setSort] = useState("newest");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string[]>([]);
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -148,38 +47,23 @@ export default function DocumentArchive() {
   const searchInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const sync = () => setLibrary(getDocumentLibraryState());
-    window.addEventListener("storage", sync);
-    window.addEventListener(DOCUMENT_LIBRARY_STATE_EVENT, sync);
-    sync();
-    return () => {
-      window.removeEventListener("storage", sync);
-      window.removeEventListener(DOCUMENT_LIBRARY_STATE_EVENT, sync);
-    };
-  }, []);
-
-  useEffect(() => {
     const element = modal.current;
     if (!dialog || !element) return;
     element.showModal();
     return () => element.close();
   }, [dialog]);
 
-  const records = useMemo(() => {
-    const initial = initialArchiveRecords.filter(record => !library.restoredArchiveIds.includes(record.id));
-    const documents: PublishedLibraryDocument[] = [...library.publishedDocuments, ...libraryDocuments];
-    const added = documents.filter(doc => library.archivedIds.includes(doc.id)).map(doc => ({
-      ...doc, isInitialRecord: false, archivedBy: doc.archivedBy || "Unrecorded",
-      archivedAt: doc.archivedAt || "Date unavailable",
-    }));
-    return [...initial, ...added].sort((a, b) => archiveDay(b).localeCompare(archiveDay(a)));
-  }, [library]);
+  const records = (data ?? []).filter(record => record.status === "ARCHIVED");
 
   const query = search.trim().toLowerCase();
   const matches = records.filter(record =>
-    (type === "all" || record.type === type) && (!day || archiveDay(record) === day) &&
+    (type === "all" || record.type === type) && (!day || record.archiveDay === day) &&
     [record.title, record.author, record.archivedBy, record.type].some(text => text.toLowerCase().includes(query)),
-  );
+  ).sort((a, b) => {
+    if (sort === "title") return a.title.localeCompare(b.title);
+    if (sort === "oldest") return a.archivedTimestamp.localeCompare(b.archivedTimestamp);
+    return b.archivedTimestamp.localeCompare(a.archivedTimestamp);
+  });
   const pages = Math.max(1, Math.ceil(matches.length / pageSize));
   const current = Math.min(page, pages);
   const shown = matches.slice((current - 1) * pageSize, current * pageSize);
@@ -204,28 +88,33 @@ export default function DocumentArchive() {
     searchInput.current?.focus();
   }
 
-  function restore(ids: string[]) {
-    const latest = getDocumentLibraryState();
-    const targets = records.filter(record => ids.includes(record.id));
-    const initial = targets.filter(record => record.isInitialRecord && !latest.restoredArchiveIds.includes(record.id));
-    const added = targets.filter(record => !record.isInitialRecord && latest.archivedIds.includes(record.id));
-    const count = initial.length + added.length;
-    if (added.length) {
-      const restored = new Set(added.map(record => record.id));
-      saveArchivedDocumentIds(latest.archivedIds.filter(id => !restored.has(id)));
+  async function restore(ids: string[]) {
+    if (pending) return;
+    setPending(true);
+    setMutationError("");
+    try {
+      const { count } = await documentsApi.restore(ids);
+      notifyDocumentLibraryChanged();
+      if (count) gooeyToast.success(count + (count === 1 ? " document " : " documents ") + "restored to the library.");
+      else gooeyToast.info("No documents needed this change.");
+      resetSelection();
+      setDialog(null);
+      searchInput.current?.focus();
+    } catch (cause) {
+      setMutationError(cause instanceof Error ? cause.message : "Could not restore documents.");
+    } finally {
+      setPending(false);
     }
-    if (initial.length) restoreDefaultArchiveDocuments(initial);
-    setDialog(null);
-    resetSelection();
-    if (count) gooeyToast.success(`${count} ${count === 1 ? "document" : "documents"} restored to the library.`);
-    else gooeyToast.info("These documents have already been restored.");
-    searchInput.current?.focus();
   }
 
   return (
     <AdminSidebarLayout pageClassName="" mainClassName="" title="Document archive"
       subtitle="Find archived publications and restore them to the document library." headerActions={backToLibrary}>
-      <div className={styles.page}>
+      {error && <div className={styles.empty} role="alert"><p>{error}</p>
+        <button className={styles.restore} onClick={retry}>Retry</button>
+      </div>}
+      {loading && !data && <p className={styles.empty} role="status">Loading archived publications…</p>}
+      {data && <div className={styles.page}>
         <section className={styles.index} aria-labelledby="publication-index">
           <div className={styles.indexHeading}>
             <LibraryBig size={26} aria-hidden="true" />
@@ -243,7 +132,7 @@ export default function DocumentArchive() {
             label="Publication type"
             unit="document"
           />
-          <p className={styles.access}><LockKeyhole size={16} aria-hidden="true" /> Archived files are hidden from readers. Restored files return as view only.</p>
+          <p className={styles.access}><LockKeyhole size={16} aria-hidden="true" /> Archived files are hidden from readers.</p>
         </section>
 
         <section className={styles.catalog} aria-labelledby="catalog-title">
@@ -260,6 +149,12 @@ export default function DocumentArchive() {
             <label className={styles.date}>Archived on
               <input type="date" value={day} onChange={event => { setDay(event.target.value); resetSelection(); }} />
             </label>
+            <select className={styles.sort} aria-label="Sort archived documents" value={sort}
+              onChange={event => { setSort(event.target.value); setPage(1); }}>
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="title">Title A–Z</option>
+            </select>
             {hasFilters && <button className={styles.linkButton} onClick={clearFilters}>Clear filters</button>}
           </div>
           {shown.length > 0 && (
@@ -287,7 +182,7 @@ export default function DocumentArchive() {
                 </div>
                 <h3><button onClick={() => setDialog({ kind: "details", record })}>{record.title}</button></h3>
                 <p className={styles.author}>{record.author}</p>
-                <p className={styles.file}>PDF · {record.size}{record.pages != null && ` · ${record.pages} pages`}</p>
+                <p className={styles.file}>PDF · {record.size}</p>
                 <div className={styles.cardFoot}>
                   <div><small>Archived</small><span>{record.archivedAt}</span></div>
                   <button className={styles.restore} aria-label={`Restore ${record.title}`} onClick={() => setDialog({ kind: "restore", ids: [record.id] })}>
@@ -308,28 +203,43 @@ export default function DocumentArchive() {
             <button disabled={current === pages} onClick={() => setPage(current + 1)}>Next <ChevronRight size={16} /></button>
           </nav>}
         </section>
-      </div>
-      {dialog && <dialog className={styles.dialog} ref={modal} aria-labelledby="archive-dialog-title" onCancel={() => setDialog(null)}
+      </div>}
+      {dialog && <dialog className={styles.dialog} ref={modal} aria-labelledby="archive-dialog-title" onCancel={() => { setDialog(null); setMutationError(""); }}
         onClick={event => { if (event.target === event.currentTarget) {
           const box = event.currentTarget.getBoundingClientRect();
           if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) setDialog(null);
         } }}>
         <button className={styles.close} aria-label="Close dialog" onClick={() => setDialog(null)}><X size={19} /></button>
-        {dialog.kind === "details" ? <>
+        {dialog.kind === "edit" ? <>
+          <h2 id="archive-dialog-title">Edit document details</h2>
+          <DocumentMetadataForm record={dialog.record}
+            onCancel={() => setDialog({ kind: "details", record: dialog.record })}
+            onSave={() => {
+              notifyDocumentLibraryChanged();
+              setDialog(null);
+              gooeyToast.success("Document details saved.");
+            }} />
+        </> : dialog.kind === "details" ? <>
           <span className={styles.kind}>{dialog.record.type}</span>
           <h2 id="archive-dialog-title">{dialog.record.title}</h2>
           <dl>{Object.entries({
-            Author: dialog.record.author, File: [dialog.record.size, dialog.record.pages != null && `${dialog.record.pages} pages`].filter(Boolean).join(" · "),
+            Author: dialog.record.author, File: dialog.record.size,
             "Archived by": dialog.record.archivedBy, "Date archived": dialog.record.archivedAt, "Reader access": "Hidden while archived",
           }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-          <button className={styles.primary} onClick={() => setDialog({ kind: "restore", ids: [dialog.record.id] })}>Restore to library</button>
+          <div className={styles.dialogActions}>
+            <button className={styles.restore} onClick={() => setDialog({ kind: "edit", record: dialog.record })}>Edit details</button>
+            <button className={styles.primary} onClick={() => setDialog({ kind: "restore", ids: [dialog.record.id] })}>Restore to library</button>
+          </div>
         </> : <>
           <h2 id="archive-dialog-title">Restore {dialog.ids.length === 1 ? "publication" : `${dialog.ids.length} publications`}?</h2>
           {dialog.ids.length === 1 && <strong>{records.find(record => record.id === dialog.ids[0])?.title}</strong>}
-          <p>Readers will be able to view the restored files. Download, print, and edit permissions stay disabled.</p>
+          <p>Readers will be able to open these PDFs in the public library.</p>
+          {mutationError && <p role="alert">{mutationError}</p>}
           <div className={styles.dialogActions}>
             <button className={styles.restore} autoFocus onClick={() => setDialog(null)}>Cancel</button>
-            <button className={styles.primary} onClick={() => restore(dialog.ids)}>Restore to library</button>
+            <button className={styles.primary} disabled={pending} onClick={() => restore(dialog.ids)}>
+              {pending ? "Restoring…" : "Restore to library"}
+            </button>
           </div>
         </>}
       </dialog>}

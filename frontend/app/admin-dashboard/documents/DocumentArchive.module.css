@@ -38,6 +38,7 @@
 .search input::placeholder { color: var(--muted); }
 .date { padding-inline: 12px 4px; border-left: 1px solid var(--line); font-size: .82rem; }
 .date input { color: var(--ink); min-height: 40px; font-size: .88rem; }
+.sort { color: var(--ink); min-height: 40px; font-size: .88rem; }
 .selection { min-height: 56px; padding: 8px 2px; font-size: .82rem; }
 .selection label { display: inline-flex; align-items: center; gap: 9px; min-height: 36px; cursor: pointer; }
 .page input[type="checkbox"] { width: 18px; height: 18px; accent-color: #174859; cursor: pointer; }

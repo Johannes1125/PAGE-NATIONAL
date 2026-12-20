@@ -76,6 +76,51 @@ type SecurityEvent = {
   time: string;
 };
 
+type PeriodTrends = {
+  daily: { day: string; count: number }[];
+  monthly: { month: string; year: number; count: number }[];
+  yearly: { year: string; count: number }[];
+};
+
+type MembershipStats = { pending: number; approved: number; rejected: number; total: number };
+
+type DashboardMetricsResponse = {
+  success: boolean;
+  metrics?: {
+    totalUsers: number;
+    totalOrgs: number;
+    totalAdmins: number;
+    totalMembers: number;
+    pendingPosts: number;
+    publishedPosts: number;
+  };
+  recentActivities?: { action: string; userName: string; role: string; timestamp: string }[];
+  contentAnalytics?: {
+    categoryBreakdown: CategoryItem[];
+    statusBreakdown: StatusItem[];
+    periodTrends: PeriodTrends;
+  };
+  userActivityAnalytics?: {
+    activeSessions: number;
+    totalSessions: number;
+    heatMapData: number[][];
+    topActiveUsers: TopUser[];
+    totalActivitiesLast7Days: number;
+  };
+  userGrowthAnalytics?: {
+    roleDistribution: RoleItem[];
+    membershipStats: MembershipStats;
+    totalNewUsersLast30Days: number;
+    periodTrends: PeriodTrends;
+  };
+  systemAnalytics?: {
+    securityScore: number;
+    failedLoginsLast7Days: number;
+    uniqueIPsLast7Days: number;
+    recentSecurityEvents: SecurityEvent[];
+  };
+};
+
 const periodOptions: PeriodFilter[] = ["day", "month", "year"];
 
 /* ── Donut Colors ──────────────────────────────────────────────────────────── */
@@ -116,17 +161,8 @@ export default function AdminDashboardPage() {
   const [activities, setActivities] = useState<Activity_[]>([]);
 
   // Period trends from backend
-  const [contentTrendsData, setContentTrendsData] = useState<{
-    daily: { day: string; count: number }[];
-    monthly: { month: string; year: number; count: number }[];
-    yearly: { year: string; count: number }[];
-  }>({ daily: [], monthly: [], yearly: [] });
-
-  const [userGrowthData, setUserGrowthData] = useState<{
-    daily: { day: string; count: number }[];
-    monthly: { month: string; year: number; count: number }[];
-    yearly: { year: string; count: number }[];
-  }>({ daily: [], monthly: [], yearly: [] });
+  const [contentTrendsData, setContentTrendsData] = useState<PeriodTrends>({ daily: [], monthly: [], yearly: [] });
+  const [userGrowthData, setUserGrowthData] = useState<PeriodTrends>({ daily: [], monthly: [], yearly: [] });
 
   // Content analytics
   const [categoryBreakdown, setCategoryBreakdown] = useState<CategoryItem[]>([]);
@@ -141,7 +177,7 @@ export default function AdminDashboardPage() {
 
   // User growth analytics
   const [roleDistribution, setRoleDistribution] = useState<RoleItem[]>([]);
-  const [membershipStats, setMembershipStats] = useState({
+  const [membershipStats, setMembershipStats] = useState<MembershipStats>({
     pending: 0,
     approved: 0,
     rejected: 0,
@@ -160,7 +196,7 @@ export default function AdminDashboardPage() {
 
     const fetchDashboardMetrics = async () => {
       try {
-        const response = await api.get("/admin/metrics");
+        const response = await api.get<DashboardMetricsResponse>("/admin/metrics");
         if (response && response.success && isMounted) {
           const {
             metrics,
@@ -183,7 +219,7 @@ export default function AdminDashboardPage() {
 
           if (Array.isArray(recentActivities)) {
             const newestActivities = [...recentActivities]
-              .sort((a: any, b: any) => {
+              .sort((a, b) => {
                 const aTime = a?.timestamp ? new Date(a.timestamp).getTime() : 0;
                 const bTime = b?.timestamp ? new Date(b.timestamp).getTime() : 0;
                 return bTime - aTime;
@@ -191,7 +227,7 @@ export default function AdminDashboardPage() {
               .slice(0, 5);
 
             setActivities(
-              newestActivities.map((act: any) => ({
+              newestActivities.map((act) => ({
                 title: act.action,
                 actor: `${act.userName} (${act.role})`,
                 time: act.timestamp,

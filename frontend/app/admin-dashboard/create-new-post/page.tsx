@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Image from "next/image";
 import {
   CalendarClock, ChevronDown, Clock3, Eye, FileText, Globe2, History,
@@ -10,7 +10,7 @@ import {
 import { gooeyToast } from "goey-toast";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
 import { api } from "../../lib/api-client";
-import { renderPostBody } from "../lib/post-body";
+import { renderPostBody } from "../../lib/post-body";
 import PostEditor from "./PostEditor";
 import PostFile from "./PostFile";
 import styles from "./post.module.css";
@@ -58,11 +58,12 @@ function RecentPosts() {
         <>
           <p>{posts.filter(p => p.status === "published").length} published · {posts.filter(p => p.status === "draft").length} drafts</p>
           {posts.slice(0, 4).map(post => {
-            const date = post.scheduled_at || post.published_at || post.created_at;
+            const planned = post.status === "draft" ? post.scheduled_at : null;
+            const date = planned || post.published_at || post.created_at;
             return (
               <article key={post.id}>
                 <strong>{post.title}</strong>
-                <span>{post.status}{date && " · " + (post.scheduled_at ? "Planned for " : "") + new Date(date).toLocaleDateString("en-PH", { dateStyle: "medium" })}</span>
+                <span>{post.status}{date && " · " + (planned ? "Planned for " : "") + new Date(date).toLocaleDateString("en-PH", { dateStyle: "medium", timeZone: "Asia/Manila" })}</span>
               </article>
             );
           })}
@@ -73,8 +74,17 @@ function RecentPosts() {
 }
 
 function accountName() {
-  const account = JSON.parse(localStorage.getItem("page_user_payload") || "null");
-  return account?.name?.trim() || "Admin";
+  try {
+    const account = JSON.parse(localStorage.getItem("page_user_payload") || "null");
+    return typeof account?.name === "string" ? account.name.trim() || "Admin" : "Admin";
+  } catch {
+    return "Admin";
+  }
+}
+
+function subscribeToAccount(callback: () => void) {
+  window.addEventListener("storage", callback);
+  return () => window.removeEventListener("storage", callback);
 }
 
 function useAttachment() {
@@ -90,7 +100,7 @@ function useAttachment() {
 }
 
 export default function CreateNewPostPage() {
-  const [author] = useState(accountName);
+  const author = useSyncExternalStore(subscribeToAccount, accountName, () => "Admin");
   const [category, setCategory] = useState("article");
   const [mode, setMode] = useState<Mode>("published");
   const { file: featured, url: featuredUrl, choose: setFeatured } = useAttachment();
@@ -100,6 +110,8 @@ export default function CreateNewPostPage() {
   const [words, setWords] = useState(0);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [saving, setSaving] = useState<"draft" | "submit" | null>(null);
+  const [submissionError, setSubmissionError] = useState("");
+  const submitting = useRef(false);
   const [revision, setRevision] = useState(0);
   const [preview, setPreview] = useState<{ type: "post" | "featured" | "supporting"; body: string } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -138,7 +150,7 @@ export default function CreateNewPostPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving) return;
+    if (submitting.current) return;
     const intent = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value;
     if (!intent) return;
     if (intent === "preview") {
@@ -180,9 +192,14 @@ export default function CreateNewPostPage() {
     if (featured) payload.set("featured_image", featured);
     if (supporting) payload.set("supporting_file", supporting);
 
+    submitting.current = true;
     setSaving(intent === "draft" ? "draft" : "submit");
+    setSubmissionError("");
     try {
-      await api.postMultipart("/posts", payload);
+      const response = await api.postMultipart<{ success: boolean; post: Post }>("/posts", payload);
+      if (!response?.success || response.post?.status !== payload.get("status")) {
+        throw new Error("Couldn’t confirm that the post was saved with the selected status.");
+      }
       gooeyToast.success(intent === "draft" ? "Draft saved." : publishing[mode].success);
       setTitle("");
       setExcerpt("");
@@ -194,8 +211,9 @@ export default function CreateNewPostPage() {
       setRevision(current => current + 1);
       window.scrollTo({ top: 0 });
     } catch (error) {
-      gooeyToast.error(error instanceof Error ? error.message : "Couldn’t save your post. Try again.");
+      setSubmissionError(error instanceof Error ? error.message : "Couldn’t save your post. Try again.");
     } finally {
+      submitting.current = false;
       setSaving(null);
     }
   }
@@ -217,6 +235,7 @@ export default function CreateNewPostPage() {
               </span>
             </div>
             <div className={styles.fields}>
+              {submissionError && <p className={styles.error} role="alert">{submissionError} Your changes are still in the editor.</p>}
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="title">Post title <span aria-hidden="true">*</span></label>
                 <input id="title" className={styles.title} maxLength={255} placeholder="Enter a post title"

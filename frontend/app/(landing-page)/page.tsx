@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { listActivities } from "./activities/catalog";
 import { api } from "../lib/api-client";
+import { postDate, postExcerpt, postFeaturedImage, type PublicPost } from "../lib/public-post";
 import "./(home)/home-page.css";
 
 // ── Icons ─────────────────────────────────────────────────────────
@@ -23,15 +24,6 @@ const BookIcon = () => (
   </svg>
 );
 
-const DocumentIcon = () => (
-  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-    <polyline points="14 2 14 8 20 8" />
-    <line x1="16" y1="13" x2="8" y2="13" />
-    <line x1="16" y1="17" x2="8" y2="17" />
-  </svg>
-);
-
 const GradCapIcon = () => (
   <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
     <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
@@ -45,14 +37,6 @@ const UsersIcon = () => (
     <circle cx="9" cy="7" r="4" />
     <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
     <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-  </svg>
-);
-
-const MonitorIcon = () => (
-  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
-    <line x1="8" y1="21" x2="16" y2="21" />
-    <line x1="12" y1="17" x2="12" y2="21" />
   </svg>
 );
 
@@ -237,20 +221,9 @@ function ResourcesSection() {
             <div className="resource-icon">
               <BookIcon />
             </div>
-            <h3 className="resource-title">Graduate Education Standards</h3>
+            <h3 className="resource-title">Document Library</h3>
             <p className="resource-description">
-              Access CHED-recognized standards and best practices for graduate programs.
-            </p>
-            <span className="resource-link">Explore <ArrowRightIcon /></span>
-          </Link>
-
-          <Link href="/library" className="resource-card">
-            <div className="resource-icon">
-              <DocumentIcon />
-            </div>
-            <h3 className="resource-title">Policy and Advocacy</h3>
-            <p className="resource-description">
-              Read PAGE position papers and policy briefs on key issues in higher education.
+              Browse journals, research papers, reports, and conference papers published by PAGE National.
             </p>
             <span className="resource-link">Explore <ArrowRightIcon /></span>
           </Link>
@@ -277,16 +250,6 @@ function ResourcesSection() {
             <span className="resource-link">Explore <ArrowRightIcon /></span>
           </Link>
 
-          <Link href="/library" className="resource-card">
-            <div className="resource-icon">
-              <MonitorIcon />
-            </div>
-            <h3 className="resource-title">Forms and Templates</h3>
-            <p className="resource-description">
-              Download templates and guides for academic and administrative use.
-            </p>
-            <span className="resource-link">Explore <ArrowRightIcon /></span>
-          </Link>
         </div>
       </div>
     </section>
@@ -350,9 +313,18 @@ function MembershipSection() {
   );
 }
 
+type LandingEvent = {
+  id: string | number;
+  title: string;
+  start_date?: string | null;
+  event_date?: string | null;
+  venue?: string | null;
+  location?: string | null;
+};
+
 function NewsEventsSection() {
-  const [posts, setPosts] = useState<any[]>([]);
-  const [events, setEvents] = useState<any[]>([]);
+  const [posts, setPosts] = useState<PublicPost[]>([]);
+  const [events, setEvents] = useState<LandingEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -360,8 +332,8 @@ function NewsEventsSection() {
     async function loadData() {
       try {
         const [postsRes, conventionsRes] = await Promise.allSettled([
-          api.get<{ success: boolean; posts: any[] }>("/public/posts"),
-          api.get<{ success: boolean; data?: any[] }>("/conventions/public")
+          api.get<{ success: boolean; posts: PublicPost[] }>("/public/posts"),
+          api.get<{ success: boolean; data?: LandingEvent[] }>("/conventions/public")
         ]);
 
         if (mounted) {
@@ -369,7 +341,7 @@ function NewsEventsSection() {
             setPosts(postsRes.value.posts.slice(0, 3));
           }
 
-          const combinedEvents = [...listActivities().activities];
+          const combinedEvents: LandingEvent[] = [...listActivities().activities];
           if (conventionsRes.status === "fulfilled" && conventionsRes.value?.data && Array.isArray(conventionsRes.value.data)) {
             combinedEvents.push(...conventionsRes.value.data);
           }
@@ -404,11 +376,8 @@ function NewsEventsSection() {
               </div>
             ) : posts.length > 0 ? (
               posts.map((post) => {
-                const dateStr = post.published_at || post.created_at;
-                const formattedDate = dateStr
-                  ? new Date(dateStr).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
-                  : "";
-                const img = post.featured_image || post.attachments?.[0]?.file_url || "/PAGE-favicon.png";
+                const formattedDate = postDate(post, "short");
+                const img = postFeaturedImage(post) || "/PAGE-favicon.png";
                 return (
                   <article key={post.id} className="news-item">
                     <div className="news-image">
@@ -416,9 +385,9 @@ function NewsEventsSection() {
                       <img src={img} alt={post.title} />
                     </div>
                     <div className="news-content">
-                      <h4 className="news-title">{post.title}</h4>
+                      <h4 className="news-title"><Link href={`/news/${post.id}`}>{post.title}</Link></h4>
                       <p className="news-excerpt">
-                        {post.summary || post.content?.replace(/<[^>]+>/g, "").slice(0, 120)}...
+                        {postExcerpt(post, 120)}
                       </p>
                       {formattedDate && <time className="news-date">{formattedDate}</time>}
                     </div>
@@ -449,7 +418,9 @@ function NewsEventsSection() {
               </div>
             ) : events.length > 0 ? (
               events.map((evt) => {
-                const startDate = evt.start_date || evt.event_date ? new Date(evt.start_date || evt.event_date) : new Date();
+                const date = evt.start_date || evt.event_date;
+                if (!date) return null;
+                const startDate = new Date(date);
                 const month = startDate.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
                 const day = startDate.getDate().toString().padStart(2, "0");
                 const year = startDate.getFullYear();

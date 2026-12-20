@@ -1,15 +1,13 @@
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types';
-import { AppModule } from '../src/app.module';
-import { CloudinaryService } from '../src/cloudinary/cloudinary.service';
 import { configureHttp } from '../src/configure-http';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { SupabaseService } from '../src/supabase/supabase.service';
+import { httpTestModule, mockStorage } from './http-fixtures';
 
 describe('PAGE National HTTP API', () => {
   let app: INestApplication<App>;
+  const storage = mockStorage();
 
   const prisma = {
     users: { findFirst: jest.fn() },
@@ -18,6 +16,8 @@ describe('PAGE National HTTP API', () => {
       count: jest.fn<Promise<number>, [unknown]>().mockResolvedValue(0),
       findFirst: jest.fn().mockResolvedValue(null),
     },
+    convention: { findUnique: jest.fn(), delete: jest.fn() },
+    user_activities: { create: jest.fn() },
   };
 
   beforeEach(() => {
@@ -25,15 +25,9 @@ describe('PAGE National HTTP API', () => {
   });
 
   beforeAll(async () => {
-    const moduleFixture = await Test.createTestingModule({
-      imports: [AppModule],
-    })
+    const moduleFixture = await httpTestModule(storage)
       .overrideProvider(PrismaService)
       .useValue(prisma)
-      .overrideProvider(CloudinaryService)
-      .useValue({})
-      .overrideProvider(SupabaseService)
-      .useValue({})
       .compile();
 
     app = moduleFixture.createNestApplication();
@@ -42,7 +36,7 @@ describe('PAGE National HTTP API', () => {
   });
 
   afterAll(async () => {
-    await app.close();
+    await app?.close();
   });
 
   it('returns field errors for an invalid login request', async () => {
@@ -132,5 +126,30 @@ describe('PAGE National HTTP API', () => {
         where: { status: 'published', OR: [{ id: 'ncr' }, { slug: 'ncr' }] },
       }),
     );
+  });
+
+  it('routes convention image cleanup through the injected storage provider', async () => {
+    const id = 'e0766cbc-7cd8-4778-b2d5-3014c59db34a';
+    prisma.users.findFirst.mockResolvedValueOnce({ id: 1n, role: 'admin' });
+    prisma.convention.findUnique.mockResolvedValueOnce({
+      id,
+      attachments: [
+        {
+          file_type: 'image',
+          file_url:
+            'https://res.cloudinary.com/example/image/upload/v1/conventions/test.jpg',
+        },
+      ],
+    });
+    storage.cloudinary.delete.mockResolvedValueOnce(true);
+
+    await request(app.getHttpServer())
+      .delete(`/api/conventions/${id}`)
+      .set('Authorization', 'Bearer admin')
+      .expect(200);
+
+    expect(prisma.convention.delete).toHaveBeenCalledWith({ where: { id } });
+    expect(storage.cloudinary.delete).toHaveBeenCalledTimes(1);
+    expect(storage.cloudinary.delete).toHaveBeenCalledWith('conventions/test');
   });
 });

@@ -82,6 +82,9 @@ export default function AdminNotifications({
   const [mountedPanel, setMountedPanel] = useState(false);
   const [animatePanel, setAnimatePanel] = useState(false);
   const prevCloseSignalRef = useRef(closeSignal);
+  const mutationRef = useRef(false);
+  const loadVersion = useRef(0);
+  const [isMutating, setIsMutating] = useState(false);
 
   // Check admin session on mount
   useEffect(() => {
@@ -112,16 +115,24 @@ export default function AdminNotifications({
   }, []);
 
   const loadNotifications = useCallback(async () => {
+    if (mutationRef.current) return;
+    const version = ++loadVersion.current;
     setIsLoading(true);
     setErrorMessage(null);
     try {
       const response = await fetchAllAdminNotifications();
+      if (version !== loadVersion.current) return;
       setItems(response);
+      const ids = new Set(response.filter((item) => !item.isDeleted).map((item) => item.id));
+      setSelectedIds((current) => current.filter((id) => ids.has(id)));
+      setExpandedIds((current) => current.filter((id) => ids.has(id)));
     } catch (err) {
       console.error("Failed to load notifications:", err);
-      setErrorMessage(err instanceof Error && err.message ? err.message : "Failed to load live notifications.");
+      if (version === loadVersion.current) {
+        setErrorMessage(err instanceof Error && err.message ? err.message : "Failed to load live notifications.");
+      }
     } finally {
-      setIsLoading(false);
+      if (version === loadVersion.current) setIsLoading(false);
     }
   }, []);
 
@@ -175,19 +186,36 @@ export default function AdminNotifications({
   const selectedCount = selectedIds.length;
   const allSelected = visibleItems.length > 0 && selectedCount === visibleItems.length;
 
+  async function updateNotifications(action: () => Promise<void>) {
+    if (mutationRef.current) return;
+    mutationRef.current = true;
+    loadVersion.current++;
+    setIsLoading(false);
+    setIsMutating(true);
+    try {
+      await action();
+    } finally {
+      mutationRef.current = false;
+      setIsMutating(false);
+      void loadNotifications();
+    }
+  }
+
+  function markRead(ids: string[]) {
+    const readIds = new Set(ids);
+    setItems((current) => current.map((item) => readIds.has(item.id) ? { ...item, isRead: true } : item));
+  }
+
   const handleMarkAllRead = async () => {
     const unreadItems = visibleItems.filter((i) => !i.isRead);
     if (unreadItems.length === 0) return;
 
-    // Optimistically update UI
-    setItems((prev) => prev.map((item) => ({ ...item, isRead: true })));
-
-    try {
-      await Promise.all(unreadItems.map((item) => markNotificationAsRead(item.id)));
-      showSuccessToast("All notifications marked as read");
-    } catch {
-      showErrorToast("Could not mark all notifications as read");
-    }
+    await updateNotifications(async () => {
+      const results = await Promise.all(unreadItems.map((item) => markNotificationAsRead(item.id)));
+      markRead(unreadItems.filter((_, index) => results[index]).map((item) => item.id));
+      if (results.every(Boolean)) showSuccessToast("All notifications marked as read");
+      else showErrorToast("Some notifications could not be marked as read");
+    });
   };
 
   const handleToggleItemSelection = (notificationId: string) => {
@@ -202,12 +230,11 @@ export default function AdminNotifications({
       current.includes(item.id) ? current.filter((id) => id !== item.id) : [...current, item.id],
     );
 
-    // If expanding an unread item, mark it as read on the backend
     if (willExpand && !item.isRead) {
-      setItems((prev) =>
-        prev.map((i) => (i.id === item.id ? { ...i, isRead: true } : i)),
-      );
-      await markNotificationAsRead(item.id);
+      await updateNotifications(async () => {
+        if (await markNotificationAsRead(item.id)) markRead([item.id]);
+        else showErrorToast("Could not mark notification as read");
+      });
     }
   };
 
@@ -215,39 +242,34 @@ export default function AdminNotifications({
     if (selectedIds.length === 0) return;
 
     const idsToDelete = [...selectedIds];
-    const previousItems = [...items];
-
-    // Optimistically update UI
-    setItems((prev) => prev.filter((item) => !idsToDelete.includes(item.id)));
-    setSelectedIds([]);
-    setExpandedIds((prev) => prev.filter((id) => !idsToDelete.includes(id)));
-
-    const success = await batchDeleteNotifications(idsToDelete);
-    if (success) {
-      showSuccessToast(`${idsToDelete.length} notification${idsToDelete.length > 1 ? "s" : ""} deleted`);
-    } else {
-      setItems(previousItems);
-      showErrorToast("Failed to delete selected notifications");
-    }
+    await updateNotifications(async () => {
+      if (await batchDeleteNotifications(idsToDelete)) {
+        dismissItems(idsToDelete);
+        showSuccessToast(`${idsToDelete.length} notification${idsToDelete.length > 1 ? "s" : ""} deleted`);
+      } else {
+        showErrorToast("Could not delete all selected notifications");
+      }
+    });
   };
+
+  function dismissItems(ids: string[]) {
+    const dismissed = new Set(ids);
+    setItems((current) => current.filter((item) => !dismissed.has(item.id)));
+    setSelectedIds((current) => current.filter((id) => !dismissed.has(id)));
+    setExpandedIds((current) => current.filter((id) => !dismissed.has(id)));
+  }
 
   const handleDeleteSingle = async (notificationId: string, event?: React.MouseEvent) => {
     if (event) event.stopPropagation();
 
-    const previousItems = [...items];
-
-    // Optimistically update UI
-    setItems((prev) => prev.filter((item) => item.id !== notificationId));
-    setSelectedIds((current) => current.filter((id) => id !== notificationId));
-    setExpandedIds((current) => current.filter((id) => id !== notificationId));
-
-    const success = await deleteNotificationItem(notificationId);
-    if (success) {
-      showSuccessToast("Notification dismissed");
-    } else {
-      setItems(previousItems);
-      showErrorToast("Failed to delete notification");
-    }
+    await updateNotifications(async () => {
+      if (await deleteNotificationItem(notificationId)) {
+        dismissItems([notificationId]);
+        showSuccessToast("Notification dismissed");
+      } else {
+        showErrorToast("Failed to delete notification");
+      }
+    });
   };
 
   const handleToggleSelectAll = () => {
@@ -261,10 +283,10 @@ export default function AdminNotifications({
 
   const handleOpenItem = async (item: AdminNotificationItem) => {
     if (!item.isRead) {
-      setItems((prev) =>
-        prev.map((i) => (i.id === item.id ? { ...i, isRead: true } : i)),
-      );
-      await markNotificationAsRead(item.id);
+      await updateNotifications(async () => {
+        if (await markNotificationAsRead(item.id)) markRead([item.id]);
+        else showErrorToast("Could not mark notification as read");
+      });
     }
     closePanel();
     if (item.href) {
@@ -367,12 +389,13 @@ export default function AdminNotifications({
                 type="button"
                 className={styles.refreshButton}
                 onClick={loadNotifications}
+                disabled={isMutating || isLoading}
                 title="Refresh notifications"
                 aria-label="Refresh notifications"
               >
                 <RefreshCw size={13} className={isLoading ? styles.spinning : ""} />
               </button>
-              <button type="button" className={styles.markRead} onClick={handleMarkAllRead}>
+              <button type="button" className={styles.markRead} onClick={handleMarkAllRead} disabled={isMutating || unreadCount === 0}>
                 Mark all read
               </button>
             </div>
@@ -392,7 +415,7 @@ export default function AdminNotifications({
                 styles["toolbarButton--danger"] || ""
               }`}
               onClick={handleDeleteSelected}
-              disabled={selectedCount === 0}
+              disabled={isMutating || selectedCount === 0}
               aria-label={selectedCount === 0 ? "Delete selected (disabled)" : `Delete ${selectedCount} selected`}
             >
               <span className={styles.toolbarIcon} aria-hidden="true">
@@ -442,6 +465,7 @@ export default function AdminNotifications({
                       className={styles.itemMain}
                       onClick={() => handleToggleExpand(item)}
                       aria-expanded={isExpanded}
+                      disabled={isMutating && !item.isRead && !isExpanded}
                     >
                       <div className={styles.itemTitleRow}>
                         <p className={styles.itemTitle}>{item.title}</p>
@@ -456,6 +480,7 @@ export default function AdminNotifications({
                       type="button"
                       className={styles.itemDeleteBtn}
                       onClick={(e) => handleDeleteSingle(item.id, e)}
+                      disabled={isMutating}
                       title="Dismiss notification"
                       aria-label={`Dismiss notification ${item.title}`}
                     >
@@ -480,6 +505,7 @@ export default function AdminNotifications({
                             type="button"
                             className={styles.actionButton}
                             onClick={() => handleOpenItem(item)}
+                            disabled={isMutating}
                           >
                             <span>Go to details</span>
                             <span className={styles.actionIcon} aria-hidden="true">
@@ -493,6 +519,7 @@ export default function AdminNotifications({
                           type="button"
                           className={styles.deleteItemTextBtn}
                           onClick={(e) => handleDeleteSingle(item.id, e)}
+                          disabled={isMutating}
                         >
                           <Trash2 size={12} />
                           <span>Delete</span>

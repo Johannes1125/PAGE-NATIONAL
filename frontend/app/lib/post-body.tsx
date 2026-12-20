@@ -2,7 +2,7 @@ import { createElement, type ReactNode } from "react";
 
 const bodyElements = new Set([
   "b", "blockquote", "br", "code", "dd", "div", "dl", "dt", "em", "h2", "h3", "h4",
-  "h5", "h6", "hr", "i", "li", "ol", "p", "pre", "s", "strong", "sub", "sup", "u", "ul",
+  "h5", "h6", "hr", "i", "li", "ol", "p", "pre", "s", "strike", "strong", "sub", "sup", "u", "ul",
 ]);
 const omittedElements = new Set(["iframe", "object", "script", "style", "svg", "template"]);
 
@@ -48,7 +48,7 @@ export function renderPostBody(html: string): ReactNode {
     }
     if (!bodyElements.has(tag)) return children;
     if (tag === "br" || tag === "hr") return createElement(tag, { key: index });
-    return createElement(tag, { key: index }, children);
+    return createElement(tag === "strike" ? "s" : tag, { key: index }, children);
   }
 
   if (!template.content.textContent?.trim() && !template.content.querySelector("img")) return null;
