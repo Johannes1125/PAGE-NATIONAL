@@ -82,6 +82,31 @@ function setup() {
 }
 
 describe('PostsService', () => {
+  it('persists image alt text and requests it for public news', async () => {
+    const { service, prisma, storage } = setup();
+    storage.uploadAsset.mockResolvedValueOnce(imageAsset);
+    const { post } = await service.store(
+      { ...request, featured_image_alt: '  PAGE officers at the convention  ' },
+      admin,
+      { featured_image: [file] },
+      '',
+    );
+    expect(post.featured_image_alt).toBe('PAGE officers at the convention');
+    await service.indexPublic();
+    expect(
+      prisma.posts.findMany.mock.calls[0][0].select?.featured_image_alt,
+    ).toBe(true);
+  });
+
+  it('rejects oversized post images before uploading any files', async () => {
+    const { service, storage } = setup();
+    const oversized = { ...file, size: 10 * 1024 * 1024 + 1 };
+    await expect(
+      service.store(request, admin, { featured_image: [oversized] }, ''),
+    ).rejects.toThrow('10 MB');
+    expect(storage.uploadAsset).not.toHaveBeenCalled();
+  });
+
   it('does not publish or record success when a featured image upload fails', async () => {
     const { service, prisma } = setup();
     await expect(
@@ -261,6 +286,72 @@ describe('PostsService', () => {
       expect(prisma.posts.update).not.toHaveBeenCalled();
     },
   );
+
+  it.each(['author', 'attachment'])(
+    'requires another review if the %s changed',
+    async (field) => {
+      const { service, prisma } = setup();
+      const pending = {
+        ...request,
+        id: 2n,
+        status: 'pending',
+        author: 'PAGE',
+        post_attachments: [
+          {
+            id: 1n,
+            file_type: 'featured_image',
+            file_name: 'photo',
+            file_path: imageAsset.url,
+          },
+        ],
+      };
+      prisma.posts.findMany.mockResolvedValueOnce([pending]);
+      const { posts } = await service.index('pending');
+      expect(posts[0].reviewVersion).toBeDefined();
+      prisma.posts.findUnique.mockResolvedValueOnce({
+        ...pending,
+        ...(field === 'author'
+          ? { author: 'New author' }
+          : { post_attachments: [] }),
+      });
+      await expect(
+        service.approve(2n, admin, '', posts[0].reviewVersion),
+      ).rejects.toThrow('post changed');
+      expect(prisma.posts.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts an unchanged preview and checks the returned attachments before logging success', async () => {
+    const { service, prisma } = setup();
+    const pending = {
+      ...request,
+      id: 2n,
+      status: 'pending',
+      post_attachments: [],
+    };
+    prisma.posts.findMany.mockResolvedValueOnce([pending]);
+    prisma.posts.findUnique.mockResolvedValue(pending);
+    const { posts } = await service.index('pending');
+    const version = posts[0].reviewVersion;
+    const result = await service.approve(2n, admin, '', version);
+    expect(result.post.status).toBe('published');
+    prisma.posts.update.mockResolvedValueOnce({
+      ...pending,
+      status: 'published',
+      post_attachments: [
+        {
+          id: 1n,
+          file_path: imageAsset.url,
+          file_type: 'featured_image',
+          file_name: 'photo',
+        },
+      ],
+    });
+    await expect(service.approve(2n, admin, '', version)).rejects.toThrow(
+      'post changed',
+    );
+    expect(prisma.user_activities.create).toHaveBeenCalledTimes(1);
+  });
 
   it('publishes a pending post through approval', async () => {
     const { service, prisma } = setup();

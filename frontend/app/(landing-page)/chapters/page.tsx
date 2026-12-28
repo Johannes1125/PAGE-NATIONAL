@@ -5,9 +5,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence, type Variants } from "framer-motion";
 import { listPublishedChapters } from "../../lib/chapters-api";
+import ChapterCover from "../../components/chapter-cover/ChapterCover";
 import {
   Search,
-  Calendar,
+  MapPin,
   GraduationCap,
   ArrowRight,
   FileText,
@@ -406,10 +407,7 @@ function ChaptersPageContent() {
                     exit="exit"
                   >
                     {filteredChapters.map((chapter) => {
-                      const coverImageUrl = chapter.images?.[0]?.file_url || "/about-bg.jpg";
-                      const establishedYear = new Date(chapter.created_at || new Date()).getFullYear();
-                      const taglineText = chapter.short_description || "Empowering graduate education and research.";
-                      const officersCount = chapter.officers?.length || 0;
+                      const officersCount = chapter.officers?.length ?? 0;
 
                       return (
                         <motion.article
@@ -418,38 +416,33 @@ function ChaptersPageContent() {
                           variants={cardVariants}
                           layout
                         >
-                          {/* Cover Photo & Badge */}
-                          <div className="chapters-card__cover">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={coverImageUrl}
-                              alt={`${chapter.title} Cover`}
-                              className="chapters-card__img"
-                              loading="lazy"
-                            />
-                            <span className="chapters-card__badge">{chapter.region}</span>
-                          </div>
+                          <ChapterCover
+                            src={chapter.images?.[0]?.file_url}
+                            className="chapters-card__cover"
+                            imageClassName="chapters-card__img"
+                          />
 
                           {/* Content Body */}
                           <div className="chapters-card__body">
+                            {chapter.region && <p className="chapters-card__badge">{chapter.region}</p>}
                             <h3 className="chapters-card__title">{chapter.title}</h3>
 
                             <div className="chapters-card__meta">
                               <div className="chapters-card__meta-item">
-                                <Calendar size={13} aria-hidden="true" />
-                                <span>Est. {establishedYear}</span>
+                                <MapPin size={13} aria-hidden="true" />
+                                <span>{chapter.island_group}</span>
                               </div>
                               <div className="chapters-card__meta-item">
                                 <GraduationCap size={13} aria-hidden="true" />
-                                <span>{officersCount || 10} Officers</span>
+                                <span>{officersCount === 1 ? "1 officer listed" : `${officersCount} officers listed`}</span>
                               </div>
                             </div>
 
-                            <p className="chapters-card__tagline">{taglineText}</p>
+                            {chapter.short_description && <p className="chapters-card__tagline">{chapter.short_description}</p>}
 
                             <div className="chapters-card__footer">
                               <Link
-                                href={`/chapters/${chapter.slug}`}
+                                href={`/chapters/${encodeURIComponent(chapter.slug)}`}
                                 className="chapters-card__cta"
                                 aria-label={`View chapter details for ${chapter.title}`}
                               >

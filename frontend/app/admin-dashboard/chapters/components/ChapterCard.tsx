@@ -4,7 +4,7 @@ import type { Chapter } from "../types";
 import { formatDateLabel } from "../utils/formatters";
 import ChapterActions from "./ChapterActions";
 import StatusBadge from "./StatusBadge";
-import ChapterCover from "./ChapterCover";
+import ChapterCover from "../../../components/chapter-cover/ChapterCover";
 
 type ChapterCardProps = {
   chapter: Chapter;
@@ -26,7 +26,7 @@ export default function ChapterCard({
 
   return (
     <article className="chapters-card-v2">
-      <ChapterCover chapter={chapter} />
+      <ChapterCover src={chapter.coverUrl} className="chapters-cover" />
       <header className="chapters-card-v2__header">
         <div className="chapters-card-v2__location">
           <strong>{chapter.region}</strong>

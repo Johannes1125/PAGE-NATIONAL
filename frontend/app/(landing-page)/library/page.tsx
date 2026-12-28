@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { motion, type Variants } from "framer-motion";
 import { BookOpen, Calendar, FileText, Search } from "lucide-react";
@@ -15,14 +15,25 @@ const cardVariants: Variants = {
   visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: [0.16, 1, 0.3, 1] } },
 };
 
+const publicationFeedback = {
+  loading: { title: "Loading publications…", detail: "" },
+  unavailable: { title: "Document Library unavailable", detail: "Try again to load the publications." },
+  empty: { title: "No published documents", detail: "PAGE National has no publications in the library yet. Contact us if you’re looking for a document." },
+  noMatches: { title: "No matching publications", detail: "Clear the filters to see all publications." },
+};
+
 export default function LibraryPage() {
   const { data, error, loading, retry } = useDocumentResource(documentsApi.listPublic);
   const [search, setSearch] = useState("");
   const [type, setType] = useState<PublicationType | "all">("all");
   const [sort, setSort] = useState("newest");
   const [page, setPage] = useState(1);
+  const publicationsHeading = useRef<HTMLHeadingElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+
   const query = search.trim().toLowerCase();
-  const matches = (data ?? []).filter((record) =>
+  const records = loading || error !== undefined ? undefined : data;
+  const matches = (records ?? []).filter((record) =>
     (type === "all" || type === record.type) &&
     [record.title, record.author, record.type, record.year].some((value) => value.toLowerCase().includes(query)),
   );
@@ -32,6 +43,25 @@ export default function LibraryPage() {
   const pages = Math.max(1, Math.ceil(matches.length / pageSize));
   const current = Math.min(page, pages);
   const shown = matches.slice((current - 1) * pageSize, current * pageSize);
+  const state = loading ? "loading"
+    : !records ? "unavailable"
+    : records.length === 0 ? "empty"
+    : matches.length === 0 ? "noMatches"
+    : "results";
+  const feedback = state === "results" ? null : publicationFeedback[state];
+
+  function clearFilters() {
+    setSearch("");
+    setType("all");
+    setSort("newest");
+    setPage(1);
+    searchInput.current?.focus();
+  }
+
+  function retryPublications() {
+    publicationsHeading.current?.focus();
+    retry();
+  }
 
   return (
     <div className="library-main">
@@ -56,17 +86,13 @@ export default function LibraryPage() {
           <div className="cbl-section-header library-section-header">
             <div className="library-header-left">
               <BookOpen size={32} aria-hidden="true" />
-              <div>
-                <h2 id="publications-heading" className="cbl-section-title">Publications</h2>
-                {data && <p className="cbl-section-subtitle" role="status">
-                  {matches.length} {matches.length === 1 ? "publication" : "publications"}
-                </p>}
-              </div>
+              <h2 id="publications-heading" className="cbl-section-title" ref={publicationsHeading} tabIndex={-1}>Publications</h2>
             </div>
             <div className="library-controls">
               <div className="library-search-box">
                 <Search size={16} className="library-search-icon" aria-hidden="true" />
                 <input
+                  ref={searchInput}
                   type="search"
                   placeholder="Title or author"
                   value={search}
@@ -91,13 +117,23 @@ export default function LibraryPage() {
               </select>
             </div>
           </div>
-          {error && <div className="cbl-empty-state library-empty-state" role="alert">
-            <p>{error}</p>
-            <button type="button" className="library-download-btn" onClick={retry}>Retry</button>
-          </div>}
-          {loading && !data && <p className="cbl-empty-state library-empty-state" role="status">Loading publications...</p>}
-          {data && <div className="library-grid">
-            {shown.length ? shown.map((record) => (
+          <div className={feedback ? "library-empty-state" : "library-results-summary"}>
+            <div role="status">
+              {feedback ? <>
+                {state !== "loading" && <FileText size={36} aria-hidden="true" />}
+                <h3>{feedback.title}</h3>
+                {feedback.detail && <p>{feedback.detail}</p>}
+              </> : <p className="cbl-section-subtitle">
+                {matches.length} {matches.length === 1 ? "publication" : "publications"}
+                {pages > 1 && <span className="sr-only">. Page {current} of {pages}.</span>}
+              </p>}
+            </div>
+            {state === "empty" && <Link className="library-download-btn" href="/contact">Contact PAGE National</Link>}
+            {state === "noMatches" && <button type="button" className="library-download-btn" onClick={clearFilters}>Clear filters</button>}
+            {state === "unavailable" && <button type="button" className="library-download-btn" onClick={retryPublications}>Retry</button>}
+          </div>
+          {state === "results" && <div className="library-grid">
+            {shown.map((record) => (
               <motion.article key={record.id} variants={cardVariants} initial="hidden" animate="visible" className="library-card">
                 <div className="library-card__header">
                   <div className="library-card__icon-wrap"><FileText size={22} aria-hidden="true" /></div>
@@ -118,18 +154,12 @@ export default function LibraryPage() {
                   <span>{record.size}</span>
                 </div>
               </motion.article>
-            )) : <div className="cbl-empty-state library-empty-state">
-              <FileText size={48} aria-hidden="true" />
-              <h3>{query || type !== "all" ? "No matching publications" : "No published documents"}</h3>
-              {(query || type !== "all") && <button className="library-download-btn" onClick={() => {
-                setSearch(""); setType("all"); setPage(1);
-              }}>Clear filters</button>}
-            </div>}
+            ))}
           </div>}
-          {pages > 1 && <nav className="library-pagination" aria-label="Publication pages">
-            <button className="library-download-btn" disabled={current === 1} onClick={() => setPage(current - 1)}>Previous</button>
+          {state === "results" && pages > 1 && <nav className="library-pagination" aria-label="Publication pages">
+            <button type="button" className="library-download-btn" disabled={current === 1} onClick={() => setPage(current - 1)}>Previous</button>
             <span>Page {current} of {pages}</span>
-            <button className="library-download-btn" disabled={current === pages} onClick={() => setPage(current + 1)}>Next</button>
+            <button type="button" className="library-download-btn" disabled={current === pages} onClick={() => setPage(current + 1)}>Next</button>
           </nav>}
         </div>
       </section>

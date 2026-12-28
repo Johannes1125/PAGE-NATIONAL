@@ -153,6 +153,69 @@ test('uses the Organization as the inbox partner and reply recipient after anoth
   );
 });
 
+test('returns an absent conversation subject as null for legacy blank subjects', async () => {
+  const { service, prisma } = setup();
+  prisma.messages.findMany
+    .mockResolvedValueOnce([
+      {
+        ...stored,
+        subject: '   ',
+        users_messages_sender_idTousers: admin,
+        users_messages_receiver_idTousers: partner,
+      },
+    ])
+    .mockResolvedValueOnce([]);
+
+  const { threads } = await service.index(admin);
+  expect(threads[0]).toMatchObject({
+    conversationId: draft.conversation_id,
+    subject: null,
+  });
+});
+
+test('retries a failed attachment reply with the selected conversation subject and recipient', async () => {
+  const { service, prisma, cloudinary } = setup();
+  const reply = { ...draft, subject: 'Re: Payment Verification Issue' };
+  const incoming = {
+    ...stored,
+    subject: 'Payment Verification Issue',
+    sender_id: partner.id,
+    receiver_id: admin.id,
+    users_messages_sender_idTousers: partner,
+    users_messages_receiver_idTousers: admin,
+  };
+  const other = {
+    ...incoming,
+    conversation_id: 'other-inquiry',
+    sender_id: colleague.id,
+    users_messages_sender_idTousers: colleague,
+  };
+  prisma.messages.findFirst.mockImplementation(
+    ({ where }: { where: { conversation_id: string } }) =>
+      Promise.resolve(
+        [incoming, other].find(
+          (message) => message.conversation_id === where.conversation_id,
+        ),
+      ),
+  );
+  cloudinary.uploadAsset
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(asset);
+
+  await expect(service.store(reply, file, admin)).rejects.toThrow(
+    'Unable to upload the attachment',
+  );
+  const { formatted } = await service.store(reply, file, admin);
+
+  expect(prisma.messages.create).toHaveBeenCalledTimes(1);
+  expect(prisma.messages.create.mock.calls[0][0].data).toMatchObject({
+    conversation_id: reply.conversation_id,
+    subject: reply.subject,
+    receiver_id: partner.id,
+  });
+  expect(formatted.subject).toBe(reply.subject);
+});
+
 test('blocks a non-admin from opening or replying to a conversation they do not participate in', async () => {
   const { service, prisma, cloudinary } = setup();
   await expect(service.show(draft.conversation_id, partner)).rejects.toThrow(

@@ -1194,7 +1194,7 @@ function ApplyContent() {
         <div className="af-main screen-only-wrapper" style={{ padding: "48px 24px 80px", maxWidth: "1200px", margin: "0 auto" }}>
           {/* Section heading */}
           <div style={{ textAlign: "center", marginBottom: "44px" }}>
-            <span style={{ display: "inline-block", fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "3px", color: "var(--af-gold)", marginBottom: "12px" }}>
+            <span style={{ display: "inline-block", fontSize: "var(--public-label-size)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--public-text-gold)", marginBottom: "12px" }}>
               Classification
             </span>
             <h2 style={{
@@ -1224,7 +1224,6 @@ function ApplyContent() {
                   initial={{ opacity: 0, y: 18 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.4, delay: idx * 0.07, ease: [0.16, 1, 0.3, 1] }}
-                  onClick={() => handleSelectType(cat.id)}
                 >
                   {/* Seal watermark */}
                   <div className="af-category__seal">
@@ -1245,8 +1244,10 @@ function ApplyContent() {
                     <button
                       type="button"
                       className="af-category__cta"
+                      aria-label={`Begin application for ${cat.name}`}
+                      onClick={() => handleSelectType(cat.id)}
                     >
-                      Begin Application <ArrowRight size={15} />
+                      Begin Application <ArrowRight aria-hidden="true" />
                     </button>
                   </div>
                 </motion.div>

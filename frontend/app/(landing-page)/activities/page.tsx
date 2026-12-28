@@ -130,10 +130,9 @@ function ActivityCard({ activity }: { activity: Activity }) {
       {/* Body */}
       <div className="act-card__body">
         <div className="act-card__meta">
-          <span className="act-card__date">
+          <time className="act-card__date" dateTime={activity.date}>
             <CalendarIcon /> {formatDate(activity.date)}
-          </span>
-          <span className="act-card__dot" />
+          </time>
           <span className="act-card__venue" title={activity.venue}>
             <MapPinIcon /> {activity.venue}
           </span>
@@ -143,7 +142,7 @@ function ActivityCard({ activity }: { activity: Activity }) {
         <p className="act-card__excerpt">{excerpt}</p>
 
         <div className="act-card__footer">
-          <Link href={`/activities/${activity.slug}`} className="act-card__cta">
+          <Link href={`/activities/${activity.slug}`} className="act-card__cta" aria-label={`View details for ${activity.title}`}>
             View Details <ArrowIcon />
           </Link>
         </div>
@@ -228,7 +227,7 @@ function ActivitiesSection() {
             </div>
           )}
 
-          <span className="acts-filter-count">
+          <span className="acts-filter-count" role="status">
             {total > 0 ? `${total} ${total === 1 ? "result" : "results"}` : ""}
           </span>
         </div>

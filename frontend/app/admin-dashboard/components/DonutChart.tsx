@@ -115,9 +115,9 @@ export default function DonutChart({
                   textAnchor="middle"
                   dominantBaseline="middle"
                   style={{
-                    fontSize: "10px",
+                    fontSize: "14px",
                     fontWeight: 600,
-                    fill: "#6b87a4",
+                    fill: "#405670",
                     fontFamily: "Poppins, sans-serif",
                     textTransform: "uppercase",
                     letterSpacing: "0.5px",

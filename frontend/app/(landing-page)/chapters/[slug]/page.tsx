@@ -1,10 +1,13 @@
 "use client";
-import { useState, useEffect, use, useMemo } from "react";
+import { useState, useEffect, use, useMemo, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence, type Variants } from "framer-motion";
 import { getPublishedChapter } from "../../../lib/chapters-api";
+import ChapterCover from "../../../components/chapter-cover/ChapterCover";
+import { failedChapterImages, getChapterImageSource } from "../../../components/chapter-cover/image-source";
+import type { ChapterFull } from "../../../admin-dashboard/chapters/types";
 import Lightbox from "../../components/Lightbox";
-import { FileText, FileImage, Presentation, Download, Calendar, ChevronDown, Award, Users, BookOpen, AlertCircle } from "lucide-react";
+import { FileText, FileImage, Presentation, Download, Calendar, ChevronDown, MapPin, Users, BookOpen, AlertCircle } from "lucide-react";
 import "./chapter-detail.css";
 
 // ── Detail page animations ──────────────────────────────────────────────────
@@ -53,15 +56,19 @@ export default function ChapterDetailPage({
   const { slug } = use(params);
 
   const [loading, setLoading] = useState(true);
-  const [chapter, setChapter] = useState<any | null>(null);
+  const [chapter, setChapter] = useState<ChapterFull | null>(null);
   
   // Expanded IDs states
   const [expandedActivity, setExpandedActivity] = useState<string | null>(null);
   const [expandedAnnouncement, setExpandedAnnouncement] = useState<string | null>(null);
   
   // Lightbox state
-  const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [lightboxStart, setLightboxStart] = useState(0);
+  const [lightbox, setLightbox] = useState<{ images: string[]; startIndex: number } | null>(null);
+  const failedImages = useSyncExternalStore(
+    failedChapterImages.subscribe,
+    failedChapterImages.getSnapshot,
+    failedChapterImages.getServerSnapshot,
+  );
 
   // Fetch chapter data from NestJS API by slug
   useEffect(() => {
@@ -90,10 +97,10 @@ export default function ChapterDetailPage({
     const years = Array.from(
       new Set(
         chapter.officers
-          .map((o: any) => o.year_joined)
-          .filter((y: any): y is number => typeof y === "number" && !isNaN(y))
+          .map((o) => o.year_joined)
+          .filter((y) => typeof y === "number" && !isNaN(y))
       )
-    ) as number[];
+    );
     return years.sort((a, b) => b - a);
   }, [chapter]);
 
@@ -108,7 +115,7 @@ export default function ChapterDetailPage({
   const currentOfficers = useMemo(() => {
     if (!chapter || !chapter.officers) return [];
     if (selectedYear === null) return chapter.officers;
-    return chapter.officers.filter((o: any) => o.year_joined === selectedYear);
+    return chapter.officers.filter((o) => o.year_joined === selectedYear);
   }, [chapter, selectedYear]);
 
   const formatDate = (iso: string) => {
@@ -138,15 +145,19 @@ export default function ChapterDetailPage({
     return <FileText className="doc-icon" />;
   };
 
+  const gallery = (chapter?.images ?? []).map((image) => ({
+    ...image,
+    src: getChapterImageSource(image.file_url),
+  }));
+
   const handleOpenLightbox = (index: number) => {
-    setLightboxStart(index);
-    setLightboxOpen(true);
+    const available = gallery.flatMap(({ src }, i) => src && !failedImages.has(src) ? [{ src, index: i }] : []);
+    const startIndex = available.findIndex((item) => item.index === index);
+    if (startIndex >= 0) setLightbox({ images: available.map((item) => item.src), startIndex });
   };
 
   // Mapped values
-  const coverImageUrl = chapter?.images?.[0]?.file_url || "/about-bg.jpg";
-  const establishedYear = chapter ? new Date(chapter.created_at).getFullYear() : 2010;
-  const taglineText = chapter?.short_description || "Empowering graduate education and research.";
+  const officersCount = chapter?.officers?.length ?? 0;
   const overviewText = chapter?.overview || "";
   const missionText = chapter?.mission || "";
   const visionText = chapter?.vision || "";
@@ -202,23 +213,25 @@ export default function ChapterDetailPage({
               <div className="container">
                 <div className="ch-hero__card">
                   {/* Left Column: Visual representation */}
-                  <div className="ch-hero__visual">
-                    <img src={coverImageUrl} alt={chapter.title} className="ch-hero__img" />
-                    <div className="ch-hero__badge">{chapter.region} Region</div>
-                  </div>
+                  <ChapterCover
+                    src={chapter.images?.[0]?.file_url}
+                    className="ch-hero__visual"
+                    loading="eager"
+                  />
 
                   {/* Right Column: Key Details */}
                   <div className="ch-hero__content">
+                    {chapter.region && <p className="ch-hero__badge">{chapter.region}</p>}
                     <h1 className="ch-hero__title">{chapter.title}</h1>
-                    <p className="ch-hero__tagline">&quot;{taglineText}&quot;</p>
+                    {chapter.short_description && <p className="ch-hero__tagline">{chapter.short_description}</p>}
                     <div className="ch-hero__stats">
                       <div className="ch-hero__stat-pill">
-                        <Award size={15} />
-                        <span>Established {establishedYear}</span>
+                        <MapPin size={15} />
+                        <span>{chapter.island_group}</span>
                       </div>
                       <div className="ch-hero__stat-pill">
                         <Users size={15} />
-                        <span>{chapter.officers?.length || 10} Chapter Officers</span>
+                        <span>{officersCount === 1 ? "1 officer listed" : `${officersCount} officers listed`}</span>
                       </div>
                       <div className="ch-hero__stat-pill">
                         <BookOpen size={15} />
@@ -266,7 +279,7 @@ export default function ChapterDetailPage({
                     {terms.length > 0 && (
                       <div className="term-selector" role="tablist" aria-label="Filter terms">
                         {terms.map((year) => {
-                          const officerWithEnd = chapter.officers?.find((o: any) => o.year_joined === year && o.year_end);
+                          const officerWithEnd = chapter.officers?.find((o) => o.year_joined === year && o.year_end);
                           const label = officerWithEnd?.year_end
                             ? `${year}–${officerWithEnd.year_end}`
                             : `${year}–Present`;
@@ -306,7 +319,7 @@ export default function ChapterDetailPage({
                         transition={{ duration: 0.25 }}
                         className="ch-officers-grid"
                       >
-                        {currentOfficers.map((officer: any) => (
+                        {currentOfficers.map((officer) => (
                           <div key={officer.id} className="ch-officer-card">
                             <div className="ch-officer-card__avatar">
                               <img
@@ -336,7 +349,7 @@ export default function ChapterDetailPage({
                     <p style={{ color: "var(--af-text-muted)", fontSize: "14px" }}>No recent activities listed.</p>
                   ) : (
                     <div className="ch-activities-list">
-                      {chapter.activities.map((act: any) => {
+                      {chapter.activities.map((act) => {
                         const isExpanded = expandedActivity === act.id;
                         return (
                           <div key={act.id} className="ch-activity-item">
@@ -398,7 +411,7 @@ export default function ChapterDetailPage({
                     <p style={{ color: "var(--af-text-muted)", fontSize: "14px" }}>No recent announcements.</p>
                   ) : (
                     <div className="ch-announcements-list">
-                      {chapter.announcements.map((ann: any) => {
+                      {chapter.announcements.map((ann) => {
                         const isExpanded = expandedAnnouncement === ann.id;
                         return (
                           <div key={ann.id} className="ch-ann-item">
@@ -448,26 +461,31 @@ export default function ChapterDetailPage({
                 {/* ── SECTION 6: Gallery ── */}
                 <motion.section className="ch-sidebar-section card-container" variants={sectionVariants}>
                   <h3 className="ch-sidebar-section__title">Photo Gallery</h3>
-                  {(!chapter.images || chapter.images.length === 0) ? (
+                  {gallery.length === 0 ? (
                     <p style={{ color: "var(--af-text-muted)", fontSize: "14px", margin: 0 }}>No photos uploaded yet.</p>
                   ) : (
                     <div className="ch-gallery-grid">
-                      {chapter.images.map((item: any, idx: number) => (
-                        <div
-                          key={item.id}
-                          className="ch-gallery-item"
-                          onClick={() => handleOpenLightbox(idx)}
-                          role="button"
-                          tabIndex={0}
-                          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") handleOpenLightbox(idx); }}
-                          aria-label={`Open gallery image ${idx + 1}`}
-                        >
-                          <img src={item.file_url} alt={item.file_name} className="ch-gallery-img" />
-                          <div className="ch-gallery-overlay">
-                            <span className="ch-gallery-caption">{item.file_name || "Gallery Image"}</span>
-                          </div>
-                        </div>
-                      ))}
+                      {gallery.map((item, idx) => {
+                        const photo = <ChapterCover src={item.src} className="ch-gallery-img" />;
+                        if (!item.src || failedImages.has(item.src)) {
+                          return <div key={item.id} className="ch-gallery-item ch-gallery-item--unavailable">{photo}</div>;
+                        }
+
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className="ch-gallery-item"
+                            onClick={() => handleOpenLightbox(idx)}
+                            aria-label={`Open gallery image ${idx + 1}`}
+                          >
+                            {photo}
+                            <span className="ch-gallery-overlay" aria-hidden="true">
+                              <span className="ch-gallery-caption">{item.file_name || "Gallery Image"}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </motion.section>
@@ -479,7 +497,7 @@ export default function ChapterDetailPage({
                     <p style={{ color: "var(--af-text-muted)", fontSize: "14px", margin: 0 }}>No documents available.</p>
                   ) : (
                     <div className="ch-docs-list">
-                      {chapter.documents.map((doc: any) => (
+                      {chapter.documents.map((doc) => (
                         <div key={doc.id} className="ch-doc-row">
                           <div className="ch-doc-row__info">
                             {getDocIcon(doc.file_type)}
@@ -508,13 +526,7 @@ export default function ChapterDetailPage({
 
             {/* Shared Lightbox Overlay */}
             <AnimatePresence>
-              {lightboxOpen && chapter.images && (
-                <Lightbox
-                  images={chapter.images.map((g: any) => g.file_url)}
-                  startIndex={lightboxStart}
-                  onClose={() => setLightboxOpen(false)}
-                />
-              )}
+              {lightbox && <Lightbox {...lightbox} onClose={() => setLightbox(null)} />}
             </AnimatePresence>
           </motion.div>
         )}

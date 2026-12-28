@@ -1,12 +1,13 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Archive, ArrowDownWideNarrow, CalendarDays, ChevronDown, ChevronLeft, ChevronRight,
   FileText, LayoutGrid, List, Search, SearchX, Upload, X,
 } from "lucide-react";
 import { gooeyToast } from "goey-toast";
+import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
 import { documentsApi, pdfUrl, type AdminLibraryRecord as LibraryDocument } from "../../lib/documents-api";
 import { notifyDocumentLibraryChanged, useDocumentResource } from "../../lib/use-document-library";
@@ -52,13 +53,18 @@ export default function DocumentLibrary() {
   const modal = useRef<HTMLDialogElement>(null);
   const selectPage = useRef<HTMLInputElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
+  const dialogKind = dialog?.kind;
+  const dialogOpen = !!dialogKind;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = modal.current;
-    if (!dialog || !element) return;
+    if (!dialogOpen || !element) return;
     element.showModal();
     return () => element.close();
-  }, [dialog]);
+  }, [dialogOpen]);
+  useLayoutEffect(() => {
+    modal.current?.querySelector<HTMLElement>(dialogKind === "archive" ? "[data-confirm-cancel]" : "h2")?.focus();
+  }, [dialogKind]);
 
   const query = search.trim().toLowerCase();
   const filtered = (data ?? []).filter(record =>
@@ -107,6 +113,7 @@ export default function DocumentLibrary() {
       if (count) gooeyToast.success(count + (count === 1 ? " document " : " documents ") + "archived.");
       else gooeyToast.info("No documents needed this change.");
       setSelected(previous => previous.filter(id => !ids.includes(id)));
+      modal.current?.close();
       setDialog(null);
       searchInput.current?.focus();
     } catch (cause) {
@@ -122,11 +129,11 @@ export default function DocumentLibrary() {
       subtitle="Manage the PDFs readers can open in the public library."
       headerActions={headerActions} centerHeaderActions
     >
-      <section className={styles.page} aria-label="Published documents">
+      <section className={`${styles.page} admin-records`} aria-label="Published documents">
         {error && <div className={styles.empty} role="alert"><p>{error}</p>
           <button className={styles.secondary} onClick={retry}>Retry</button>
         </div>}
-        {loading && !data && <p className={styles.empty} role="status">Loading documents…</p>}
+        {loading && !data && <AdminTypewriterLoader label="Loading document library..." />}
         {data && <>
         <div className={styles.tools}>
           <label className={styles.search}>
@@ -204,7 +211,7 @@ export default function DocumentLibrary() {
         )}
 
         {shown.length ? (
-          <ul className={styles.results} data-view={view}>
+          <ul className={styles.results} data-view={view} role="list">
             {shown.map(record => (
               <li className={styles.card} key={record.id} data-selected={selected.includes(record.id)}>
                 <label className={styles.check}>
@@ -266,7 +273,7 @@ export default function DocumentLibrary() {
             <button className={styles.close} aria-label="Close dialog" onClick={() => setDialog(null)}><X size={20} /></button>
             {dialog.kind === "edit" ? (
               <>
-                <h2 id="document-dialog-title">Edit document details</h2>
+                <h2 id="document-dialog-title" tabIndex={-1}>Edit document details</h2>
                 <DocumentMetadataForm record={dialog.record}
                   onCancel={() => setDialog({ kind: "details", record: dialog.record })}
                   onSave={() => {
@@ -279,7 +286,7 @@ export default function DocumentLibrary() {
               <>
                 <div className={styles.preview}><PublicationCover record={dialog.record} /></div>
                 <span className={styles.kind}>{dialog.record.type}</span>
-                <h2 id="document-dialog-title">{dialog.record.title}</h2>
+                <h2 id="document-dialog-title" tabIndex={-1}>{dialog.record.title}</h2>
                 <dl>
                   <div><dt>Author</dt><dd>{dialog.record.author}</dd></div>
                   {dialog.record.year && <div><dt>Year</dt><dd>{dialog.record.year}</dd></div>}
@@ -301,7 +308,7 @@ export default function DocumentLibrary() {
                 <p>Readers will lose access. You can restore archived documents from the archive at any time.</p>
                 {mutationError && <p role="alert">{mutationError}</p>}
                 <div className={styles.actions}>
-                  <button className={styles.secondary} autoFocus onClick={() => setDialog(null)}>Cancel</button>
+                  <button className={styles.secondary} data-confirm-cancel onClick={() => setDialog(null)}>Cancel</button>
                   <button className={styles.primary} disabled={pending} onClick={() => archive(dialog.ids)}>
                     {pending ? "Archiving…" : dialog.ids.length === 1 ? "Archive document" : "Archive documents"}
                   </button>

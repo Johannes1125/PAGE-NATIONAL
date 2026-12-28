@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Eye, FileText, Paperclip, RefreshCw, X } from "lucide-react";
+import { featuredFormats, fileProblem } from "./file-rules";
 import styles from "./post.module.css";
 
 function PhotoIllustration() {
@@ -25,6 +26,8 @@ function PhotoIllustration() {
 
 type Props = {
   featured?: boolean;
+  alt?: string;
+  onChecking?: (checking: boolean) => void;
   file: File | null;
   imageUrl?: string;
   onChange: (file: File | null) => void;
@@ -32,22 +35,56 @@ type Props = {
   error?: string;
 };
 
-export default function PostFile({ featured, file, imageUrl, onChange, onPreview, error }: Props) {
+export default function PostFile({ featured, alt, onChecking, file, imageUrl, onChange, onPreview, error }: Props) {
   const input = useRef<HTMLInputElement>(null);
+  const fileAction = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   const [dragging, setDragging] = useState(false);
   const [warning, setWarning] = useState("");
   const id = featured ? "featured" : "supporting";
+  const description = id + "-help" + (warning || error ? " " + id + "-error" : "");
 
-  function select(files: FileList) {
-    if (!files.length) return;
+  const [dimensions, setDimensions] = useState("");
+  const [checking, setChecking] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!restoreFocus.current) return;
+    restoreFocus.current = false;
+    fileAction.current?.focus();
+  }, [file]);
+
+  async function select(files: FileList) {
+    if (!files.length || checking) return;
     if (files.length > 1) return setWarning("Choose one file at a time.");
-    if (featured && !files[0].type.startsWith("image/")) return setWarning("Choose an image file.");
+    const focusWasOnFileAction = document.activeElement === fileAction.current;
+    const candidate = files[0];
+    const issue = fileProblem(candidate, !!featured);
+    if (issue) return setWarning(issue);
+    if (featured) {
+      setChecking(true);
+      onChecking?.(true);
+      const url = URL.createObjectURL(candidate);
+      try {
+        const image = new window.Image();
+        image.src = url;
+        await image.decode();
+        setDimensions(image.naturalWidth + " × " + image.naturalHeight + " px");
+      } catch {
+        return setWarning("This image cannot be opened. Export it again as JPG, PNG or WebP.");
+      } finally {
+        URL.revokeObjectURL(url);
+        setChecking(false);
+        onChecking?.(false);
+      }
+    }
     setWarning("");
-    onChange(files[0]);
+    restoreFocus.current = focusWasOnFileAction &&
+      (document.activeElement === fileAction.current || document.activeElement === document.body);
+    onChange(candidate);
   }
 
   return (
-    <div className={styles.upload} data-dragging={dragging}
+    <div className={styles.upload} aria-busy={checking} data-dragging={dragging}
       onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
       onDragLeave={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
@@ -57,41 +94,52 @@ export default function PostFile({ featured, file, imageUrl, onChange, onPreview
         setDragging(false);
         select(event.dataTransfer.files);
       }}>
-      <input ref={input} hidden type="file" accept={featured ? "image/*" : undefined}
+      <input ref={input} hidden type="file" accept={featured ? featuredFormats.join(",") : undefined}
         id={id + "-input"} onChange={(event) => {
           if (event.target.files) select(event.target.files);
           event.target.value = "";
         }} />
+      <p id={id + "-help"} className={styles.fileHelp}>
+        {featured ? "Required to publish or submit. JPG, PNG or WebP up to 10 MB. Recommended size 1200 × 675 px (16∶9)."
+          : "Optional · One supporting file up to 50 MB, including PDFs."}
+      </p>
+      {checking && <p role="status">Checking image…</p>}
       {!file ? (
-        <button type="button" id={id} className={featured ? styles.drop : styles.attach}
-          data-invalid={!!(warning || error)} aria-describedby={warning || error ? id + "-error" : undefined}
+        <button type="button" id={id} ref={fileAction} disabled={checking} className={featured ? styles.drop : styles.attach}
+          data-invalid={!!(warning || error)} aria-describedby={description}
           onClick={() => input.current?.click()}>
           {featured ? (
             <>
               <PhotoIllustration />
               <span><strong>Choose an image</strong> or drag it here</span>
-              <small>Use a landscape image for best results</small>
             </>
           ) : (
-            <><Paperclip size={17} /> Attach a supporting file <small>Optional</small></>
+            <><Paperclip size={17} /> Attach a supporting file</>
           )}
         </button>
       ) : (
         <>
           {featured && imageUrl && (
             <button type="button" className={styles.thumbnail} aria-label="View featured image" onClick={onPreview}>
-              <Image src={imageUrl} alt="" fill unoptimized />
+              <Image src={imageUrl} alt={alt ?? ""} fill unoptimized />
             </button>
           )}
+          {featured && <small>{dimensions} · {(file.size / 1048576).toFixed(2)} MB</small>}
           <div className={styles.fileRow}>
             <FileText size={17} />
             <span title={file.name}>{file.name}</span>
             {!featured && imageUrl && (
               <button type="button" aria-label="View attached image" title="View image" onClick={onPreview}><Eye size={16} /></button>
             )}
-            <button type="button" aria-label="Replace file" title="Replace file" onClick={() => input.current?.click()}><RefreshCw size={16} /></button>
-            <button type="button" title="Remove file" aria-label={"Remove " + file.name}
-              onClick={() => { setWarning(""); onChange(null); }}><X size={18} /></button>
+            <button type="button" ref={fileAction} disabled={checking} aria-label={`Replace ${file.name}`} title="Replace file"
+              aria-describedby={description} data-invalid={!!warning}
+              onClick={() => input.current?.click()}><RefreshCw size={16} /></button>
+            <button type="button" disabled={checking} title="Remove file" aria-label={"Remove " + file.name}
+              onClick={() => {
+                setWarning("");
+                restoreFocus.current = true;
+                onChange(null);
+              }}><X size={18} /></button>
           </div>
         </>
       )}

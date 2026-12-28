@@ -306,6 +306,121 @@ describe('Admin content persistence', () => {
     ).toEqual(pdf);
   });
 
+  it('keeps News, pending reviews and the directory consistent after failed and stale decisions', async () => {
+    const prefix = randomUUID();
+    const create = (status: string, title: string) =>
+      db.posts.create({
+        data: {
+          user_id: admin.id,
+          author: 'Test author',
+          title: prefix + title,
+          category: 'article',
+          content_html: '<p>Full submission</p>',
+          status,
+          published_at: status === 'published' ? new Date() : null,
+        },
+      });
+    await create('draft', 'draft');
+    const live = await create('published', 'live');
+    const first = await create('pending', 'first');
+    const second = await create('pending', 'second');
+    const list = async (path: string, signedIn = true) => {
+      const res = signedIn ? get(path) : http().get('/api/' + path);
+      const { posts } = record((await res.expect(200)).body);
+      ok(Array.isArray(posts));
+      return posts
+        .map(record)
+        .filter((row) => String(row.title).startsWith(prefix));
+    };
+    const queue = () => list('posts?status=pending');
+    const directory = () => list('posts');
+    const news = (signedIn: boolean) => list('public/posts', signedIn);
+    const initial = await queue();
+    expect(initial.map((row) => row.id)).toEqual([
+      Number(second.id),
+      Number(first.id),
+    ]);
+    const [decline, approve] = initial.map(({ reviewVersion }) => {
+      ok(typeof reviewVersion === 'string' && reviewVersion.length > 0);
+      return { reviewVersion };
+    });
+    for (const signedIn of [false, true]) {
+      expect((await news(signedIn)).map((row) => row.id)).toEqual([
+        Number(live.id),
+      ]);
+    }
+    const rejectPath = 'posts/' + second.id + '/reject';
+    await post(rejectPath)
+      .send({ ...decline, feedback: ' ' })
+      .expect(400);
+    expect(await queue()).toEqual(initial);
+    await post('posts/' + first.id + '/approve')
+      .send(approve)
+      .expect(200);
+    const feedback = 'Please add sources.';
+    await post(rejectPath)
+      .send({ ...decline, feedback })
+      .expect(200);
+    await http()
+      .post('/api/posts/' + second.id + '/approve')
+      .set('Authorization', other.authorization)
+      .send(decline)
+      .expect(409);
+    await post('posts/' + first.id + '/reject')
+      .send({ ...approve, feedback })
+      .expect(409);
+    expect(await queue()).toEqual([]);
+    const saved = await directory();
+    expect(saved).toHaveLength(4);
+    expect(saved).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: Number(first.id), status: 'published' }),
+        expect.objectContaining({
+          id: Number(second.id),
+          status: 'rejected',
+          feedback,
+        }),
+      ]),
+    );
+    for (const id of [first.id, second.id]) {
+      const activities = await db.user_activities.findMany({
+        where: { user_id: admin.id, action: { contains: 'post #' + id + ':' } },
+      });
+      expect(activities).toHaveLength(1);
+    }
+    for (const row of saved) {
+      const title = String(row.title) + ' edited';
+      await http()
+        .put('/api/posts/' + String(row.id))
+        .set('Authorization', admin.authorization)
+        .send({ title, category: 'article', content_html: '<p>Updated</p>' })
+        .expect(200);
+      const expected = {
+        title,
+        status: row.status,
+        published_at: row.published_at,
+      };
+      expect(
+        (await directory()).find((item) => item.id === row.id),
+      ).toMatchObject(expected);
+      const path = 'public/posts/' + String(row.id);
+      if (row.status === 'published') {
+        const res = await get(path).expect(200);
+        expect(record(res.body).post).toMatchObject(expected);
+      } else {
+        await get(path).expect(404);
+        await http()
+          .get('/api/' + path)
+          .expect(404);
+      }
+    }
+    for (const signedIn of [false, true]) {
+      expect((await news(signedIn)).map((row) => row.id).sort()).toEqual(
+        [Number(live.id), Number(first.id)].sort(),
+      );
+    }
+  });
+
   it('rolls back partial uploads and persists review, manual publication and content edits', async () => {
     const title = randomUUID();
     const fields = { title, category: 'article', content_html: '<p>Body</p>' };

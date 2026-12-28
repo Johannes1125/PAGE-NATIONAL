@@ -7,7 +7,7 @@ export type ConversationSummary = {
   name: string;
   role: string;
   tag: ConversationTag;
-  subject: string;
+  subject: string | null;
   lastMessage: string;
   timestamp: string | null;
   unread: boolean;

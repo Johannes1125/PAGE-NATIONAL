@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { findActivity, listActivities } from '../app/(landing-page)/activities/catalog.ts';
+import { findActivity, listActivities, listLandingEvents } from '../app/(landing-page)/activities/catalog.ts';
 
 test('the directory and detail page use the same published activities', () => {
   const { activities, years } = listActivities();
@@ -32,4 +32,16 @@ test('out-of-range pages are clamped even when a year has no results', () => {
   assert.equal(listActivities({ page: -1 }).page, 1);
   const last = listActivities({ page: 999 });
   assert.equal(last.page, last.totalPages);
+});
+
+test('home events open their public detail pages and include events happening today in Manila', () => {
+  const conventions = [
+    { id: 'past', title: 'Past Convention', start_date: '2026-06-21T00:00:00.000Z', location: 'Manila' },
+    { id: 'today', title: 'National Convention', start_date: '2026-06-22T00:00:00.000Z', location: 'Manila' },
+  ];
+  const events = listLandingEvents(conventions, new Date('2026-06-21T16:01:00.000Z'));
+  const activity = events.find(event => event.href.startsWith('/activities/'));
+  assert.equal(findActivity(activity.href.split('/').at(-1)).date, activity.date);
+  assert.ok(events.some(event => event.href === '/convention/today' && event.date === '2026-06-22'));
+  assert.ok(events.every(event => event.date >= '2026-06-22'));
 });

@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Loader2, ArrowLeft, FileText, Shield, Edit, Archive } from "lucide-react";
 import AdminSidebarLayout from "../../components/AdminSidebarLayout";
+import AdminTypewriterLoader from "../../../lib/admin-loader/AdminTypewriterLoader";
 import { api } from "../../../lib/api-client";
 import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
@@ -215,9 +216,7 @@ export default function BirCertificationPage() {
 
         {/* Content Display */}
         {isLoading ? (
-          <div className="about-editor-card" style={{ display: "flex", justifyContent: "center", alignItems: "center", padding: "60px 0" }}>
-            <Loader2 className="animate-spin" size={32} style={{ color: "var(--p-blue)" }} />
-          </div>
+          <AdminTypewriterLoader label="Loading BIR certification..." />
         ) : record ? (
           /* Active Record Card Display */
           <div className="about-editor-card" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "20px" }}>

@@ -86,7 +86,7 @@ export interface ChapterFull {
   updated_by?: number;
   created_at: string;
   updated_at: string;
-  published_at?: string;
+  published_at?: string | null;
   images: ChapterImage[];
   documents: ChapterDocument[];
   officers: ChapterOfficerRecord[];
@@ -107,9 +107,6 @@ export interface ChapterStatsData {
 export interface WizardImageEntry {
   file_url: string;
   file_name: string;
-  sort_order: number;
-  /** Local preview URL (from FileReader) — not sent to API */
-  previewUrl?: string;
 }
 
 export interface WizardDocumentEntry {

@@ -7,7 +7,8 @@ import {
   ChevronDown, ChevronLeft, ChevronRight, ListFilter, Pencil, Plus, Search, X,
 } from "lucide-react";
 import AdminSidebarLayout from "../../components/AdminSidebarLayout";
-import { api, type PaginatedResponse } from "../../../lib/api-client";
+import AdminTypewriterLoader from "../../../lib/admin-loader/AdminTypewriterLoader";
+import { readActiveMilestones } from "../milestones";
 import { MilestoneDialog, PROGRAM_TYPES, type Milestone, type DialogAction } from "./MilestoneDialog";
 import "../../admin-dashboard.css";
 import styles from "./history.module.css";
@@ -38,21 +39,20 @@ export default function HistoryPage() {
   const focusAfterSave = useRef<string | null>(null);
 
   useLayoutEffect(() => {
-    if (focusAfterSave.current === null) return;
+    if (status !== "ready" || focusAfterSave.current === null) return;
     const target = document.getElementById(focusAfterSave.current) ?? heading.current;
     focusAfterSave.current = null;
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "nearest" });
-  }, [records]);
+  }, [status, records]);
 
   // The unpaginated endpoint lets search and ordering cover the whole timeline.
   useEffect(() => {
     let active = true;
-    api.get<PaginatedResponse<Milestone>>("/historical-records")
-      .then(response => {
+    readActiveMilestones("timeline")
+      .then(({ data }) => {
         if (!active) return;
-        if (!response.success) throw new Error(response.message);
-        setRecords(response.data);
+        setRecords(data);
         setStatus("ready");
       })
       .catch(() => { if (active) setStatus("error"); });
@@ -60,6 +60,7 @@ export default function HistoryPage() {
   }, [attempt]);
 
   const term = query.trim().toLowerCase();
+  const hasFilters = Boolean(term) || program !== "all";
   const filtered = records.filter(record =>
     (program === "all" || record.programType === program) &&
     (record.title.toLowerCase().includes(term) || String(record.yearStart).includes(term))
@@ -82,7 +83,7 @@ export default function HistoryPage() {
     search.current?.focus();
   }
 
-  function retry() {
+  function refresh() {
     setStatus("loading");
     setAttempt(value => value + 1);
   }
@@ -95,20 +96,17 @@ export default function HistoryPage() {
       const preceding = records.filter(record =>
         order === "newest" ? record.yearStart > saved.yearStart : record.yearStart < saved.yearStart
       );
-      setRecords([saved, ...records]);
       setQuery("");
       setProgram("all");
       setPage(Math.floor(preceding.length / limit) + 1);
     } else if (dialog?.mode === "archive") {
       const index = filtered.findIndex(record => record.id === saved.id);
       focusId = (filtered[index + 1] ?? filtered[index - 1])?.id;
-      setRecords(records.filter(record => record.id !== saved.id));
       if (visible.length === 1) setPage(Math.max(1, current - 1));
-    } else {
-      setRecords(records.map(record => record.id === saved.id ? saved : record));
     }
 
     focusAfterSave.current = focusId ? `edit-record-${focusId}` : "timeline-heading";
+    refresh();
   }
 
   return (
@@ -125,14 +123,9 @@ export default function HistoryPage() {
           <div className={styles.tools}>
             <div className={styles.heading}>
               <h2 id="timeline-heading" ref={heading} tabIndex={-1}>
-                Milestones
+                Active milestones
                 <span aria-live="polite" aria-atomic="true">
-                  {status === "ready" && (
-                    <>
-                      <span className={styles.count}>{filtered.length}</span>
-                      <span className={styles.srOnly}> {filtered.length === 1 ? "milestone" : "milestones"} found</span>
-                    </>
-                  )}
+                  {status === "ready" && <span className={styles.count}>{records.length}</span>}
                 </span>
               </h2>
               <button id="create-record-btn" className={styles.primary} disabled={status !== "ready"}
@@ -174,19 +167,24 @@ export default function HistoryPage() {
                 <ChevronDown size={16} />
               </div>
             </div>
+            <div role="status">
+              {status === "ready" && hasFilters && (
+                <p className="mt-2">{filtered.length} matching {filtered.length === 1 ? "milestone" : "milestones"}</p>
+              )}
+            </div>
           </div>
 
           {status === "loading" ? (
-            <p role="status" className={styles.message}>Loading milestones…</p>
+            <AdminTypewriterLoader label="Loading milestones..." />
           ) : status === "error" ? (
             <div className={styles.message} role="alert">
-              <h3>Couldn’t load the timeline</h3>
-              <button className={styles.secondary} onClick={retry}>Try again</button>
+              <h3>Milestones unavailable</h3>
+              <button className={styles.secondary} onClick={refresh}>Try again</button>
             </div>
           ) : !visible.length ? (
             <div className={styles.message}>
               <BookOpen size={32} />
-              {term || program !== "all" ? (
+              {hasFilters ? (
                 <>
                   <h3>No matching milestones</h3>
                   <button className={styles.secondary} onClick={clearFilters}>Clear filters</button>

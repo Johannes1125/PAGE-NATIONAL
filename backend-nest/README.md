@@ -14,7 +14,9 @@ If an existing database was initialized only with `db push`, establish its [Pris
 
 The second migration adds the library catalog and timestamp defaults. Unknown historical creation dates stay nullable. Regenerate the Prisma client with `npx prisma generate` when updating the application. Configure a private Supabase bucket named `library-documents` and server-side storage credentials. The service can create the bucket if authorized and refuses uploads to a public bucket. Existing browser-only sample metadata has no stored PDF to migrate. Upload original PDFs through the dashboard.
 
-The third migration records cancelled library uploads by uploader and upload ID. This prevents late storage responses from re-creating removed drafts. The next cancellation prunes records older than a day. Deploy all three migrations before starting the updated API. Check any upstream proxy's multipart size and timeout settings against the 50 MiB PDF limit and five-minute upload timeout.
+The third migration records cancelled library uploads by uploader and upload ID. This prevents late storage responses from re-creating removed drafts. The next cancellation prunes records older than a day. Check any upstream proxy's multipart size and timeout settings against the 50 MiB PDF limit and five-minute upload timeout.
+
+Deploy `20261220030000_post_image_alt` before starting the updated API. It adds the nullable `posts.featured_image_alt` column. Without it, News, Approve posts and the Post directory all fail to load. After deployment, check `GET /api/public/posts` as a guest and `GET /api/posts?status=pending` and `GET /api/posts` as an admin.
 
 Run `npx prisma db seed` only on a disposable database. The [seed script](prisma/seed.ts) deletes existing data, including library records. It does not delete remote storage objects.
 

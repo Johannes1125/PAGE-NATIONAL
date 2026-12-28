@@ -13,6 +13,7 @@ import {
   Building2,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   ClipboardList,
   FileStack,
   FileUp,
@@ -91,6 +92,7 @@ function SidebarDropdown({
   onNavigate,
 }: SidebarDropdownProps) {
   const isGroupOpen = isExpanded;
+  const currentPageId = !isGroupOpen && currentItem ? `${id}-current` : undefined;
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
       return;
@@ -136,18 +138,23 @@ function SidebarDropdown({
         type="button"
         className={joinClasses(
           styles.navLink,
-          Boolean(currentItem) && !isGroupOpen && styles.navLinkActive,
+          Boolean(currentPageId) && styles.navLinkActive,
         )}
         onClick={onToggle}
+        aria-label={label}
+        aria-describedby={currentPageId}
         aria-expanded={isGroupOpen}
         aria-controls={id}
+        data-current-destination={currentPageId ? "" : undefined}
       >
         <span className={styles.navIcon} aria-hidden="true">
           <Icon size={18} strokeWidth={1.7} />
         </span>
         <span className={styles.navLabel}>
           {label}
-          {!isGroupOpen && currentItem && <span className={styles.currentChild}>{currentItem.label}</span>}
+          {currentPageId && currentItem && (
+            <span id={currentPageId} className={styles.currentChild}>Current: {currentItem.label}</span>
+          )}
         </span>
         <span className={styles.groupChevron} aria-hidden="true">
           <ChevronDown size={16} strokeWidth={2} />
@@ -187,7 +194,7 @@ const websiteGroup = { href: "#website-content", label: "Website content", icon:
 const documentsGroup = { href: "#documents", label: "Documents", icon: BookOpen };
 
 const websiteMenuItems: AdminNavItem[] = [
-  { href: "/admin-dashboard/create-new-post", label: "Create news", icon: Newspaper },
+  { href: "/admin-dashboard/create-new-post", label: "Create post", icon: Newspaper },
   { href: "/admin-dashboard/about-page", label: "About PAGE", icon: BookOpen },
   { href: "/admin-dashboard/chapters", label: "Chapters", icon: Building2 },
   { href: "/admin-dashboard/conventions", label: "Conventions", icon: Landmark },
@@ -206,7 +213,7 @@ const documentMenuItems: SidebarDropdownItem[] = [
   },
   {
     href: "/admin-dashboard/documents/archive",
-    label: "Archive",
+    label: "Document archive",
     icon: Archive,
   },
 ];
@@ -242,10 +249,16 @@ const adminSections: AdminSidebarSection[] = [
     title: "System",
     items: [
       { href: "/admin-dashboard/audit-log", label: "Post directory", icon: ClipboardList },
-      { href: "/admin-dashboard/archives", label: "Archives", icon: Archive },
+      { href: "/admin-dashboard/archives", label: "System archives", icon: Archive },
     ],
   },
 ];
+
+const destinations = [...websiteMenuItems, ...documentMenuItems, ...adminSections.flatMap(section => section.items)];
+
+export function sectionName(pathname: string) {
+  return destinations.find(item => matchesDestination(pathname, item.href))?.label ?? "Administration";
+}
 
 type AdminSidebarProps = {
   isCollapsed: boolean;
@@ -323,12 +336,15 @@ export default function AdminSidebar({
   const currentDocumentItem = documentMenuItems.find((item) => matchesDestination(pathname, item.href));
   const isWebsiteRoute = Boolean(currentWebsiteItem);
   const isDocumentsRoute = Boolean(currentDocumentItem);
-  const [activeGroups, setActiveGroups] = useState({ content: isWebsiteRoute, documents: isDocumentsRoute });
+  const [activeItems, setActiveItems] = useState({ website: currentWebsiteItem, document: currentDocumentItem });
   const [isContentExpanded, setIsContentExpanded] = useState(isWebsiteRoute);
   const [isDocumentsExpanded, setIsDocumentsExpanded] = useState(isDocumentsRoute);
   const { data: documentCounts } = useDocumentResource(documentsApi.counts);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
+  const lastDrawerPath = useRef<string | null>(null);
+  const [scrollCues, setScrollCues] = useState({ above: false, below: false });
   const flyoutRef = useRef<HTMLDivElement>(null);
   const [flyout, setFlyout] = useState<SidebarFlyoutState | null>(null);
   const [flyoutPath, setFlyoutPath] = useState(pathname);
@@ -427,9 +443,42 @@ export default function AdminSidebar({
     }
   };
 
+  const updateScrollCues = useCallback(() => {
+    const scrollArea = scrollAreaRef.current;
+    if (!scrollArea) return;
+    const { scrollHeight, clientHeight, scrollTop } = scrollArea;
+    const maxScrollTop = scrollHeight - clientHeight;
+    const above = maxScrollTop > 1 && scrollTop > 1;
+    const below = maxScrollTop > 1 && scrollTop < maxScrollTop - 1;
+    setScrollCues((current) => current.above === above && current.below === below ? current : { above, below });
+  }, []);
+
   useLayoutEffect(() => {
-    if (isDrawerOpen) closeButtonRef.current?.focus({ preventScroll: true });
-  }, [isDrawerOpen]);
+    if (!isMobileViewport) lastDrawerPath.current = null;
+    if (!isDrawerOpen) return;
+
+    closeButtonRef.current?.focus({ preventScroll: true });
+    const scrollArea = scrollAreaRef.current;
+    const nav = navRef.current;
+    if (!scrollArea || !nav) return;
+
+    // Reveal a newly selected page while preserving the drawer position on dismissal.
+    if (lastDrawerPath.current !== pathname) {
+      lastDrawerPath.current = pathname;
+      const current = nav.querySelector('[aria-current="page"], [data-current-destination]');
+      if (current) {
+        const link = current.getBoundingClientRect();
+        const viewport = scrollArea.getBoundingClientRect();
+        if (link.top < viewport.top) scrollArea.scrollTop += link.top - viewport.top - 8;
+        else if (link.bottom > viewport.bottom) scrollArea.scrollTop += link.bottom - viewport.bottom + 8;
+      }
+    }
+
+    const observer = new ResizeObserver(updateScrollCues);
+    observer.observe(scrollArea);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [isDrawerOpen, isMobileViewport, pathname, updateScrollCues]);
 
   const handleDrawerKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (!isDrawerOpen || event.defaultPrevented) return;
@@ -456,10 +505,10 @@ export default function AdminSidebar({
   const currentVersion = VERSION_UPDATES[0]?.version || "v0.3.0-dev";
   const currentVersionShort = currentVersion.split("-")[0] || "v0.3.0";
 
-  if (activeGroups.content !== isWebsiteRoute || activeGroups.documents !== isDocumentsRoute) {
-    setActiveGroups({ content: isWebsiteRoute, documents: isDocumentsRoute });
-    if (isWebsiteRoute) setIsContentExpanded(true);
-    if (isDocumentsRoute) setIsDocumentsExpanded(true);
+  if (activeItems.website !== currentWebsiteItem || activeItems.document !== currentDocumentItem) {
+    setActiveItems({ website: currentWebsiteItem, document: currentDocumentItem });
+    if (currentWebsiteItem && activeItems.website !== currentWebsiteItem) setIsContentExpanded(true);
+    if (currentDocumentItem && activeItems.document !== currentDocumentItem) setIsDocumentsExpanded(true);
   }
 
 
@@ -608,78 +657,98 @@ export default function AdminSidebar({
             </button>
           </div>
 
-          <nav
-            ref={navRef}
-            className={styles.nav}
-            id="admin-navigation"
-            aria-label="Admin navigation"
-            onFocus={(event) => showTooltip(event.target, true)}
-            onBlur={hideTooltip}
-            onScroll={() => {
-              hideTooltip();
-              updateFlyoutPosition();
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") hideTooltip();
-            }}
-            onPointerOver={(event) => {
-              if (event.pointerType !== "mouse" || !(event.target instanceof Element)) return;
-              const control = event.target.closest("a[aria-label], button[aria-label]");
-              if (event.relatedTarget instanceof Node && control?.contains(event.relatedTarget)) return;
-              showTooltip(control, false);
-            }}
-            onPointerOut={(event) => {
-              if (event.pointerType !== "mouse" || !(event.target instanceof Element)) return;
-              const control = event.target.closest("a[aria-label], button[aria-label]");
-              if (control && !(event.relatedTarget instanceof Node && control.contains(event.relatedTarget))) {
+          {isMobileViewport && (
+            <div className={styles.scrollCue} data-visible={scrollCues.above || undefined} aria-hidden="true">
+              <ChevronUp size={15} />
+              More above
+            </div>
+          )}
+          <div ref={scrollAreaRef} className={styles.scrollArea} onScroll={isDrawerOpen ? updateScrollCues : undefined}>
+            <nav
+              ref={navRef}
+              className={styles.nav}
+              id="admin-navigation"
+              aria-label="Admin navigation"
+              onFocus={(event) => showTooltip(event.target, true)}
+              onBlur={hideTooltip}
+              onScroll={() => {
                 hideTooltip();
-              }
-            }}
-          >
-            {adminSections.map((section) => {
-              return (
-                <section key={section.title} className={styles.section} aria-label={section.title}>
-                  {section.title !== "Dashboard" && <div className={styles.sectionLabel}>{section.title}</div>}
+                updateFlyoutPosition();
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") hideTooltip();
+              }}
+              onPointerOver={(event) => {
+                if (event.pointerType !== "mouse" || !(event.target instanceof Element)) return;
+                const control = event.target.closest("a[aria-label], button[aria-label]");
+                if (event.relatedTarget instanceof Node && control?.contains(event.relatedTarget)) return;
+                showTooltip(control, false);
+              }}
+              onPointerOut={(event) => {
+                if (event.pointerType !== "mouse" || !(event.target instanceof Element)) return;
+                const control = event.target.closest("a[aria-label], button[aria-label]");
+                if (control && !(event.relatedTarget instanceof Node && control.contains(event.relatedTarget))) {
+                  hideTooltip();
+                }
+              }}
+            >
+              {adminSections.map((section) => {
+                return (
+                  <section key={section.title} className={styles.section} aria-label={section.title}>
+                    {section.title !== "Dashboard" && <div className={styles.sectionLabel}>{section.title}</div>}
 
-                  <div className={styles.sectionItems}>
-                    {section.items.map((item) => {
-                      if (item.href === "#website-content" || item.href === "#documents") {
-                        return renderGroup(item, groups[item.href]);
-                      }
+                    <div className={styles.sectionItems}>
+                      {section.items.map((item) => {
+                        if (item.href === "#website-content" || item.href === "#documents") {
+                          return renderGroup(item, groups[item.href]);
+                        }
 
-                      const isActive = matchesDestination(pathname, item.href);
+                        const isActive = matchesDestination(pathname, item.href);
 
-                      return (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          className={joinClasses(styles.navLink, isActive && styles.navLinkActive)}
-                          aria-current={isActive ? "page" : undefined}
-                          aria-label={isCollapsed ? item.label : undefined}
-                          onNavigate={() => navigateFromSidebar(item.href)}
-                        >
-                          <span className={styles.navIcon} aria-hidden="true">
-                            <item.icon size={18} strokeWidth={1.7} />
-                          </span>
-                          <span className={styles.navLabel}>{item.label}</span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                </section>
-              );
-            })}
-          </nav>
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            className={joinClasses(styles.navLink, isActive && styles.navLinkActive)}
+                            aria-current={isActive ? "page" : undefined}
+                            aria-label={isCollapsed ? item.label : undefined}
+                            onNavigate={() => navigateFromSidebar(item.href)}
+                          >
+                            <span className={styles.navIcon} aria-hidden="true">
+                              <item.icon size={18} strokeWidth={1.7} />
+                            </span>
+                            <span className={styles.navLabel}>{item.label}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })}
+            </nav>
 
-          <div className={styles.footer}>
-            <Link href="/" className={styles.siteLink} aria-label="View public site" title={isCollapsed ? "View public site" : undefined}>
-              <ArrowUpRight size={17} aria-hidden="true" />
-              <span className={styles.navLabel}>View public site</span>
-            </Link>
-            <span className={styles.versionText}>
-              {isCollapsed ? currentVersionShort : currentVersion}
-            </span>
+            <div className={styles.footer}>
+              <Link
+                href="/"
+                className={styles.siteLink}
+                aria-label="View public site"
+                title={isCollapsed ? "View public site" : undefined}
+                onNavigate={() => navigateFromSidebar("/")}
+              >
+                <ArrowUpRight size={17} aria-hidden="true" />
+                <span className={styles.navLabel}>View public site</span>
+              </Link>
+              <span className={styles.versionText}>
+                {isCollapsed ? currentVersionShort : currentVersion}
+              </span>
+            </div>
           </div>
+          {isMobileViewport && (
+            <div className={styles.scrollCue} data-visible={scrollCues.below || undefined} aria-hidden="true">
+              <ChevronDown size={15} />
+              More below
+            </div>
+          )}
         </div>
       </div>
       {!isMobileViewport && (

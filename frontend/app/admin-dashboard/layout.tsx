@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useOptimistic, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import AdminHeader from "./components/AdminHeader";
 import AdminSidebar from "./components/AdminSidebar";
@@ -50,6 +50,20 @@ function AdminSidebarLayoutShell({ children, pathname }: { children: ReactNode; 
   }>({ pathname, open: false, animate: false, focusAfterClose: null });
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const [isNavigating, showNavigationLoader] = useOptimistic(false);
+
+  useLayoutEffect(() => {
+    function beginNavigation(event: Event) {
+      const { href } = (event as CustomEvent<{ href: string }>).detail;
+      const destination = new URL(href, window.location.href);
+      if (destination.origin === window.location.origin && destination.pathname !== pathname) {
+        showNavigationLoader(true);
+      }
+    }
+
+    window.addEventListener("page:navigate", beginNavigation);
+    return () => window.removeEventListener("page:navigate", beginNavigation);
+  }, [pathname, showNavigationLoader]);
 
   if (drawer.pathname !== pathname) {
     setDrawer({
@@ -130,8 +144,8 @@ function AdminSidebarLayoutShell({ children, pathname }: { children: ReactNode; 
     setDrawer({ pathname, open: false, animate, focusAfterClose: "toggle" });
   };
 
-  const handleSidebarNavigate = (href: string) => {
-    if (isMobileNavOpen && href === pathname) {
+  const handleSidebarNavigate = () => {
+    if (isMobileNavOpen) {
       setDrawer({ pathname, open: false, animate: false, focusAfterClose: "heading" });
     }
   };
@@ -170,6 +184,11 @@ function AdminSidebarLayoutShell({ children, pathname }: { children: ReactNode; 
         />
 
         {children}
+        {isNavigating && (
+          <div className={layoutStyles.navigationLoader}>
+            <AdminTypewriterLoader />
+          </div>
+        )}
       </section>
     </main>
   );

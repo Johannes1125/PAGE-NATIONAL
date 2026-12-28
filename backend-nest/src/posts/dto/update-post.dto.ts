@@ -27,6 +27,11 @@ export class UpdatePostDto {
   excerpt?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  featured_image_alt?: string;
+
+  @IsOptional()
   @IsString({ message: 'assigned_members must be a string' })
   @MaxLength(255, {
     message: 'assigned_members must be at most 255 characters',

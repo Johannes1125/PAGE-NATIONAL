@@ -1,6 +1,22 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateUserDto } from './dto/update-user.dto';
+
+const directoryFields = {
+  id: true,
+  name: true,
+  email: true,
+  role: true,
+  status: true,
+  university: true,
+  position: true,
+  created_at: true,
+} as const;
 
 @Injectable()
 export class UsersService {
@@ -18,118 +34,109 @@ export class UsersService {
     if (diffMin < 60) return `${diffMin} minute${diffMin > 1 ? 's' : ''} ago`;
     if (diffHr < 24) return `${diffHr} hour${diffHr > 1 ? 's' : ''} ago`;
     if (diffDays < 30) return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
-    
+
     return date.toLocaleDateString();
   }
 
-  private toDateTimeString(date: Date): string {
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const y = date.getFullYear();
-    const m = pad(date.getMonth() + 1);
-    const d = pad(date.getDate());
-    const hh = pad(date.getHours());
-    const mm = pad(date.getMinutes());
-    const ss = pad(date.getSeconds());
-    return `${y}-${m}-${d} ${hh}:${mm}:${ss}`;
-  }
-
-  async index() {
+  async index(adminId: bigint) {
     const users = await this.prisma.users.findMany({
-      orderBy: {
-        created_at: 'desc',
-      },
+      select: directoryFields,
+      orderBy: [
+        { created_at: { sort: 'desc', nulls: 'last' } },
+        { id: 'desc' },
+      ],
     });
 
     return {
       success: true,
-      users,
+      users: users.map((user) => ({
+        ...user,
+        isCurrentUser: user.id === adminId,
+      })),
     };
   }
 
-  async update(id: bigint, updateUserDto: UpdateUserDto, adminUser: any, ipAddress: string) {
-    const user = await this.prisma.users.findUnique({
-      where: { id },
-    });
+  async update(
+    id: bigint,
+    dto: UpdateUserDto,
+    admin: { id: bigint },
+    ipAddress: string,
+  ) {
+    const { role, status, university, position, expectedRole, expectedStatus } =
+      dto;
+    return this.prisma.$transaction(async (tx) => {
+      const user = await tx.users.findUnique({
+        where: { id },
+        select: directoryFields,
+      });
+      if (!user) throw new NotFoundException('User not found.');
 
-    if (!user) {
-      throw new NotFoundException('User not found.');
-    }
-
-    const { role, status, university, position } = updateUserDto;
-    const changes: string[] = [];
-    const updateData: any = {};
-
-    if (role !== undefined && role !== user.role) {
-      changes.push(`role from '${user.role}' to '${role}'`);
-      updateData.role = role;
-    }
-
-    if (status !== undefined && status !== user.status) {
-      changes.push(`status from '${user.status}' to '${status}'`);
-      updateData.status = status;
-
-      // Force logout if status is set to inactive
-      if (status === 'inactive') {
-        updateData.api_token_hashed = null;
+      if (
+        (expectedRole && expectedRole !== user.role) ||
+        (expectedStatus && expectedStatus !== user.status)
+      ) {
+        throw new ConflictException(
+          'Account changed. Refresh the directory and review it again.',
+        );
       }
-    }
+      const changes: string[] = [];
+      if (role && role !== user.role)
+        changes.push(`role from '${user.role}' to '${role}'`);
+      if (status && status !== user.status)
+        changes.push(`status from '${user.status}' to '${status}'`);
+      if (admin.id === id && changes.length) {
+        throw new ForbiddenException(
+          'Another administrator must change your own access.',
+        );
+      }
 
-    if (university !== undefined) {
-      updateData.university = university;
-    }
-
-    if (position !== undefined) {
-      updateData.position = position;
-    }
-
-    const updatedUser = await this.prisma.users.update({
-      where: { id },
-      data: updateData,
-    });
-
-    if (changes.length > 0) {
-      const logString = changes.join(', ');
-      await this.prisma.user_activities.create({
+      const now = new Date();
+      const result = await tx.users.updateMany({
+        where: { id, role: user.role, status: user.status },
         data: {
-          user_id: adminUser.id,
-          action: `Modified user #${user.id} (${user.name}) attributes: ${logString}.`,
-          ip_address: ipAddress,
+          role,
+          status,
+          university,
+          position,
+          updated_at: now,
+          ...(status === 'inactive' && { api_token_hashed: null }),
         },
       });
-    }
-
-    return {
-      success: true,
-      user: updatedUser,
-      message: 'User account updated successfully.',
-    };
+      if (!result.count) {
+        throw new ConflictException(
+          'Account changed. Refresh the directory and review it again.',
+        );
+      }
+      if (changes.length) {
+        const name = Array.from(user.name).slice(0, 100).join('');
+        await tx.user_activities.create({
+          data: {
+            user_id: admin.id,
+            action: `Modified user #${id} (${name}) attributes: ${changes.join(', ')}.`,
+            ip_address: ipAddress,
+            created_at: now,
+          },
+        });
+      }
+      const updated = await tx.users.findUniqueOrThrow({
+        where: { id },
+        select: directoryFields,
+      });
+      return {
+        success: true,
+        user: updated,
+        message: 'User account updated successfully.',
+      };
+    });
   }
 
-  async deactivate(id: bigint, adminUser: any, ipAddress: string) {
-    const user = await this.prisma.users.findUnique({
-      where: { id },
-    });
-
-    if (!user) {
-      throw new NotFoundException('User not found.');
-    }
-
-    await this.prisma.users.update({
-      where: { id },
-      data: {
-        status: 'inactive',
-        api_token_hashed: null, // Clear active session token
-      },
-    });
-
-    await this.prisma.user_activities.create({
-      data: {
-        user_id: adminUser.id,
-        action: `Deactivated user account #${user.id} (${user.name}).`,
-        ip_address: ipAddress,
-      },
-    });
-
+  async deactivate(id: bigint, admin: { id: bigint }, ipAddress: string) {
+    const { user } = await this.update(
+      id,
+      { status: 'inactive' },
+      admin,
+      ipAddress,
+    );
     return {
       success: true,
       message: `User ${user.name} has been deactivated successfully.`,
@@ -146,16 +153,30 @@ export class UsersService {
     }
 
     const activitiesRaw = await this.prisma.user_activities.findMany({
-      where: { user_id: id },
-      orderBy: { created_at: 'desc' },
+      // Older events identify the target in the action and the actor in user_id.
+      where: {
+        OR: [
+          { user_id: id },
+          { action: { startsWith: `Modified user #${id} (` } },
+          { action: { startsWith: `Deactivated user account #${id} (` } },
+        ],
+      },
+      include: { users: { select: { name: true } } },
+      orderBy: [
+        { created_at: { sort: 'desc', nulls: 'last' } },
+        { id: 'desc' },
+      ],
     });
 
     const activities = activitiesRaw.map((act) => ({
       id: act.id,
       action: act.action,
       ipAddress: act.ip_address,
-      timestamp: act.created_at ? this.toDateTimeString(act.created_at) : '',
-      timeDiff: act.created_at ? this.diffForHumans(act.created_at) : 'some time ago',
+      actor: act.users.name,
+      timestamp: act.created_at?.toISOString() ?? null,
+      timeDiff: act.created_at
+        ? this.diffForHumans(act.created_at)
+        : 'some time ago',
     }));
 
     return {

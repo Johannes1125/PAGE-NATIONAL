@@ -98,3 +98,35 @@ export function listActivities(
     years,
   };
 }
+
+export type PublishedConvention = {
+  id: string;
+  title: string;
+  start_date: string;
+  location: string;
+};
+
+const manilaDate = new Intl.DateTimeFormat("en", {
+  year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Manila",
+});
+
+export function listLandingEvents(conventions: PublishedConvention[], now = new Date()) {
+  const { year, month, day } = Object.fromEntries(manilaDate.formatToParts(now).map(({ type, value }) => [type, value]));
+  const today = `${year}-${month}-${day}`;
+  const upcomingActivities = listActivities({ timeframe: "future" }, new Date(`${today}T00:00:00`)).activities;
+  const events = upcomingActivities.map(({ date, slug, title, venue }) => ({
+    date, title, venue, href: `/activities/${encodeURIComponent(slug)}`,
+  }));
+
+  for (const convention of conventions) {
+    const date = convention.start_date.slice(0, 10);
+    if (date >= today) {
+      events.push({
+        date, title: convention.title, venue: convention.location,
+        href: `/convention/${encodeURIComponent(convention.id)}`,
+      });
+    }
+  }
+
+  return events.sort((first, second) => first.date.localeCompare(second.date)).slice(0, 3);
+}

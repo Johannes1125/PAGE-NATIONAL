@@ -19,11 +19,12 @@ const lists = [
 
 type Props = {
   editor: RefObject<HTMLDivElement | null>;
+  required: boolean;
   error?: string;
   onChange: (words: number) => void;
 };
 
-export default function PostEditor({ editor, error, onChange }: Props) {
+export default function PostEditor({ editor, required, error, onChange }: Props) {
   const range = useRef<Range | null>(null);
   const [active, setActive] = useState<string[]>([]);
   const [block, setBlock] = useState("p");
@@ -137,15 +138,16 @@ export default function PostEditor({ editor, error, onChange }: Props) {
             }
           }}>
             <input autoFocus type="url" aria-label="Link address" placeholder="https://example.org"
+              aria-invalid={linkError} aria-describedby={linkError ? "post-link-error" : undefined}
               value={link} onChange={(event) => { setLink(event.target.value); setLinkError(false); }} />
             <button type="button" aria-label="Apply link" title="Apply link" onClick={applyLink}><Check size={18} /></button>
             <button type="button" aria-label="Remove link" title="Remove link" onClick={() => { format("unlink"); setLink(null); }}><Unlink size={17} /></button>
             <button type="button" aria-label="Cancel link" title="Cancel" onClick={() => { setLink(null); restoreSelection(); }}><X size={18} /></button>
-            {linkError && <p role="alert" className={styles.error}>Enter an address starting with https:// or http://.</p>}
+            {linkError && <p id="post-link-error" role="alert" className={styles.error}>Enter an address starting with https:// or http://.</p>}
           </div>
         )}
         <div ref={editor} id="body" role="textbox" aria-multiline="true" aria-labelledby="body-label"
-          aria-invalid={!!error} aria-describedby={error ? "body-error" : undefined}
+          aria-required={required} aria-invalid={!!error} aria-describedby={error ? "body-error" : undefined}
           className={styles.prose} contentEditable suppressContentEditableWarning
           data-empty={empty} data-placeholder="Start writing your post…"
           onInput={syncContent}

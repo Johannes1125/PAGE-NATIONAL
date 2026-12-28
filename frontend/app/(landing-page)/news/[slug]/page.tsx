@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Calendar, ExternalLink, Link2, Mail, UserRound } from "lucide-react";
-import { api } from "../../../lib/api-client";
-import { externalUrl, renderPostBody } from "../../../lib/post-body";
-import { postDate, postFeaturedImage, type PublicPost } from "../../../lib/public-post";
+import { ArrowLeft, Link2, Mail } from "lucide-react";
+import NewsArticle from "../../../components/NewsArticle";
+import { postDate, type PublicPost } from "../../../lib/public-post";
+import { loadNewsArticle, loadNewsFeed } from "../news-api";
 import "./news-slug.css";
 
 type Result = {
@@ -19,37 +18,39 @@ export default function NewsDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const [result, setResult] = useState<Result | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [related, setRelated] = useState<PublicPost[]>([]);
+  const [related, setRelated] = useState<{ article: PublicPost; posts: PublicPost[] } | null>(null);
   const [copyMessage, setCopyMessage] = useState("");
   const current = result?.id === slug && result.attempt === attempt ? result : null;
   const article = current?.status === "ready" ? current.post : null;
 
   useEffect(() => {
-    let active = true;
-    api.get<{ post: PublicPost }>(`/public/posts/${encodeURIComponent(slug)}`).then(
-      ({ post }) => {
-        if (active) setResult({ id: slug, attempt, status: "ready", post });
+    const controller = new AbortController();
+    const { signal } = controller;
+    loadNewsArticle(slug, signal).then(
+      post => {
+        if (!signal.aborted) {
+          setResult(post ? { id: slug, attempt, status: "ready", post } : { id: slug, attempt, status: "missing" });
+        }
       },
-      (error: { status?: number }) => {
-        if (active) setResult({ id: slug, attempt, status: error.status === 404 ? "missing" : "error" });
+      () => {
+        if (!signal.aborted) setResult({ id: slug, attempt, status: "error" });
       },
     );
-    return () => { active = false; };
+    return () => controller.abort();
   }, [slug, attempt]);
 
-  const articleId = article?.id;
-  const articleCategory = article?.category;
   useEffect(() => {
-    if (articleId === undefined || !articleCategory) return;
-    let active = true;
-    api.get<{ posts: PublicPost[] }>(`/public/posts?category=${encodeURIComponent(articleCategory)}`).then(
-      ({ posts }) => {
-        if (active) setRelated(posts);
+    if (!article?.category) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    loadNewsFeed(signal, article.category).then(
+      posts => {
+        if (!signal.aborted) setRelated({ article, posts });
       },
-      () => { if (active) setRelated([]); },
+      () => { /* The article remains available without related posts. */ },
     );
-    return () => { active = false; };
-  }, [articleId, articleCategory]);
+    return () => controller.abort();
+  }, [article]);
 
   async function copyLink() {
     try {
@@ -60,13 +61,9 @@ export default function NewsDetailPage() {
     }
   }
 
-  const image = article && postFeaturedImage(article);
-  const date = article && postDate(article);
-  const attachments = article?.attachments.flatMap(file => {
-    const href = file.file_type === "supporting" ? externalUrl(file.file_path) : null;
-    return href ? [{ ...file, href }] : [];
-  }) ?? [];
-  const relatedPosts = related.filter(post => post.id !== articleId && post.category === articleCategory).slice(0, 3);
+  const relatedPosts = article && related?.article === article
+    ? related.posts.filter(post => post.id !== article.id && post.category === article.category).slice(0, 3)
+    : [];
 
   return (
     <>
@@ -98,48 +95,16 @@ export default function NewsDetailPage() {
               ) : (
                 <>
                   <h1>Couldn’t load the article.</h1>
-                  <button type="button" className="detail-hero__back-btn" onClick={() => setAttempt(attempt + 1)}>Try again</button>
+                  <div className="news-detail__recovery">
+                    <button type="button" onClick={() => setAttempt(value => value + 1)}>Try again</button>
+                    <Link href="/contact">Contact support</Link>
+                  </div>
                 </>
               )}
             </div>
           ) : (
             <div className="news-detail__layout">
-              <article className="news-detail__article">
-                <div className="news-detail__image">
-                  {image && <Image src={image} alt="" fill unoptimized className="news-detail__photo" />}
-                  <span className="news-detail__badge">{article.category}</span>
-                </div>
-                <div className="news-detail__body">
-                  <div className="news-detail__meta">
-                    {date && <>
-                      <span className="news-detail__date"><Calendar size={12} aria-hidden="true" />&nbsp;{date}</span>
-                      <span className="news-detail__dot" />
-                    </>}
-                    <span className="news-detail__author-chip"><UserRound size={12} aria-hidden="true" />&nbsp;{article.author || "PAGE National"}</span>
-                  </div>
-                  <h1 className="news-detail__title article-title">{article.title}</h1>
-                  {article.excerpt && <p className="news-detail__excerpt">{article.excerpt}</p>}
-                  <div className="news-detail__divider" />
-
-                  <div className="news-detail__content article-body">
-                    {renderPostBody(article.content_html)}
-                  </div>
-                  {attachments.length > 0 && (
-                    <section className="news-detail__content" aria-labelledby="supporting-files">
-                      <h2 id="supporting-files">Supporting files</h2>
-                      <ul>
-                        {attachments.map(file => (
-                          <li key={file.id}>
-                            <a href={file.href} target="_blank" rel="noopener noreferrer">
-                              {file.file_name} <ExternalLink size={13} aria-hidden="true" />
-                            </a>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  )}
-                </div>
-              </article>
+              <NewsArticle article={article} />
 
               <aside className="news-detail__sidebar">
                 {relatedPosts.length > 0 && (
@@ -148,7 +113,7 @@ export default function NewsDetailPage() {
                       <h2 className="news-sidebar-card__title">Related articles</h2>
                     </div>
                     {relatedPosts.map(item => (
-                      <Link key={item.id} href={`/news/${item.id}`} className="news-sidebar-related__item">
+                      <Link key={item.id} href={`/news/${encodeURIComponent(item.id)}`} className="news-sidebar-related__item">
                         <div className="news-sidebar-related__thumb" />
                         <div>
                           <p className="news-sidebar-related__title">{item.title}</p>

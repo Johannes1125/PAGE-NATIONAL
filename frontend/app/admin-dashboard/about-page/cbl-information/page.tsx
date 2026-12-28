@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { motion } from "framer-motion";
 import AdminSidebarLayout from "../../components/AdminSidebarLayout";
+import AdminTypewriterLoader from "../../../lib/admin-loader/AdminTypewriterLoader";
 import { api, type PaginatedResponse } from "../../../lib/api-client";
 import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
@@ -545,7 +546,7 @@ export default function CblInformationManagement() {
           {loadError ? <div role="alert">
             <p>{loadError}</p>
             <button type="button" onClick={() => { setLoadError(""); setIsLoading(true); setLoadAttempt((value) => value + 1); }}>Try again</button>
-          </div> : <Loader2 className="animate-spin" size={40} style={{ color: T.blue }} />}
+          </div> : <AdminTypewriterLoader label="Loading CBL information..." />}
         </div>
       </AdminSidebarLayout>
     );

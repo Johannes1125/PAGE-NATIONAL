@@ -13,6 +13,7 @@ import {
   Archive,
 } from "lucide-react";
 import AdminSidebarLayout from "../../components/AdminSidebarLayout";
+import AdminTypewriterLoader from "../../../lib/admin-loader/AdminTypewriterLoader";
 import { api, PaginatedResponse, PaginationMeta } from "../../../lib/api-client";
 import Pagination from "../components/Pagination";
 import { gooeyToast } from "goey-toast";
@@ -255,9 +256,7 @@ export default function NationalOfficersManagement() {
         eyebrow="Content Manager"
         seniorFriendlyHeader={true}
       >
-        <div style={{ display: "flex", justifyContent: "center", padding: "80px" }}>
-          <Loader2 className="animate-spin" size={32} />
-        </div>
+        <AdminTypewriterLoader label="Loading national officers..." />
       </AdminSidebarLayout>
     );
   }

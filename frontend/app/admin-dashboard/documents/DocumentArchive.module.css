@@ -32,16 +32,15 @@
 .tools, .selection, .pager, .dialogActions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
 .tools { padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
 .search, .date { display: flex; align-items: center; gap: 10px; min-height: 42px; min-width: 0; color: var(--muted); }
-.search { flex: 1 1 205px; padding: 0 10px; }
+.search { flex: 1 1 205px; padding: 0 10px; border: 1px solid var(--admin-control-border); border-radius: 7px; }
 .search svg { flex-shrink: 0; }
 .search input { min-width: 0; width: 100%; height: 42px; color: var(--ink); font-size: .95rem; }
 .search input::placeholder { color: var(--muted); }
-.date { padding-inline: 12px 4px; border-left: 1px solid var(--line); font-size: .82rem; }
-.date input { color: var(--ink); min-height: 40px; font-size: .88rem; }
-.sort { color: var(--ink); min-height: 40px; font-size: .88rem; }
+.date { flex-wrap: wrap; font-size: .875rem; }
+.date input, .sort { color: var(--ink); min-height: 42px; max-width: 100%; padding-inline: 8px; font-size: .875rem; border: 1px solid var(--admin-control-border); border-radius: 7px; }
 .selection { min-height: 56px; padding: 8px 2px; font-size: .82rem; }
 .selection label { display: inline-flex; align-items: center; gap: 9px; min-height: 36px; cursor: pointer; }
-.page input[type="checkbox"] { width: 18px; height: 18px; accent-color: #174859; cursor: pointer; }
+.page input[type="checkbox"] { width: 24px; height: 24px; accent-color: #174859; cursor: pointer; }
 .linkButton { min-height: 38px; font-size: .85rem; color: #1e538e; text-decoration: underline; text-underline-offset: 3px; }
 .selection .primary { margin-left: auto; }
 
@@ -58,19 +57,19 @@
 .card[data-type="Conference paper"] { --binding: #6b4c75; --wash: #f2ebf4; }
 .card[data-selected="true"] { outline: 2px solid var(--binding); outline-offset: -1px; background: var(--wash); }
 .cardHead, .cardFoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.kind { font-size: .73rem; font-weight: 600; line-height: 1.4; letter-spacing: .055em; text-transform: uppercase; color: var(--binding, #326252); }
+.kind { font-size: .875rem; font-weight: 600; line-height: 1.4; color: var(--binding, #326252); }
 .card h3 { margin: 15px 0 5px; color: #182e43; font-size: clamp(1.18rem, 1.5vw, 1.46rem); font-weight: 600; line-height: 1.2; letter-spacing: -.022em; overflow-wrap: anywhere; }
-.card h3 button { text-align: left; }
+.card h3 button { text-align: left; min-height: 24px; text-decoration: underline; text-underline-offset: 3px; }
 .card h3 button:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .author, .file { color: var(--muted); font-size: .85rem; line-height: 1.45; overflow-wrap: anywhere; }
-.file { margin: 10px 0 18px; font-size: .78rem; font-variant-numeric: tabular-nums; }
+.file { margin: 10px 0 18px; font-size: .875rem; font-variant-numeric: tabular-nums; }
 .cardFoot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
 .cardFoot div { display: grid; gap: 2px; font-size: .82rem; }
-.cardFoot small { color: var(--muted); font-size: .74rem; }
+.cardFoot small { color: var(--muted); font-size: .875rem; }
 
 .back, .restore, .primary, .pager button {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px;
-  padding: 7px 12px; border: 1px solid #c3d2d8; border-radius: 7px; background: #fff;
+  padding: 7px 12px; border: 1px solid var(--admin-control-border, #728398); border-radius: 7px; background: #fff;
   color: #183e52; font-size: .85rem; font-weight: 600;
 }
 .primary { background: #193e4e; border-color: #193e4e; color: #fff; }
@@ -106,8 +105,7 @@
   .page { padding: 16px; }
   .cards { grid-template-columns: 1fr; gap: 12px; }
   .tools { display: grid; gap: 4px; padding: 6px 12px; }
-  .search, .date { padding: 0; }
-  .date { border: 0; border-top: 1px solid var(--line); justify-content: space-between; }
+  .date { justify-content: space-between; }
   .search input, .date input { font-size: 1rem; }
   .heading { display: block; }
   .heading p { margin-top: 4px; }

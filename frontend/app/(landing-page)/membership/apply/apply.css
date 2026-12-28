@@ -378,7 +378,7 @@
 /* ── Category selection cards ─────────────────────────────── */
 .af-category-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   gap: 20px;
   max-width: 1060px;
   margin: 0 auto;
@@ -390,7 +390,6 @@
   border: 1px solid var(--af-border-light);
   border-radius: 16px;
   padding: 28px 24px;
-  cursor: pointer;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -398,6 +397,7 @@
   position: relative;
   overflow: hidden;
   box-shadow: 0 2px 8px rgba(8, 23, 52, 0.04);
+  overflow-wrap: anywhere;
 }
 
 .af-category::before {
@@ -439,22 +439,24 @@
 }
 
 .af-category__desc {
-  font-size: 13.5px;
-  color: var(--af-ink-60);
+  font-size: var(--public-label-size);
+  color: var(--public-text-secondary);
   line-height: 1.6;
   margin: 0 0 20px;
   flex-grow: 1;
   min-height: 60px;
+  overflow-wrap: anywhere;
 }
 
 .af-category__price-label {
-  font-size: 10px;
+  font-size: var(--public-label-size);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 1.2px;
-  color: var(--af-ink-30);
+  color: var(--public-text-secondary);
   display: block;
   margin-bottom: 4px;
+  overflow-wrap: anywhere;
 }
 
 .af-category--featured {
@@ -470,14 +472,14 @@
   color: rgba(255, 255, 255, 0.68);
 }
 .af-category--featured .af-category__price-label {
-  color: rgba(255, 255, 255, 0.42);
+  color: #e2e8f0;
 }
 .af-category--featured .af-category__price-value {
   color: var(--af-gold-lt);
 }
 .af-category--featured .af-category__cta {
   background: var(--af-gold);
-  color: #fff;
+  color: var(--af-navy);
 }
 .af-category--featured .af-category__cta:hover {
   background: #bf9b0c;
@@ -500,7 +502,7 @@
 .af-category__cta {
   width: 100%;
   padding: 11px 18px;
-  font-size: 12.5px;
+  font-size: var(--public-label-size);
   font-weight: 700;
   letter-spacing: 0.4px;
   text-transform: uppercase;
@@ -515,9 +517,16 @@
   gap: 8px;
   transition: background 0.2s;
   font-family: var(--sans);
+  min-height: var(--public-control-size);
 }
 .af-category--life .af-category__cta {
   background: var(--af-gold);
+  color: var(--af-navy);
+}
+.af-category__cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 .af-category__cta:hover {
   filter: brightness(1.1);

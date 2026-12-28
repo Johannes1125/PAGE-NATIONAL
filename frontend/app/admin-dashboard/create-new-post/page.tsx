@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Image from "next/image";
 import {
   CalendarClock, ChevronDown, Clock3, Eye, FileText, Globe2, History,
@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { gooeyToast } from "goey-toast";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
+import { getPostStatusLabel } from "../audit-log/post-directory";
 import { api } from "../../lib/api-client";
 import { renderPostBody } from "../../lib/post-body";
 import PostEditor from "./PostEditor";
@@ -16,8 +17,8 @@ import PostFile from "./PostFile";
 import styles from "./post.module.css";
 
 const publishing = {
-  published: { label: "Publish now", action: "Publish post", icon: Globe2, success: "Post published." },
-  pending: { label: "Review queue", action: "Send for review", icon: ListChecks, success: "Post sent for review." },
+  published: { label: "Publish now", action: "Publish post", icon: Globe2, success: "Post published in News." },
+  pending: { label: "Send for review", action: "Send for review", icon: ListChecks, success: "Post sent for review." },
   later: { label: "Plan for later", action: "Save dated draft", icon: CalendarClock, success: "Draft saved with a planned date." },
 };
 type Mode = keyof typeof publishing;
@@ -51,10 +52,10 @@ function RecentPosts() {
 
   return (
     <details className={styles.recent}>
-      <summary><History size={18} /> Recent submissions <ChevronDown size={17} /></summary>
+      <summary><History size={18} /> Recent posts <ChevronDown size={17} /></summary>
       {failed ? (
         <p>Couldn’t load posts. <button type="button" onClick={() => { setFailed(false); setAttempt(attempt + 1); }}>Try again</button></p>
-      ) : !posts ? <p>Loading submissions…</p> : !posts.length ? <p>No submissions yet.</p> : (
+      ) : !posts ? <p>Loading posts…</p> : !posts.length ? <p>No posts yet.</p> : (
         <>
           <p>{posts.filter(p => p.status === "published").length} published · {posts.filter(p => p.status === "draft").length} drafts</p>
           {posts.slice(0, 4).map(post => {
@@ -63,7 +64,7 @@ function RecentPosts() {
             return (
               <article key={post.id}>
                 <strong>{post.title}</strong>
-                <span>{post.status}{date && " · " + (planned ? "Planned for " : "") + new Date(date).toLocaleDateString("en-PH", { dateStyle: "medium", timeZone: "Asia/Manila" })}</span>
+                <span>{getPostStatusLabel(post.status)}{date && " · " + (planned ? "Planned for " : "") + new Date(date).toLocaleDateString("en-PH", { dateStyle: "medium", timeZone: "Asia/Manila" })}</span>
               </article>
             );
           })}
@@ -103,12 +104,15 @@ export default function CreateNewPostPage() {
   const author = useSyncExternalStore(subscribeToAccount, accountName, () => "Admin");
   const [category, setCategory] = useState("article");
   const [mode, setMode] = useState<Mode>("published");
+  const [imageAlt, setImageAlt] = useState("");
+  const [checkingImage, setCheckingImage] = useState(false);
   const { file: featured, url: featuredUrl, choose: setFeatured } = useAttachment();
   const { file: supporting, url: supportingUrl, choose: setSupporting } = useAttachment();
   const [title, setTitle] = useState("");
   const [excerpt, setExcerpt] = useState("");
   const [words, setWords] = useState(0);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const invalidField = useRef<Field | undefined>(undefined);
   const [saving, setSaving] = useState<"draft" | "submit" | null>(null);
   const [submissionError, setSubmissionError] = useState("");
   const submitting = useRef(false);
@@ -118,25 +122,33 @@ export default function CreateNewPostPage() {
   const editor = useRef<HTMLDivElement>(null);
   const { icon: PublishIcon, action } = publishing[mode];
 
+  useLayoutEffect(() => {
+    if (!invalidField.current) return;
+    const field = document.getElementById(invalidField.current);
+    invalidField.current = undefined;
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center" });
+  }, [errors]);
+
   // Keep header content stable across the shared layout's context updates.
   const actions = useMemo(() => (
-    <div className={styles.actions}>
-      <button type="submit" form="post-form" value="preview" disabled={!!saving}>
-        <Eye size={17} /> Preview
+    <div className={`${styles.actions} admin-records`}>
+      <button type="submit" form="post-form" value="preview" disabled={!!saving || checkingImage}>
+        <Eye size={17} /> Preview post
       </button>
       {mode !== "later" && (
-        <button type="submit" form="post-form" value="draft" disabled={!!saving}>
+        <button type="submit" form="post-form" value="draft" disabled={!!saving || checkingImage}>
           {saving === "draft" ? <Loader2 className="animate-spin" size={17} /> : <Save size={17} />}
           {saving === "draft" ? "Saving…" : "Save draft"}
         </button>
       )}
-      <button className={styles.primary} type="submit" form="post-form" value="submit" disabled={!!saving}>
+      <button className={styles.primary} type="submit" form="post-form" value="submit" disabled={!!saving || checkingImage}>
         {saving === "submit" ? <Loader2 className="animate-spin" size={17} />
           : mode === "later" ? <CalendarClock size={17} /> : <Send size={16} />}
         {saving === "submit" ? "Submitting…" : action}
       </button>
     </div>
-  ), [saving, mode, action]);
+  ), [saving, checkingImage, mode, action]);
 
   function openPreview(type: NonNullable<typeof preview>["type"]) {
     setPreview({ type, body: type === "post" ? editor.current?.innerHTML || "" : "" });
@@ -150,7 +162,7 @@ export default function CreateNewPostPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting.current) return;
+    if (submitting.current || checkingImage) return;
     const intent = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value;
     if (!intent) return;
     if (intent === "preview") {
@@ -171,14 +183,10 @@ export default function CreateNewPostPage() {
       if (!featured) invalid.featured = "Choose a featured image.";
     }
     if (mode === "later" && !(Date.parse(planned) > Date.now())) invalid.planned = "Choose a future date and time.";
+    const firstInvalid = (Object.keys(invalid) as Field[])[0];
+    invalidField.current = firstInvalid;
     setErrors(invalid);
-    const first = Object.keys(invalid)[0];
-    if (first) {
-      const field = document.getElementById(first);
-      field?.focus({ preventScroll: true });
-      field?.scrollIntoView({ block: "center" });
-      return;
-    }
+    if (firstInvalid) return;
 
     const payload = new FormData();
     payload.set("title", title.trim());
@@ -190,6 +198,7 @@ export default function CreateNewPostPage() {
     if (team) payload.set("assigned_members", team);
     if (mode === "later") payload.set("scheduled_at", new Date(planned).toISOString());
     if (featured) payload.set("featured_image", featured);
+    if (featured && imageAlt.trim()) payload.set("featured_image_alt", imageAlt.trim());
     if (supporting) payload.set("supporting_file", supporting);
 
     submitting.current = true;
@@ -205,6 +214,7 @@ export default function CreateNewPostPage() {
       setExcerpt("");
       setWords(0);
       setFeatured(null);
+      setImageAlt("");
       setSupporting(null);
       setMode("published");
       setCategory("article");
@@ -221,9 +231,9 @@ export default function CreateNewPostPage() {
   const image = preview?.type === "supporting" ? supportingUrl : featuredUrl;
   return (
     <AdminSidebarLayout pageClassName="cnp-page" mainClassName={`cnp-main ${styles.main}`}
-      title="Create new post" subtitle="Write and publish news for PAGE National."
+      title="Create post" subtitle="Published posts appear in News on the public site."
       headerActions={actions} centerHeaderActions>
-      <form id="post-form" className={styles.workspace} key={revision} noValidate onSubmit={submit}
+      <form id="post-form" className={`${styles.workspace} admin-records`} key={revision} noValidate onSubmit={submit}
         inert={!!saving} aria-busy={!!saving}>
         <div className={styles.layout}>
           <section className={styles.panel} aria-labelledby="content-title">
@@ -254,12 +264,12 @@ export default function CreateNewPostPage() {
                   <span className={styles.count}>{excerpt.length} / 500</span>
                 </div>
                 <textarea id="excerpt" maxLength={500} rows={3} value={excerpt}
-                  placeholder="Write a short summary for the news feed…"
-                  aria-invalid={!!errors.excerpt} aria-describedby={errors.excerpt && "excerpt-error"}
+                  placeholder="Write a short summary of the post…"
+                  aria-required={mode !== "later"} aria-invalid={!!errors.excerpt} aria-describedby={errors.excerpt && "excerpt-error"}
                   onChange={event => { setExcerpt(event.target.value); clearError("excerpt"); }} />
                 {errors.excerpt && <p className={styles.error} id="excerpt-error">{errors.excerpt}</p>}
               </div>
-              <PostEditor editor={editor} error={errors.body} onChange={count => { setWords(count); clearError("body"); }} />
+              <PostEditor editor={editor} required={mode !== "later"} error={errors.body} onChange={count => { setWords(count); clearError("body"); }} />
               <PostFile file={supporting} imageUrl={supportingUrl} onChange={setSupporting} onPreview={() => openPreview("supporting")} />
             </div>
           </section>
@@ -284,11 +294,11 @@ export default function CreateNewPostPage() {
                   </div>
                 </div>
                 <div className={styles.field}>
-                  <label className={styles.label} htmlFor="team">Assigned members <span aria-hidden="true">*</span></label>
+                  <label className={styles.label} htmlFor="team">Assigned team <span aria-hidden="true">*</span></label>
                   <div className={styles.select}>
                     <Users size={17} />
                     <select name="team" id="team" defaultValue="" onChange={() => clearError("team")}
-                      aria-invalid={!!errors.team} aria-describedby={errors.team && "team-error"}>
+                      aria-required={mode !== "later"} aria-invalid={!!errors.team} aria-describedby={errors.team && "team-error"}>
                       <option value="">Select a team</option>
                       <option value="board-a">Editorial Board A</option>
                       <option value="board-b">Editorial Board B</option>
@@ -302,17 +312,21 @@ export default function CreateNewPostPage() {
                   <label className={styles.label} htmlFor="publish-mode">Publishing</label>
                   <div className={styles.select}>
                     <PublishIcon size={17} />
-                    <select id="publish-mode" value={mode} onChange={event => { setMode(event.target.value as Mode); clearError("planned"); }}>
+                    <select id="publish-mode" value={mode} aria-describedby={mode === "pending" ? "review-help" : undefined}
+                      onChange={event => { setMode(event.target.value as Mode); clearError("planned"); }}>
                       {Object.entries(publishing).map(([value, option]) => <option key={value} value={value}>{option.label}</option>)}
                     </select>
                     <ChevronDown size={16} />
                   </div>
+                  {mode === "pending" && (
+                    <p id="review-help" className={styles.note}>Reviewers will find this post in <strong>Approve posts</strong>. It stays private until approved.</p>
+                  )}
                 </div>
                 {mode === "later" && (
                   <div className={styles.field}>
                     <label className={styles.label} htmlFor="planned">Planned date and time</label>
                     <input id="planned" name="planned" type="datetime-local" onChange={() => clearError("planned")}
-                      aria-invalid={!!errors.planned} aria-describedby="planned-help" />
+                      required aria-invalid={!!errors.planned} aria-describedby="planned-help" />
                     <p id="planned-help" className={errors.planned ? styles.error : styles.note}>
                       {errors.planned || "Saves a draft with your local date and time. You’ll need to publish it manually."}
                     </p>
@@ -325,22 +339,30 @@ export default function CreateNewPostPage() {
               <div className={styles.heading}>
                 <h2 id="image-title"><ImageIcon size={20} /> Featured image <span aria-hidden="true">*</span></h2>
               </div>
-              <PostFile featured file={featured} imageUrl={featuredUrl} error={errors.featured}
-                onChange={file => { setFeatured(file); clearError("featured"); }} onPreview={() => openPreview("featured")} />
+              <PostFile featured file={featured} alt={imageAlt} onChecking={setCheckingImage} imageUrl={featuredUrl} error={errors.featured}
+                onChange={file => { setFeatured(file); setImageAlt(""); clearError("featured"); }} onPreview={() => openPreview("featured")} />
+              {featured && <div className={styles.fields}>
+                <label className={styles.field}>
+                  <span className={styles.label}>Image alt text</span>
+                  <textarea rows={3} maxLength={255} value={imageAlt} aria-describedby="alt-help"
+                    onChange={event => setImageAlt(event.target.value)} />
+                  <span className={styles.fileHelp} id="alt-help">Describe what the image adds for readers who cannot see it. Leave blank for decorative images.</span>
+                </label>
+              </div>}
             </section>
             <RecentPosts />
           </aside>
         </div>
       </form>
 
-      <dialog ref={dialog} className={styles.dialog} aria-labelledby="preview-title"
+      <dialog ref={dialog} className={`${styles.dialog} admin-records`} aria-labelledby="preview-title"
         onClose={() => setPreview(null)} onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
         <div>
           <div className={styles.heading}>
             <h2 id="preview-title">{preview?.type === "post" ? "Post preview" : "Image preview"}</h2>
             <button type="button" aria-label="Close preview" onClick={() => dialog.current?.close()}><X size={20} /></button>
           </div>
-          {preview && image && <div className={styles.previewImage}><Image src={image} alt="Selected image" fill unoptimized /></div>}
+          {preview && image && <div className={styles.previewImage}><Image src={image} alt={preview.type === "supporting" ? "Supporting image" : imageAlt} fill unoptimized /></div>}
           {preview?.type === "post" && (
             <article>
               <span>{category} · {author}</span>

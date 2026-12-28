@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { listActivities } from "./activities/catalog";
+import { listLandingEvents, type PublishedConvention } from "./activities/catalog";
 import { api } from "../lib/api-client";
 import { postDate, postExcerpt, postFeaturedImage, type PublicPost } from "../lib/public-post";
 import "./(home)/home-page.css";
@@ -313,18 +313,9 @@ function MembershipSection() {
   );
 }
 
-type LandingEvent = {
-  id: string | number;
-  title: string;
-  start_date?: string | null;
-  event_date?: string | null;
-  venue?: string | null;
-  location?: string | null;
-};
-
 function NewsEventsSection() {
   const [posts, setPosts] = useState<PublicPost[]>([]);
-  const [events, setEvents] = useState<LandingEvent[]>([]);
+  const [events, setEvents] = useState<ReturnType<typeof listLandingEvents>>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -333,7 +324,7 @@ function NewsEventsSection() {
       try {
         const [postsRes, conventionsRes] = await Promise.allSettled([
           api.get<{ success: boolean; posts: PublicPost[] }>("/public/posts"),
-          api.get<{ success: boolean; data?: LandingEvent[] }>("/conventions/public")
+          api.get<{ success: boolean; data?: PublishedConvention[] }>("/conventions/public")
         ]);
 
         if (mounted) {
@@ -341,11 +332,8 @@ function NewsEventsSection() {
             setPosts(postsRes.value.posts.slice(0, 3));
           }
 
-          const combinedEvents: LandingEvent[] = [...listActivities().activities];
-          if (conventionsRes.status === "fulfilled" && conventionsRes.value?.data && Array.isArray(conventionsRes.value.data)) {
-            combinedEvents.push(...conventionsRes.value.data);
-          }
-          setEvents(combinedEvents.slice(0, 3));
+          const conventions = conventionsRes.status === "fulfilled" ? conventionsRes.value.data : undefined;
+          setEvents(listLandingEvents(Array.isArray(conventions) ? conventions : []));
         }
       } catch (err) {
         console.error("Error loading news/events for landing page:", err);
@@ -382,14 +370,14 @@ function NewsEventsSection() {
                   <article key={post.id} className="news-item">
                     <div className="news-image">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={img} alt={post.title} />
+                      <img src={img} alt={post.featured_image_alt ?? ""} />
                     </div>
                     <div className="news-content">
-                      <h4 className="news-title"><Link href={`/news/${post.id}`}>{post.title}</Link></h4>
+                      <h4 className="news-title"><Link href={`/news/${encodeURIComponent(post.id)}`}>{post.title}</Link></h4>
                       <p className="news-excerpt">
                         {postExcerpt(post, 120)}
                       </p>
-                      {formattedDate && <time className="news-date">{formattedDate}</time>}
+                      {formattedDate && <time className="news-date" dateTime={post.published_at ?? post.created_at ?? undefined}>{formattedDate}</time>}
                     </div>
                   </article>
                 );
@@ -418,23 +406,21 @@ function NewsEventsSection() {
               </div>
             ) : events.length > 0 ? (
               events.map((evt) => {
-                const date = evt.start_date || evt.event_date;
-                if (!date) return null;
-                const startDate = new Date(date);
+                const startDate = new Date(`${evt.date}T00:00:00`);
                 const month = startDate.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
                 const day = startDate.getDate().toString().padStart(2, "0");
                 const year = startDate.getFullYear();
                 return (
-                  <article key={evt.id} className="event-item">
-                    <div className="event-date">
+                  <article key={evt.href} className="event-item">
+                    <time className="event-date" dateTime={evt.date}>
                       <span className="event-month">{month}</span>
                       <span className="event-day">{day}</span>
                       <span className="event-year">{year}</span>
-                    </div>
+                    </time>
                     <div className="event-content">
-                      <h4 className="event-title">{evt.title}</h4>
+                      <h4 className="event-title"><Link href={evt.href}>{evt.title}</Link></h4>
                       <p className="event-meta">
-                        {evt.venue || evt.location || "Online"}
+                        {evt.venue || "Online"}
                       </p>
                     </div>
                     <CalendarIcon />

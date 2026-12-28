@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
 import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
+import { adminDate, eventTimestamp, relativeEventTime } from "../admin-dates";
 import { api } from "../../lib/api-client";
 import "./recent-activity.css";
 
@@ -31,7 +32,6 @@ type RecentActivityItem = {
   title: string;
   actor: string;
   role: string;
-  timestamp: string;
   rawDate: string | null;
   source: "system" | "activity";
 };
@@ -42,7 +42,6 @@ type RawRecentActivity = {
   userName?: string;
   role?: string;
   userRole?: string;
-  timestamp?: string;
   rawDate?: string | null;
   created_at?: string | null;
 };
@@ -56,41 +55,12 @@ const FILTERS: { key: ActivityFilter; label: string }[] = [
   { key: "member", label: "Member" },
 ];
 
-function getDateBucketLabel(rawDate: string | null): string {
-  if (!rawDate) return "Recent";
-  const parsed = new Date(rawDate);
-  if (Number.isNaN(parsed.getTime())) return "Recent";
-
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const startOfItem = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate()).getTime();
-  const diffDays = Math.round((startOfToday - startOfItem) / 86_400_000);
-
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-
-  return parsed.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: parsed.getFullYear() !== now.getFullYear() ? "numeric" : undefined,
-  });
-}
-
-function formatFullTimestamp(rawDate: string | null): string | undefined {
-  if (!rawDate) return undefined;
-  const parsed = new Date(rawDate);
-  if (Number.isNaN(parsed.getTime())) return undefined;
-  return parsed.toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
-
 function formatClockTime(rawDate: string | null): string | undefined {
   if (!rawDate) return undefined;
   const parsed = new Date(rawDate);
   if (Number.isNaN(parsed.getTime())) return undefined;
-  return parsed.toLocaleTimeString(undefined, {
+  return parsed.toLocaleTimeString("en-PH", {
+    timeZone: "Asia/Manila",
     hour: "numeric",
     minute: "2-digit",
   });
@@ -108,6 +78,14 @@ function RoleIcon({ role, source }: { role: string; source: "system" | "activity
 }
 
 export default function RecentActivityPage() {
+  const [date, setDate] = useState("");
+  const [truncated, setTruncated] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  const request = useRef(0);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
   const [activities, setActivities] = useState<RecentActivityItem[]>([]);
   const [selectedFilter, setSelectedFilter] = useState<ActivityFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -118,27 +96,24 @@ export default function RecentActivityPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const loadRecentActivities = useCallback(async (mode: "initial" | "refresh" = "initial") => {
-    if (mode === "refresh") {
-      setIsRefreshing(true);
-    } else {
-      setIsLoading(true);
-    }
+  const loadRecentActivities = useCallback(async () => {
+    const current = ++request.current;
+    setIsRefreshing(true);
     setErrorMessage(null);
 
     try {
-      const response = await api.get<{ success: boolean; recentActivities: RawRecentActivity[] }>("/admin/metrics");
+      const response = await api.get<{ success: boolean; recentActivities: RawRecentActivity[]; truncated: boolean }>(
+        date ? "/admin/activity?date=" + encodeURIComponent(date) : "/admin/activity",
+      );
+      if (current !== request.current) return;
       if (!response?.success || !Array.isArray(response.recentActivities)) {
         throw new Error("Recent activity data is unavailable.");
       }
       const recentActivities = response.recentActivities;
 
-      const mappedActivities: RecentActivityItem[] = [...recentActivities]
-        .sort((a, b) => {
-          const aTime = a?.rawDate || a?.created_at || a?.timestamp || "1970-01-01T00:00:00.000Z";
-          const bTime = b?.rawDate || b?.created_at || b?.timestamp || "1970-01-01T00:00:00.000Z";
-          return new Date(bTime).getTime() - new Date(aTime).getTime();
-        })
+      setTruncated(response.truncated);
+      setNow(Date.now());
+      const mappedActivities: RecentActivityItem[] = recentActivities
         .map((act, index) => {
           const role = String(act?.role || act?.userRole || "System");
           const normalizedRole = role.toLowerCase();
@@ -150,7 +125,6 @@ export default function RecentActivityPage() {
             title: act?.action || "System event",
             actor: act?.userName || "System",
             role,
-            timestamp: act?.timestamp || "just now",
             rawDate: act?.rawDate || act?.created_at || null,
             source,
           };
@@ -158,20 +132,29 @@ export default function RecentActivityPage() {
 
       setActivities(mappedActivities);
     } catch (error) {
+      if (current !== request.current) return;
       console.error("Failed to fetch recent activity:", error);
       setErrorMessage("Unable to load recent activity. Check your connection and try again.");
-      if (mode === "initial") {
-        setActivities([]);
-      }
     } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
+      if (current === request.current) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
     }
-  }, []);
+  }, [date]);
 
   useEffect(() => {
-    loadRecentActivities("initial");
+    loadRecentActivities();
+    return () => { request.current++; };
   }, [loadRecentActivities]);
+
+  function changeDate(value: string) {
+    setDate(value);
+    setActivities([]);
+    setTruncated(false);
+    setExpandedId(null);
+    setIsRefreshing(true);
+  }
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -275,7 +258,7 @@ export default function RecentActivityPage() {
   const groupedActivities = useMemo(() => {
     const groups: { label: string; items: RecentActivityItem[] }[] = [];
     for (const item of pagedActivities) {
-      const label = getDateBucketLabel(item.rawDate);
+      const label = adminDate(item.rawDate);
       const lastGroup = groups[groups.length - 1];
       if (lastGroup && lastGroup.label === label) {
         lastGroup.items.push(item);
@@ -312,7 +295,7 @@ export default function RecentActivityPage() {
     return items;
   }, [currentPage, totalPages]);
 
-  const hasActiveFilters = selectedFilter !== "all" || searchQuery.trim().length > 0;
+  const hasActiveFilters = !!date || selectedFilter !== "all" || searchQuery.trim().length > 0;
 
   if (isLoading) {
     return (
@@ -323,7 +306,7 @@ export default function RecentActivityPage() {
         subtitle="Live platform and system events surfaced in one place"
         eyebrow="Monitoring"
       >
-        <AdminTypewriterLoader label="Loading Recent Activity..." />
+        <AdminTypewriterLoader label="Loading recent activity..." />
       </AdminSidebarLayout>
     );
   }
@@ -375,10 +358,14 @@ export default function RecentActivityPage() {
                 )}
               </div>
 
+              <label className="activity-date">Date (PHT)
+                <input type="date" value={date} onChange={event => changeDate(event.target.value)} />
+              </label>
+              {date && <button className="recent-activity-refresh" type="button" onClick={() => changeDate("")}>Clear date</button>}
               <button
                 type="button"
                 className="recent-activity-refresh"
-                onClick={() => loadRecentActivities("refresh")}
+                onClick={() => loadRecentActivities()}
                 disabled={isRefreshing}
               >
                 <RefreshCw
@@ -392,7 +379,7 @@ export default function RecentActivityPage() {
 
             <div
               className="recent-activity-filter-list"
-              role="tablist"
+              role="group"
               aria-label="Filter events by category"
             >
               {FILTERS.map((filter) => {
@@ -401,8 +388,7 @@ export default function RecentActivityPage() {
                   <button
                     key={filter.key}
                     type="button"
-                    role="tab"
-                    aria-selected={isActive}
+                    aria-pressed={isActive}
                     className={`recent-activity-tab ${isActive ? "is-active" : ""}`}
                     onClick={() => setSelectedFilter(filter.key)}
                   >
@@ -414,6 +400,7 @@ export default function RecentActivityPage() {
             </div>
           </div>
 
+          {truncated && <p role="status">Showing the latest {activities.length} events {date ? "on this date" : "across all dates"}. Filters apply to these events.</p>}
           {errorMessage && (
             <div className="recent-activity-alert" role="alert">
               <div className="recent-activity-alert__body">
@@ -423,7 +410,7 @@ export default function RecentActivityPage() {
               <button
                 type="button"
                 className="recent-activity-alert__retry"
-                onClick={() => loadRecentActivities("refresh")}
+                onClick={() => loadRecentActivities()}
                 disabled={isRefreshing}
               >
                 Retry
@@ -454,7 +441,7 @@ export default function RecentActivityPage() {
               </div>
             )}
 
-            {filteredActivities.length === 0 ? (
+            {!activities.length && (errorMessage || isRefreshing) ? null : filteredActivities.length === 0 ? (
               <div className="recent-activity-empty">
                 <div className="recent-activity-empty__icon" aria-hidden="true">
                   <Activity size={22} />
@@ -474,6 +461,7 @@ export default function RecentActivityPage() {
                     type="button"
                     className="recent-activity-empty__reset"
                     onClick={() => {
+                      if (date) changeDate("");
                       setSelectedFilter("all");
                       setSearchQuery("");
                     }}
@@ -491,7 +479,7 @@ export default function RecentActivityPage() {
 
                   <div className="recent-activity-group__rows">
                     {group.items.map((activity) => {
-                      const fullDate = formatFullTimestamp(activity.rawDate);
+                      const fullDate = eventTimestamp(activity.rawDate);
                       const clockTime = formatClockTime(activity.rawDate);
                       const isExpanded = expandedId === activity.id;
 
@@ -541,7 +529,7 @@ export default function RecentActivityPage() {
                                 title={fullDate}
                               >
                                 <Clock size={12} aria-hidden="true" />
-                                <span>{activity.timestamp}</span>
+                                <span>{relativeEventTime(activity.rawDate, now)}</span>
                                 {clockTime && (
                                   <span className="recent-activity-time__clock">{clockTime}</span>
                                 )}
@@ -569,7 +557,7 @@ export default function RecentActivityPage() {
                                 </div>
                                 <div>
                                   <dt>Recorded</dt>
-                                  <dd>{fullDate ?? activity.timestamp}</dd>
+                                  <dd>{fullDate}</dd>
                                 </div>
                                 <div>
                                   <dt>Event ID</dt>

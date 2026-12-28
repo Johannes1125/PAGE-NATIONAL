@@ -1761,29 +1761,6 @@
   transition: transform 0.2s ease-in-out;
 }
 
-/* ─── Loading Skeleton Shimmer ─── */
-@keyframes chapters-shimmer {
-  0%   { background-position: -600px 0; }
-  100% { background-position: 600px 0; }
-}
-
-.chapters-skel {
-  background: linear-gradient(
-    90deg,
-    #e8edf5 0%,
-    #f4f6fa 40%,
-    #eef1f7 60%,
-    #e8edf5 100%
-  );
-  background-size: 1200px 100%;
-  animation: chapters-shimmer 1.6s ease-in-out infinite;
-  border-radius: 8px;
-}
-
-.chapters-skel--circle  { border-radius: 9999px; }
-.chapters-skel--card    { border-radius: 16px; }
-.chapters-skel--sm      { border-radius: 6px; }
-
 /* ─── All Chapters layout and interaction ─── */
 .chapters-index-page {
   --chapters-page-padding: clamp(16px, 3vw, 40px);
@@ -2049,17 +2026,6 @@
 .chapters-directory .chapters-pagination__controls { justify-content: safe center; }
 .chapters-directory .chapters-empty { border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
 
-.chapters-table-skeleton {
-  display: grid;
-  gap: 16px;
-  padding: 20px;
-  border-bottom: 1px solid #edf1f6;
-  grid-template-columns: 2fr 1fr 1fr 1fr 1fr;
-}
-
-.chapters-table-skeleton:last-child { border-bottom: 0; }
-.chapters-table-skeleton:first-child { background: #f6f8fb; border-top: 1px solid var(--registry-border); }
-
 @media (hover: hover) {
   .chapters-table tbody tr:hover { background: #f8faff; }
 
@@ -2143,17 +2109,9 @@
   .chapters-table__action-cell { grid-column: 2; }
   .chapters-directory .chapters-row-action { min-height: 44px; }
   .chapters-directory .chapters-row-action--more { width: 44px; }
-
-  .chapters-table-skeleton {
-    grid-template-columns: 2fr 1fr;
-  }
-
-  .chapters-table-skeleton:first-child,
-  .chapters-table-skeleton > :nth-child(n + 3) { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chapters-index-page .chapters-skel { animation: none; }
   .chapters-index-page .chapters-directory :is(button, .chapters-view-toggle__btn),
   .chapters-index-page .chapters-header-actions button,
   .chapters-actions-menu .chapters-card__dropdown-item {

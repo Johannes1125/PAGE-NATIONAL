@@ -16,6 +16,7 @@ import {
   User,
 } from "lucide-react";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
+import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
 import { api } from "../../lib/api-client";
 import { gooeyToast } from "goey-toast";
 import type { NationalOfficer } from "./types";
@@ -301,9 +302,7 @@ export default function NationalOfficersManagement() {
         eyebrow="Content Manager"
         seniorFriendlyHeader={true}
       >
-        <div style={{ display: "flex", justifyContent: "center", padding: "100px" }}>
-          <Loader2 className="animate-spin" size={48} color="var(--p-blue)" />
-        </div>
+        <AdminTypewriterLoader label="Loading national officers..." />
       </AdminSidebarLayout>
     );
   }

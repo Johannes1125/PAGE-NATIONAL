@@ -6,6 +6,7 @@ export type PublicPost = {
   category: string;
   author: string;
   excerpt: string | null;
+  featured_image_alt?: string | null;
   content_html: string;
   created_at: string | null;
   published_at: string | null;

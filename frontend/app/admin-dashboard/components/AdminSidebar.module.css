@@ -74,6 +74,10 @@
   min-height: 0;
 }
 
+.navbarMobile .inner {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -149,6 +153,45 @@
   cursor: pointer;
 }
 
+.scrollArea {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.navbarMobile .scrollArea {
+  display: block;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scroll-padding-block: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: #6887a6 transparent;
+}
+
+.navbarMobile .scrollArea :focus-visible {
+  scroll-margin-block: 4px;
+}
+
+.scrollCue {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 25px;
+  padding: 3px 12px;
+  visibility: hidden;
+  background: var(--rail-hover);
+  color: var(--rail-text);
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.scrollCue[data-visible] {
+  visibility: visible;
+}
+
 .nav {
   flex: 1;
   min-height: 0;
@@ -157,6 +200,10 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--rail-line) transparent;
+}
+
+.navbarMobile .nav {
+  overflow: visible;
 }
 
 .section + .section {
@@ -210,6 +257,14 @@
   min-height: 40px;
   padding: 8px 10px;
   color: var(--rail-text);
+}
+
+.navbarMobile .footer {
+  padding-bottom: 8px;
+}
+
+.navbarMobile .siteLink {
+  min-height: 44px;
 }
 
 .navIcon {
@@ -513,5 +568,12 @@
 
   .section + .section {
     margin-top: 8px;
+  }
+}
+
+@media (max-height: 420px) {
+  .navbarMobile .brand {
+    min-height: 0;
+    padding-block: max(6px, env(safe-area-inset-top)) 6px;
   }
 }

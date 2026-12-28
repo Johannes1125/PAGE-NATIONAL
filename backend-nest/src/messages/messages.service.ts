@@ -113,7 +113,7 @@ export class MessagesService {
           conversationId: message.conversation_id,
           name: partner?.name ?? 'General User',
           role,
-          subject: message.subject || 'Inquiry',
+          subject: message.subject?.trim() || null,
           lastMessage: message.text,
           timestamp: message.created_at?.toISOString() ?? null,
           unread: unread.has(message.conversation_id),

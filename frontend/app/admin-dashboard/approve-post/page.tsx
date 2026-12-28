@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
@@ -18,27 +18,17 @@ import {
   Search,
 } from "lucide-react";
 import { gooeyToast } from "goey-toast";
-import { Bricolage_Grotesque } from "next/font/google";
+import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
 import { api } from "../../lib/api-client";
-import { externalUrl, renderPostBody } from "../../lib/post-body";
+import { externalUrl } from "../../lib/post-body";
+import type { PublicPost } from "../../lib/public-post";
+import NewsArticle from "../../components/NewsArticle";
+import { adminDate } from "../admin-dates";
 import "./approve-post.css";
-
-const bricolageGrotesque = Bricolage_Grotesque({
-  subsets: ["latin"],
-  weight: "variable",
-  axes: ["opsz"],
-  variable: "--font-bricolage-grotesque",
-  display: "swap",
-});
 
 const PAGE_SIZE = 5;
 const STACKED_LAYOUT = "(max-width: 1100px)";
-
-const dateFormat = new Intl.DateTimeFormat("en-PH", {
-  dateStyle: "medium",
-  timeZone: "Asia/Manila",
-});
 
 const attachmentLabels: Record<string, string> = {
   featured_image: "Featured image",
@@ -46,24 +36,7 @@ const attachmentLabels: Record<string, string> = {
   supporting: "Supporting file",
 };
 
-type Attachment = {
-  id: string | number;
-  file_name: string;
-  file_path: string;
-  file_type: string;
-};
-
-type PendingPost = {
-  reviewVersion: string;
-  id: string | number;
-  title: string;
-  author?: string | null;
-  category?: string | null;
-  created_at: string | null;
-  excerpt?: string | null;
-  content_html?: string | null;
-  attachments?: Attachment[];
-};
+type PendingPost = PublicPost & { status: "pending"; reviewVersion: string };
 
 type Decision = "approve" | "decline";
 type QueueState =
@@ -75,12 +48,6 @@ function categoryOf(post: PendingPost) {
   return post.category?.trim().toLowerCase() || "general";
 }
 
-function dateLabel(value: string | null) {
-  if (!value) return "Date unavailable";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Date unavailable" : dateFormat.format(date);
-}
-
 export default function ApprovePostPage() {
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -88,27 +55,41 @@ export default function ApprovePostPage() {
   const [category, setCategory] = useState("all");
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<PendingPost["id"] | null>(null);
+  const [previewDate, setPreviewDate] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [decision, setDecision] = useState<Decision | null>(null);
   const [feedback, setFeedback] = useState("");
   const [feedbackError, setFeedbackError] = useState("");
-  const [submissionError, setSubmissionError] = useState("");
+  const [submissionError, setSubmissionError] = useState<"failed" | "stale" | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const needsRefresh = submissionError === "stale";
 
   const queueHeadingRef = useRef<HTMLHeadingElement>(null);
   const reviewRef = useRef<HTMLElement>(null);
   const postHeadingRef = useRef<HTMLHeadingElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const feedbackRef = useRef<HTMLTextAreaElement>(null);
+  const dialogRefreshRef = useRef<HTMLButtonElement>(null);
+  const reviewRefreshRef = useRef<HTMLButtonElement>(null);
   const decisionTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const decisionInFlight = useRef(false);
   const postButtonsRef = useRef(new Map<PendingPost["id"], HTMLButtonElement>());
   const focusAfterDecision = useRef<"queue" | "post" | null>(null);
 
   useEffect(() => {
     let active = true;
-    api.get<{ posts: PendingPost[] }>("/posts?status=pending").then(
-      ({ posts }) => {
-        if (active) setQueue({ status: "ready", posts: posts ?? [] });
+    api.get<{ success: boolean; posts: PendingPost[] }>("/posts?status=pending").then(
+      (result) => {
+        if (!active) return;
+        if (result?.success !== true || !Array.isArray(result.posts) || result.posts.some((post) => (
+          post?.status !== "pending" || typeof post.reviewVersion !== "string"
+          || !post.reviewVersion.trim() || !Array.isArray(post.attachments)
+        ))) {
+          setQueue({ status: "error" });
+          return;
+        }
+        setPreviewDate(new Date().toISOString());
+        setQueue({ status: "ready", posts: result.posts });
       },
       () => {
         if (active) setQueue({ status: "error" });
@@ -126,6 +107,13 @@ export default function ApprovePostPage() {
     }
     focusAfterDecision.current = null;
   }, [queue]);
+
+  useLayoutEffect(() => {
+    if (needsRefresh) (decision ? dialogRefreshRef : reviewRefreshRef).current?.focus();
+  }, [decision, needsRefresh]);
+  useLayoutEffect(() => {
+    if (feedbackError) feedbackRef.current?.focus();
+  }, [feedbackError]);
 
   const posts = queue.status === "ready" ? queue.posts : [];
   const categories = Array.from(new Set([
@@ -155,6 +143,10 @@ export default function ApprovePostPage() {
   }
 
   function reloadQueue() {
+    if (decisionInFlight.current) return;
+    dialogRef.current?.close();
+    setDecision(null);
+    setSubmissionError(null);
     setReviewOpen(false);
     setQueue({ status: "loading" });
     setLoadAttempt((attempt) => attempt + 1);
@@ -162,6 +154,7 @@ export default function ApprovePostPage() {
   }
 
   function selectPost(post: PendingPost, fromQueue = false) {
+    setPreviewDate(new Date().toISOString());
     setSelectedId(post.id);
     setReviewOpen(true);
 
@@ -191,11 +184,13 @@ export default function ApprovePostPage() {
   }
 
   function openDecision(nextDecision: Decision, trigger: HTMLButtonElement) {
+    if (needsRefresh || decisionInFlight.current) return;
     decisionTriggerRef.current = trigger;
+    setPreviewDate(new Date().toISOString());
     setDecision(nextDecision);
     setFeedback("");
     setFeedbackError("");
-    setSubmissionError("");
+    setSubmissionError(null);
   }
 
   useEffect(() => {
@@ -203,32 +198,37 @@ export default function ApprovePostPage() {
   }, [decision]);
 
   function closeDecision() {
-    if (isSubmitting) return;
+    if (decisionInFlight.current) return;
     dialogRef.current?.close();
     setDecision(null);
-    decisionTriggerRef.current?.focus();
+    if (!needsRefresh) decisionTriggerRef.current?.focus();
   }
 
   async function submitDecision(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedPost || !decision || isSubmitting) return;
+    if (!selectedPost || !decision || decisionInFlight.current || needsRefresh) return;
 
     const note = feedback.trim();
     if (decision === "decline" && note.length < 5) {
       setFeedbackError("Enter at least 5 characters of feedback.");
-      feedbackRef.current?.focus();
+      if (feedbackError) feedbackRef.current?.focus();
       return;
     }
 
     const post = selectedPost;
+    decisionInFlight.current = true;
     setIsSubmitting(true);
-    setSubmissionError("");
+    setSubmissionError(null);
     try {
       const action = decision === "decline" ? "reject" : "approve";
-      await api.post(`/posts/${post.id}/${action}`, {
+      const result = await api.post(`/posts/${post.id}/${action}`, {
         reviewVersion: post.reviewVersion,
         ...(decision === "decline" && { feedback: note }),
       });
+      if (result?.success !== true) {
+        setSubmissionError("failed");
+        return;
+      }
       const nextPost = filteredPosts[selectedIndex + 1] ?? filteredPosts[selectedIndex - 1];
       const nextIndex = Math.max(0, Math.min(selectedIndex, filteredPosts.length - 2));
       focusAfterDecision.current = nextPost ? "post" : "queue";
@@ -241,27 +241,24 @@ export default function ApprovePostPage() {
 
       gooeyToast.success(decision === "approve" ? "Post approved and published." : "Post declined. Feedback saved.");
     } catch (error) {
-      setSubmissionError(error instanceof Error && "status" in error && error.status === 409
-        ? "This post changed. Close this dialog, refresh the queue, and review the latest version."
-        : decision === "approve"
-        ? "Couldn’t approve the post. Try again."
-        : "Couldn’t decline the post. Your feedback is still here. Try again.");
+      const stale = error instanceof Error && "status" in error && (error.status === 409 || error.status === 404);
+      setSubmissionError(stale ? "stale" : "failed");
     } finally {
+      decisionInFlight.current = false;
       setIsSubmitting(false);
     }
   }
 
-  const postBody = selectedPost?.content_html ? renderPostBody(selectedPost.content_html) : null;
   const isApproval = decision === "approve";
 
   return (
     <AdminSidebarLayout
       pageClassName="approve-page"
-      mainClassName={`approve-main ${bricolageGrotesque.variable}`}
+      mainClassName="approve-main"
       title="Approve posts"
-      subtitle="Review submissions before they appear on the PAGE website."
+      subtitle="Review posts before they’re published."
     >
-      <div className="approve-content">
+      <div className="approve-content admin-records">
         <div
           className="approve-workspace"
           data-review-open={reviewOpen && Boolean(selectedPost)}
@@ -272,7 +269,9 @@ export default function ApprovePostPage() {
               <span className="approve-queue__icon"><Inbox size={21} aria-hidden="true" /></span>
               <h2 id="approve-queue-title" ref={queueHeadingRef} tabIndex={-1}>Review queue</h2>
               {queue.status === "ready" && (
-                <span className="approve-queue__count" aria-label={`${posts.length} pending`}>{posts.length}</span>
+                <span className="approve-queue__count">
+                  {posts.length}<span className="sr-only"> pending {posts.length === 1 ? "post" : "posts"}</span>
+                </span>
               )}
               {posts.length > 0 && (
                 <button type="button" className="approve-queue__refresh" aria-label="Refresh queue" onClick={reloadQueue}>
@@ -285,7 +284,7 @@ export default function ApprovePostPage() {
               <>
                 <div className="approve-filters">
                   <label className="approve-field">
-                    <span className="sr-only">Search by title or author</span>
+                    <span className="sr-only">Search posts by title or author</span>
                     <Search size={17} aria-hidden="true" />
                     <input
                       type="search"
@@ -298,7 +297,7 @@ export default function ApprovePostPage() {
                     />
                   </label>
                   <label className="approve-field approve-field--category">
-                    <span className="sr-only">Filter by category</span>
+                    <span className="sr-only">Filter posts by category</span>
                     <select
                       value={category}
                       onChange={(event) => {
@@ -307,7 +306,9 @@ export default function ApprovePostPage() {
                       }}
                     >
                       <option value="all">All categories</option>
-                      {categories.map((value) => <option key={value} value={value}>{value}</option>)}
+                      {categories.map((value) => (
+                        <option key={value} value={value}>{value.charAt(0).toUpperCase() + value.slice(1)}</option>
+                      ))}
                     </select>
                     <ChevronDown size={16} aria-hidden="true" />
                   </label>
@@ -316,7 +317,7 @@ export default function ApprovePostPage() {
                 <div className="approve-queue__range">
                   <p role="status">
                     {filteredPosts.length
-                      ? `${visibleRange} of ${filteredPosts.length} pending`
+                      ? `${visibleRange} of ${filteredPosts.length} pending ${filteredPosts.length === 1 ? "post" : "posts"}`
                       : "No matching posts"}
                   </p>
                   {totalPages > 1 && (
@@ -342,7 +343,7 @@ export default function ApprovePostPage() {
                   {hasFilters && <button type="button" onClick={resetFilters}>Clear filters</button>}
                 </div>
 
-                <ul className="approve-queue__list">
+                <ul className="approve-queue__list" role="list">
                   {visiblePosts.map((post) => (
                     <li key={post.id}>
                       <button
@@ -360,8 +361,9 @@ export default function ApprovePostPage() {
                         <span className="approve-post-row__title">{post.title}</span>
                         <span className="approve-post-row__metadata">
                           {post.author && <span>{post.author}</span>}
-                          <span>{dateLabel(post.created_at)}</span>
+                          <span>Created · {adminDate(post.created_at)}</span>
                         </span>
+                        <span className="approve-post-row__open">Review full post</span>
                         <ChevronRight size={17} aria-hidden="true" />
                       </button>
                     </li>
@@ -379,11 +381,11 @@ export default function ApprovePostPage() {
                   <button type="button" className="approve-back" onClick={returnToQueue}>
                     <ArrowLeft size={17} aria-hidden="true" /> Back to queue
                   </button>
-                  <span className="approve-review__category"><FileText size={16} aria-hidden="true" /> {categoryOf(selectedPost)}</span>
-                  <nav className="approve-post-nav" aria-label="Browse submissions">
+                  <span className="approve-review__category"><FileText size={16} aria-hidden="true" /> Post preview</span>
+                  <nav className="approve-post-nav" aria-label="Browse pending posts">
                     <button
                       type="button"
-                      aria-label="Previous submission"
+                      aria-label="Previous post"
                       disabled={selectedIndex === 0}
                       onClick={() => navigatePost(selectedIndex - 1)}
                     >
@@ -392,7 +394,7 @@ export default function ApprovePostPage() {
                     <span role="status">{selectedIndex + 1} of {filteredPosts.length}</span>
                     <button
                       type="button"
-                      aria-label="Next submission"
+                      aria-label="Next post"
                       disabled={selectedIndex === filteredPosts.length - 1}
                       onClick={() => navigatePost(selectedIndex + 1)}
                     >
@@ -400,29 +402,28 @@ export default function ApprovePostPage() {
                     </button>
                   </nav>
                 </div>
-                <h2 id="approve-post-title" ref={postHeadingRef} tabIndex={-1}>{selectedPost.title}</h2>
+                <h2 id="approve-post-title" ref={postHeadingRef} tabIndex={-1}>
+                  {selectedPost.title}
+                </h2>
                 <dl className="approve-review__metadata">
-                  <div><dt>Submitted by</dt><dd>{selectedPost.author || "Author unavailable"}</dd></div>
-                  <div><dt>Submitted on</dt><dd>{dateLabel(selectedPost.created_at)}</dd></div>
+                  <div>
+                    <dt>Post created</dt>
+                    <dd>{selectedPost.created_at ? adminDate(selectedPost.created_at, true) : "No creation date saved"}</dd>
+                  </div>
+                  <div><dt>Publication date</dt><dd>Today if approved now</dd></div>
                 </dl>
               </header>
 
               <div className="approve-review__paper">
-                {selectedPost.excerpt?.trim() && (
-                  <section className="approve-review__summary">
-                    <h3>Summary</h3>
-                    <p>{selectedPost.excerpt}</p>
-                  </section>
-                )}
-
-                <section className="approve-review__body">
-                  <h3>Post content</h3>
-                  {postBody ? <div className="approve-prose">{postBody}</div> : <p>No post content was submitted.</p>}
-                </section>
+                <NewsArticle
+                  key={selectedPost.id}
+                  article={{ ...selectedPost, published_at: previewDate }}
+                  preview
+                />
 
                 {Boolean(selectedPost.attachments?.length) && (
                   <section className="approve-review__attachments">
-                    <h3>Attachments <span>{selectedPost.attachments?.length}</span></h3>
+                    <h3>Post attachments <span>{selectedPost.attachments?.length}</span></h3>
                     <ul>
                       {selectedPost.attachments?.map((file) => {
                         const href = externalUrl(file.file_path);
@@ -432,7 +433,7 @@ export default function ApprovePostPage() {
                             <Paperclip size={18} aria-hidden="true" />
                             {href ? (
                               <a href={href} target="_blank" rel="noopener noreferrer">
-                                {file.file_name || label}
+                                <span>{file.file_name || label} · {label}{file.file_type !== "featured_image" && file.file_type !== "supporting" && " · Private"}</span>
                                 <ArrowUpRight size={16} aria-hidden="true" />
                               </a>
                             ) : <span>{file.file_name || label} (link unavailable)</span>}
@@ -445,32 +446,40 @@ export default function ApprovePostPage() {
               </div>
 
               <footer className="approve-review__actions">
-                <span className="approve-review__status">Awaiting review</span>
-                <button
-                  type="button"
-                  className="approve-button"
-                  onClick={(event) => openDecision("decline", event.currentTarget)}
-                >
-                  <MessageSquareText size={17} aria-hidden="true" /> Decline
-                </button>
-                <button
-                  type="button"
-                  className="approve-button approve-button--primary"
-                  onClick={(event) => openDecision("approve", event.currentTarget)}
-                >
-                  <Check size={18} aria-hidden="true" /> Approve and publish
-                </button>
+                {needsRefresh ? (
+                  <button type="button" className="approve-button approve-button--primary" ref={reviewRefreshRef} onClick={reloadQueue}>
+                    <RotateCw size={16} aria-hidden="true" /> Refresh queue to continue
+                  </button>
+                ) : (
+                  <>
+                    <span className="approve-review__status">Publishes immediately on approval</span>
+                    <button
+                      type="button"
+                      className="approve-button"
+                      onClick={(event) => openDecision("decline", event.currentTarget)}
+                    >
+                      <MessageSquareText size={17} aria-hidden="true" /> Decline post
+                    </button>
+                    <button
+                      type="button"
+                      className="approve-button approve-button--primary"
+                      onClick={(event) => openDecision("approve", event.currentTarget)}
+                    >
+                      <Check size={18} aria-hidden="true" /> Approve and publish post
+                    </button>
+                  </>
+                )}
               </footer>
             </article>
           ) : (
             <div className={`approve-state${posts.length ? " approve-state--filtered" : ""}`}>
               {queue.status === "loading" ? (
-                <p role="status"><RotateCw className="approve-spinner" size={19} aria-hidden="true" /> Loading submissions…</p>
+                <AdminTypewriterLoader label="Loading pending posts…" />
               ) : queue.status === "error" ? (
                 <>
                   <span className="approve-state__icon"><AlertCircle size={30} aria-hidden="true" /></span>
-                  <h2 role="alert">Couldn’t load submissions</h2>
-                  <p>Try loading the review queue again.</p>
+                  <h2 role="alert">Couldn’t load pending posts</h2>
+                  <p>Try again to reload the queue. If the problem continues, contact your site administrator.</p>
                   <button type="button" className="approve-button" onClick={reloadQueue}>Try again</button>
                 </>
               ) : posts.length > 0 ? (
@@ -482,8 +491,8 @@ export default function ApprovePostPage() {
               ) : (
                 <>
                   <span className="approve-state__icon"><ClipboardCheck size={31} aria-hidden="true" /></span>
-                  <h2>You’re all caught up</h2>
-                  <p>New submissions will appear here when they’re ready for review.</p>
+                  <h2>No posts to review</h2>
+                  <p>Posts submitted for review will appear here.</p>
                   <button type="button" className="approve-button" onClick={reloadQueue}>
                     <RotateCw size={16} aria-hidden="true" /> Refresh queue
                   </button>
@@ -496,8 +505,7 @@ export default function ApprovePostPage() {
 
       <dialog
         ref={dialogRef}
-        className="approve-dialog"
-        data-decline={decision === "decline"}
+        className="approve-dialog admin-records"
         aria-labelledby="approve-dialog-title"
         aria-describedby="approve-dialog-description"
         onCancel={(event) => {
@@ -507,16 +515,16 @@ export default function ApprovePostPage() {
       >
         {decision && selectedPost && (
           <form onSubmit={submitDecision}>
-            <h2 id="approve-dialog-title">{isApproval ? "Approve and publish?" : "Decline this post?"}</h2>
+            <h2 id="approve-dialog-title">{isApproval ? "Approve and publish this post?" : "Decline this post?"}</h2>
             <p className="approve-dialog__post">{selectedPost.title}</p>
             <p id="approve-dialog-description">
               {isApproval
-                ? "This post will be published immediately on the PAGE website."
-                : "The post will stay off the PAGE website. Your feedback will be saved with the submission."}
+                ? "This post will appear immediately in News on the PAGE website with today’s publication date."
+                : "The post will stay off the public website. Your feedback will be saved with the post."}
             </p>
             {!isApproval && (
               <div className="approve-feedback">
-                <label htmlFor="approve-feedback">Feedback for the author</label>
+                <label htmlFor="approve-feedback">Reason for declining the post</label>
                 <p id="approve-feedback-hint">Enter at least 5 characters.</p>
                 <textarea
                   id="approve-feedback"
@@ -524,7 +532,7 @@ export default function ApprovePostPage() {
                   rows={4}
                   value={feedback}
                   autoFocus
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || needsRefresh}
                   aria-required="true"
                   aria-invalid={Boolean(feedbackError)}
                   aria-describedby={feedbackError ? "approve-feedback-hint approve-feedback-error" : "approve-feedback-hint"}
@@ -536,12 +544,27 @@ export default function ApprovePostPage() {
                 {feedbackError && <p id="approve-feedback-error" className="approve-error" role="alert">{feedbackError}</p>}
               </div>
             )}
-            {submissionError && <p className="approve-error" role="alert">{submissionError}</p>}
+            {needsRefresh && (
+              <p className="approve-error" role="alert">This post changed or was already reviewed. Refresh the queue to continue.</p>
+            )}
+            {submissionError === "failed" && (
+              <p className="approve-error" role="alert">
+                {isApproval ? "Couldn’t approve the post. Try again." : "Couldn’t decline the post. Your feedback is still here. Try again."}
+              </p>
+            )}
             <div className="approve-dialog__actions">
-              <button type="button" className="approve-button" disabled={isSubmitting} onClick={closeDecision}>Cancel</button>
-              <button type="submit" className={`approve-button ${isApproval ? "approve-button--primary" : "approve-button--decline"}`} disabled={isSubmitting}>
-                {isSubmitting ? (isApproval ? "Publishing…" : "Declining…") : (isApproval ? "Approve and publish" : "Decline post")}
+              <button type="button" className="approve-button" disabled={isSubmitting} onClick={closeDecision}>
+                {needsRefresh ? "Close" : "Cancel"}
               </button>
+              {needsRefresh ? (
+                <button type="button" className="approve-button approve-button--primary" ref={dialogRefreshRef} onClick={reloadQueue}>
+                  Refresh queue
+                </button>
+              ) : (
+                <button type="submit" className={`approve-button ${isApproval ? "approve-button--primary" : "approve-button--decline"}`} disabled={isSubmitting}>
+                  {isSubmitting ? (isApproval ? "Publishing…" : "Declining…") : (isApproval ? "Approve and publish post" : "Decline post")}
+                </button>
+              )}
             </div>
           </form>
         )}

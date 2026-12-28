@@ -187,14 +187,14 @@ export default function ConventionArchivesPage() {
             <div className="convention-filters-container">
               <div className="convention-filter-group">
                 <span className="convention-filter-label">Convention Edition</span>
-                <div className="convention-filter-pills" role="tablist" aria-label="Filter by edition">
+                <div className="convention-filter-pills" role="group" aria-label="Filter by edition">
                   {conventionNumbers.map((num) => {
                     const isActive = selectedNum === num;
                     return (
                       <button
                         key={num}
-                        role="tab"
-                        aria-selected={isActive}
+                        type="button"
+                        aria-pressed={isActive}
                         className={`convention-filter-btn${isActive ? " convention-filter-btn--active" : ""}`}
                         onClick={() => handleNumChange(num)}
                       >
@@ -281,7 +281,7 @@ export default function ConventionArchivesPage() {
                           </div>
 
                           <div className="convention-card__footer">
-                            <Link href={`/convention/${c.slug}`} className="convention-card__cta">
+                            <Link href={`/convention/${c.slug}`} className="convention-card__cta" aria-label={`View Convention Archives for the ${c.convention_number} National Convention`}>
                               View Convention Archives <ArrowRightIcon />
                             </Link>
                           </div>

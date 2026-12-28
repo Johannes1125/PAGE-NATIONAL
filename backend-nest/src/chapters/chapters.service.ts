@@ -63,15 +63,16 @@ export class ChaptersService {
   private validateRegion(island_group: string, region: string): void {
     const validGroups = Object.keys(REGIONS_MAP);
     if (!validGroups.includes(island_group)) {
-      throw new BadRequestException(
-        `Invalid island_group "${island_group}". Must be one of: ${validGroups.join(', ')}`,
-      );
+      const message = `Invalid island_group "${island_group}". Must be one of: ${validGroups.join(', ')}`;
+      throw new BadRequestException({
+        message,
+        errors: { island_group: [message] },
+      });
     }
     const validRegions = REGIONS_MAP[island_group];
     if (!validRegions.includes(region)) {
-      throw new BadRequestException(
-        `Region "${region}" does not belong to island group "${island_group}". Valid regions: ${validRegions.join(', ')}`,
-      );
+      const message = `Region "${region}" does not belong to island group "${island_group}". Valid regions: ${validRegions.join(', ')}`;
+      throw new BadRequestException({ message, errors: { region: [message] } });
     }
   }
 
@@ -345,11 +346,13 @@ export class ChaptersService {
     officers?: { name: string; year_joined: number; year_end?: number }[],
   ) {
     if (!officers) return;
-    for (const off of officers) {
+    for (const [index, off] of officers.entries()) {
       if (off.year_end && Number(off.year_end) < Number(off.year_joined)) {
-        throw new BadRequestException(
-          `Officer "${off.name || 'entry'}": Term End (${off.year_end}) cannot be earlier than Term Start (${off.year_joined}).`,
-        );
+        const message = `Officer "${off.name || 'entry'}": Term End (${off.year_end}) cannot be earlier than Term Start (${off.year_joined}).`;
+        throw new BadRequestException({
+          message,
+          errors: { [`officers.${index}.year_end`]: [message] },
+        });
       }
     }
   }
@@ -446,30 +449,35 @@ export class ChaptersService {
         const existing = await this.lockChapter(tx, id);
         const island_group = dto.island_group ?? existing.island_group;
         const region = dto.region ?? existing.region;
-        this.validateRegion(island_group, region);
+        if (
+          island_group !== existing.island_group ||
+          region !== existing.region
+        ) {
+          this.validateRegion(island_group, region);
+        }
         this.validateOfficers(dto.officers);
 
         const slug =
           dto.title && dto.title !== existing.title
             ? await this.ensureUniqueSlug(tx, this.generateSlug(dto.title), id)
-            : existing.slug;
+            : undefined;
         const published =
           dto.publish === true && existing.status !== 'published';
 
         // Replace nested collections only if supplied in the payload
-        if (dto.images !== undefined) {
+        if (dto.images) {
           await tx.chapterImage.deleteMany({ where: { chapter_id: id } });
         }
-        if (dto.documents !== undefined) {
+        if (dto.documents) {
           await tx.chapterDocument.deleteMany({ where: { chapter_id: id } });
         }
-        if (dto.officers !== undefined) {
+        if (dto.officers) {
           await tx.chapterOfficer.deleteMany({ where: { chapter_id: id } });
         }
-        if (dto.activities !== undefined) {
+        if (dto.activities) {
           await tx.chapterActivity.deleteMany({ where: { chapter_id: id } });
         }
-        if (dto.announcements !== undefined) {
+        if (dto.announcements) {
           await tx.chapterAnnouncement.deleteMany({
             where: { chapter_id: id },
           });
@@ -478,18 +486,17 @@ export class ChaptersService {
         const ch = await tx.chapter.update({
           where: { id },
           data: {
-            title: dto.title ?? existing.title,
+            title: dto.title ?? undefined,
             slug,
-            short_description:
-              dto.short_description ?? existing.short_description,
-            island_group,
-            region,
-            overview: dto.overview ?? existing.overview,
-            mission: dto.mission !== undefined ? dto.mission : existing.mission,
-            vision: dto.vision !== undefined ? dto.vision : existing.vision,
+            short_description: dto.short_description ?? undefined,
+            island_group: dto.island_group ?? undefined,
+            region: dto.region ?? undefined,
+            overview: dto.overview ?? undefined,
+            mission: dto.mission,
+            vision: dto.vision,
             updated_by: user.id,
             ...(published && { status: 'published', published_at: new Date() }),
-            ...(dto.images !== undefined && {
+            ...(dto.images && {
               images: {
                 create: dto.images.map((img, idx) => ({
                   file_url: img.file_url,
@@ -498,7 +505,7 @@ export class ChaptersService {
                 })),
               },
             }),
-            ...(dto.documents !== undefined && {
+            ...(dto.documents && {
               documents: {
                 create: dto.documents.map((doc) => ({
                   file_url: doc.file_url,
@@ -507,7 +514,7 @@ export class ChaptersService {
                 })),
               },
             }),
-            ...(dto.officers !== undefined && {
+            ...(dto.officers && {
               officers: {
                 create: dto.officers.map((off, idx) => ({
                   name: off.name,
@@ -519,7 +526,7 @@ export class ChaptersService {
                 })),
               },
             }),
-            ...(dto.activities !== undefined && {
+            ...(dto.activities && {
               activities: {
                 create: dto.activities.map((act) => ({
                   title: act.title,
@@ -529,7 +536,7 @@ export class ChaptersService {
                 })),
               },
             }),
-            ...(dto.announcements !== undefined && {
+            ...(dto.announcements && {
               announcements: {
                 create: dto.announcements.map((ann) => ({
                   title: ann.title,

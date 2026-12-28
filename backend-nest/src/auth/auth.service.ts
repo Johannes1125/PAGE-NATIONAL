@@ -140,6 +140,7 @@ export class AuthService {
         university: university || null,
         position: position || null,
         status: 'active',
+        created_at: new Date(),
       },
     });
 

@@ -1,0 +1,20 @@
+.status {
+  position: fixed;
+  z-index: 12000;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.status span {
+  display: block;
+  padding: 0.625rem 1rem;
+  border: 2px solid white;
+  border-radius: 999px;
+  background: #143152;
+  color: white;
+  font: 600 0.875rem/1.5 var(--font-poppins), sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgb(8 23 52 / 20%);
+}

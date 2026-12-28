@@ -24,9 +24,10 @@ type AdminNotificationsProps = {
 /**
  * Calculates a friendly relative time string from a raw ISO timestamp.
  */
-function formatRelativeTime(isoString?: string): string {
-  if (!isoString) return "just now";
+function formatRelativeTime(isoString: string | null): string {
+  if (!isoString) return "Date not recorded";
   const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "Invalid date";
   const now = new Date();
   const diffMs = now.getTime() - date.getTime();
   if (diffMs < 0) return "just now";
@@ -41,7 +42,8 @@ function formatRelativeTime(isoString?: string): string {
   if (diffHr < 24) return `${diffHr} hour${diffHr > 1 ? "s" : ""} ago`;
   if (diffDays < 30) return `${diffDays} day${diffDays > 1 ? "s" : ""} ago`;
 
-  return date.toLocaleDateString("en-US", {
+  return date.toLocaleDateString("en-PH", {
+    timeZone: "Asia/Manila",
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -305,8 +307,8 @@ export default function AdminNotifications({
   function formatSourceLabel(src?: string) {
     if (!src) return "Activity / Articles";
     const map: Record<string, string> = {
-      "approve-post": "Post Moderation",
-      "create-post": "Post Creation",
+      "approve-post": "Approve posts",
+      "create-post": "Create post",
       "manage-users": "Membership & Users",
       "messages": "Inquiries",
       "overview": "Activity / Articles",
@@ -507,7 +509,9 @@ export default function AdminNotifications({
                             onClick={() => handleOpenItem(item)}
                             disabled={isMutating}
                           >
-                            <span>Go to details</span>
+                            <span>{item.source === "approve-post" || item.source === "create-post"
+                              ? `Go to ${formatSourceLabel(item.source)}`
+                              : "Go to details"}</span>
                             <span className={styles.actionIcon} aria-hidden="true">
                               <ArrowRight size={12} />
                             </span>

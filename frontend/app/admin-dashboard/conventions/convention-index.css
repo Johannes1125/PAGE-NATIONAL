@@ -108,7 +108,7 @@
 .edition-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
 @container (min-width: 640px) { .edition-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (min-width: 1000px) { .edition-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.edition-card, .edition-placeholder {
+.edition-card {
   min-width: 0;
   background: white;
   border: 1px solid var(--line);
@@ -172,10 +172,6 @@
 .edition-state h3 { font: 600 1.55rem/1.25 var(--font-body); }
 .edition-state p { max-width: 52ch; line-height: 1.6; color: var(--muted); }
 .edition-state button { margin-top: 8px; }
-.edition-placeholder { padding: 22px; gap: 16px; min-height: 225px; }
-.edition-placeholder i { display: block; height: 15px; width: 75%; border-radius: 4px; background: #e3ebf2; }
-.edition-placeholder i:first-child { width: 32%; }
-.edition-placeholder i:nth-child(2) { height: 28px; width: 90%; }
 
 @container (max-width: 850px) {
   .edition-table, .edition-table tbody { display: block; }

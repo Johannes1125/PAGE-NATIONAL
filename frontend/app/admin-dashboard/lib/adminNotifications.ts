@@ -18,7 +18,7 @@ export interface AdminNotificationItem {
   href: string;
   isRead: boolean;
   isDeleted: boolean;
-  createdAt: string; // raw ISO timestamp
+  createdAt: string | null;
 }
 
 export interface NotificationsApiResponse {

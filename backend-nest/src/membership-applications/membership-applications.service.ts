@@ -1,3 +1,4 @@
+import { applicationQueue } from './application-queue';
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
@@ -393,6 +394,7 @@ export class MembershipApplicationsService {
 
   async findAll() {
     const records = await this.prisma.membershipApplication.findMany({
+      where: applicationQueue,
       include: { documents: true },
       orderBy: { createdAt: 'desc' },
     });

@@ -1,4 +1,15 @@
-import { Controller, Get, Patch, Delete, Body, Param, Req, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Patch,
+  Delete,
+  Body,
+  Param,
+  Req,
+  UseGuards,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { UsersService } from './users.service';
 import { TokenAuthGuard } from '../auth/token-auth.guard';
@@ -15,8 +26,8 @@ export class UsersController {
 
   @Get()
   @HttpCode(HttpStatus.OK)
-  index() {
-    return this.usersService.index();
+  index(@GetUser() admin: { id: bigint }) {
+    return this.usersService.index(admin.id);
   }
 
   @Patch(':id')
@@ -24,16 +35,29 @@ export class UsersController {
   update(
     @Param('id') id: string,
     @Body() updateUserDto: UpdateUserDto,
-    @GetUser() adminUser: any,
+    @GetUser() adminUser: { id: bigint },
     @Req() req: Request,
   ) {
-    return this.usersService.update(BigInt(id), updateUserDto, adminUser, req.ip || '127.0.0.1');
+    return this.usersService.update(
+      BigInt(id),
+      updateUserDto,
+      adminUser,
+      req.ip || '127.0.0.1',
+    );
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
-  deactivate(@Param('id') id: string, @GetUser() adminUser: any, @Req() req: Request) {
-    return this.usersService.deactivate(BigInt(id), adminUser, req.ip || '127.0.0.1');
+  deactivate(
+    @Param('id') id: string,
+    @GetUser() adminUser: { id: bigint },
+    @Req() req: Request,
+  ) {
+    return this.usersService.deactivate(
+      BigInt(id),
+      adminUser,
+      req.ip || '127.0.0.1',
+    );
   }
 
   @Get(':id/activities')

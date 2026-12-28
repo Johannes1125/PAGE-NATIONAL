@@ -1,7 +1,9 @@
-"use client";
-import { useState, useEffect } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { api } from "../../lib/api-client";
+import {
+  ArrowRight, Award, BookOpen, FileCheck2, Globe2, HandHeart, Handshake,
+  Landmark, Lightbulb, Medal, Scale, ShieldCheck, UsersRound,
+} from "lucide-react";
 import "./about-page.css";
 
 // ── Icon Components ────────────────────────────────────────────────────────
@@ -33,168 +35,88 @@ const StarIcon = () => (
   </svg>
 );
 
-const UsersIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-    <circle cx="9" cy="7" r="4" />
-    <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-  </svg>
-);
-
-const LightbulbIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="9" y1="18" x2="15" y2="18" />
-    <line x1="10" y1="22" x2="14" y2="22" />
-    <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
-  </svg>
-);
-
-const GlobeIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <line x1="2" y1="12" x2="22" y2="12" />
-    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-  </svg>
-);
-
-const HeartIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-  </svg>
-);
-
-const LandmarkIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="2" y1="22" x2="22" y2="22" />
-    <polyline points="12 2 20 7 4 7 12 2" />
-    <rect x="5" y="11" width="3" height="11" />
-    <rect x="10" y="11" width="4" height="11" />
-    <rect x="15" y="11" width="3" height="11" />
-    <line x1="4" y1="11" x2="20" y2="11" />
-  </svg>
-);
-
-const ShieldIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-  </svg>
-);
-
-const BookIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-  </svg>
-);
-
-const FileCheckIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-    <polyline points="14 2 14 8 20 8" />
-    <path d="m9 15 2 2 4-4" />
-  </svg>
-);
-
-const AwardIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="8" r="7" />
-    <polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88" />
-  </svg>
-);
-
-// ── Data ───────────────────────────────────────────────────────────────────
-
 const CORE_VALUES = [
-  { icon: <StarIcon />,      num: "01", title: "Excellence",     desc: "Committed to the highest standards in graduate education, research, and professional development." },
-  { icon: <UsersIcon />,     num: "02", title: "Collaboration",  desc: "Fostering partnerships among institutions, researchers, and professionals to advance shared goals." },
-  { icon: <LightbulbIcon />, num: "03", title: "Innovation",     desc: "Embracing new ideas, methodologies, and technologies to continuously improve graduate education." },
-  { icon: <GlobeIcon />,     num: "04", title: "Global Outlook", desc: "Connecting Philippine graduate education to international standards and global academic communities." },
-  { icon: <HeartIcon />,     num: "05", title: "Integrity",      desc: "Upholding ethical conduct, transparency, and accountability in all organizational activities." },
-  { icon: <CompassIcon />,   num: "06", title: "Service",        desc: "Dedicating our efforts to the advancement of graduate education and national development." },
+  {
+    icon: Medal,
+    title: "Excellence",
+    desc: "We set high standards for graduate education, research, and professional development.",
+  },
+  {
+    icon: Handshake,
+    title: "Collaboration",
+    desc: "We bring institutions, researchers, and professionals together to work toward shared goals.",
+  },
+  {
+    icon: Lightbulb,
+    title: "Innovation",
+    desc: "We explore new ideas, methods, and technologies to improve graduate education.",
+  },
+  {
+    icon: Globe2,
+    title: "Global Outlook",
+    desc: "We promote international standards and connect Philippine educators with peers abroad.",
+  },
+  {
+    icon: Scale,
+    title: "Integrity",
+    desc: "We act ethically, make decisions openly, and take responsibility for our work.",
+  },
+  {
+    icon: HandHeart,
+    title: "Service",
+    desc: "We support graduate education to help advance national development.",
+  },
 ];
 
 const ABOUT_SUBPAGES = [
   {
-    title: "History of PAGE",
-    badge: "60+ Years Legacy",
-    href: "/about/history",
-    desc: "Tracing our journey from foundation in 1962 by graduate school deans to leading nationwide higher education reforms and digital transformation.",
-    cta: "Explore Timeline",
-    icon: <LandmarkIcon />,
+    title: "The association",
+    pages: [
+      {
+        title: "History of PAGE",
+        href: "/about/history",
+        desc: "Trace key milestones since our founding in 1962.",
+        icon: Landmark,
+      },
+      {
+        title: "Officers & Board",
+        href: "/about/officers",
+        desc: "Meet the people who lead PAGE across the Philippines.",
+        icon: UsersRound,
+      },
+      {
+        title: "PAGE Logo",
+        href: "/about/logo",
+        desc: "Discover what the colors and symbols in our seal mean.",
+        icon: Award,
+      },
+    ],
   },
   {
-    title: "Set of Officers",
-    badge: "Leadership Directory",
-    href: "/about/officers",
-    desc: "Meet our dedicated National Officers, Regional Vice Presidents for Luzon, Visayas, & Mindanao, and Board of Directors.",
-    cta: "View Directory",
-    icon: <UsersIcon />,
-  },
-  {
-    title: "Logo Description",
-    badge: "Brand Symbolism",
-    href: "/about/logo",
-    desc: "Discover the heraldic symbolism, colors, and design elements of the official PAGE national emblem.",
-    cta: "Explore Emblem",
-    icon: <ShieldIcon />,
-  },
-  {
-    title: "Constitution & By-Laws",
-    badge: "Governance Framework",
-    href: "/about/cbl",
-    desc: "Read our official constitution, organizational bylaws, membership classifications, and institutional regulations.",
-    cta: "Read Constitution",
-    icon: <BookIcon />,
-  },
-  {
-    title: "SEC Registration",
-    badge: "Legal Standing",
-    href: "/about/sec",
-    desc: "Official Securities and Exchange Commission (SEC) registration status and corporate incorporation details.",
-    cta: "View SEC Info",
-    icon: <FileCheckIcon />,
-  },
-  {
-    title: "BIR Certification",
-    badge: "Tax Accreditation",
-    href: "/about/bir",
-    desc: "Bureau of Internal Revenue (BIR) tax accreditation, official TIN details, and tax-exempt certification.",
-    cta: "View BIR Info",
-    icon: <AwardIcon />,
+    title: "Governance & records",
+    pages: [
+      {
+        title: "Constitution & By-Laws",
+        href: "/about/cbl",
+        desc: "Read the rules that govern PAGE and its membership.",
+        icon: BookOpen,
+      },
+      {
+        title: "SEC Registration",
+        href: "/about/sec",
+        desc: "View our registration and certificate of incorporation.",
+        icon: FileCheck2,
+      },
+      {
+        title: "BIR Certification",
+        href: "/about/bir",
+        desc: "Find our tax details and certificate of tax exemption.",
+        icon: ShieldCheck,
+      },
+    ],
   },
 ];
 
-const normalizeLogoDescription = (content: unknown): string => {
-  if (typeof content === "string") {
-    const trimmed = content.trim();
-    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-      try {
-        const parsed = JSON.parse(trimmed) as { description?: string } | { content?: string };
-        if (parsed && typeof parsed === "object") {
-          if (typeof (parsed as { description?: string }).description === "string") {
-            return (parsed as { description?: string }).description as string;
-          }
-          if (typeof (parsed as { content?: string }).content === "string") {
-            return (parsed as { content?: string }).content as string;
-          }
-        }
-      } catch {
-        return content;
-      }
-    }
-    return content;
-  }
-  if (content && typeof content === "object") {
-    const record = content as { description?: unknown; content?: unknown; text?: unknown };
-    if (typeof record.description === "string") return record.description;
-    if (typeof record.content === "string") return record.content;
-    if (typeof record.text === "string") return record.text;
-  }
-  return "";
-};
-
-// ── About Page Header ──────────────────────────────────────────────────────
 // ── About Page Header ──────────────────────────────────────────────────────
 function AboutHero() {
   return (
@@ -206,16 +128,19 @@ function AboutHero() {
       </div>
 
       <div className="container">
-        <div className="about-hero__breadcrumb">
+        <nav className="about-hero__breadcrumb" aria-label="Breadcrumb">
           <Link href="/" className="about-hero__breadcrumb-link">Home</Link>
-          <span className="about-hero__breadcrumb-sep">/</span>
-          <span className="about-hero__breadcrumb-current">About</span>
-        </div>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">About</span>
+        </nav>
         <h1 className="about-hero__title">About PAGE</h1>
         <div className="about-hero__divider" />
+        <p className="about-hero__name">
+          Philippine Association for Graduate Education Philippines, Inc.
+        </p>
         <p className="about-hero__subtitle">
-          Philippine Association for Graduate Education Philippines, Inc. (PAGE) — Advancing excellence through
-          collaboration, research, and academic leadership since 1962.
+          Since 1962, we’ve helped graduate schools across the Philippines share
+          research and develop academic leaders.
         </p>
       </div>
     </section>
@@ -223,42 +148,36 @@ function AboutHero() {
 }
 
 // ── About Organization ─────────────────────────────────────────────────────
-function AboutOrganization({ description }: { description?: string }) {
+function AboutOrganization() {
   return (
-    <section className="about-org">
-      <div className="container">
-        <div className="about-org__inner">
-          <div className="about-org__text">
-            <h2 className="section-title" style={{ textAlign: "left", margin: "0 0 24px" }}>
-              About the Organization
-            </h2>
-            <p className="about-org__body" style={{ whiteSpace: "pre-line" }}>
-              {description || "The Philippine Association for Graduate Education Philippines, Inc. (PAGE) anchors its organizational identity on driving academic excellence and research innovation across higher education institutions in the Philippines."}
-            </p>
-            <p className="about-org__body">
-              Our mission is to foster excellence in graduate education through collaborative
-              research, professional development, and the dissemination of scholarly knowledge.
-              We work closely with universities, research institutions, and government agencies
-              to ensure that graduate programs meet international standards.
-            </p>
-            <p className="about-org__body">
-              PAGE is committed to supporting graduate students, faculty members, and
-              administrators through conferences, workshops, publications, and networking
-              opportunities that drive meaningful change.
-            </p>
-          </div>
+    <section className="about-org" aria-labelledby="about-org-title">
+      <div className="container about-org__inner">
+        <div className="about-org__text">
+          <h2 id="about-org-title" className="section-title">About the Organization</h2>
+          <p className="about-org__lead">
+            PAGE is a national association of graduate schools working to strengthen
+            teaching and research in the Philippines.
+          </p>
+          <h3>Academic partnerships</h3>
+          <p>
+            We work with universities, research institutions, and government agencies
+            to help graduate programs meet international standards.
+          </p>
+          <h3>Professional development</h3>
+          <p>
+            Graduate students, faculty, and administrators share research and learn
+            from one another through our conferences, workshops, and publications.
+          </p>
+        </div>
 
-          <div className="about-org__visual">
-            <div className="about-org__image-card">
-              <div className="about-org__image-top">
-                <div className="about-org__image-icon">
-                  <img src="/PAGE-favicon.png" alt="PAGE Logo" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
-                </div>
-                <p className="about-org__image-label">Philippine Association<br />for Graduate Education</p>
-                <p className="about-org__image-sub">Est. 1962 · SEC Registered</p>
-              </div>
-            </div>
-          </div>
+        <div className="about-org__seal">
+          <Image src="/PAGE-favicon.png" width={180} height={180} alt="Official PAGE seal" />
+          <p className="about-org__image-label">Philippine Association<br />for Graduate Education</p>
+          <p className="about-org__image-sub">Est. 1962 · SEC Registered</p>
+          <Link href="/about/logo" className="about-org__seal-link">
+            What the seal means
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
         </div>
       </div>
     </section>
@@ -375,58 +294,55 @@ function HistoryPreviewSection() {
 // ── Subpages Hub ──────────────────────────────────────────────────────────
 function SubpagesHub() {
   return (
-    <section className="subpages-hub">
+    <nav className="subpages-hub" aria-labelledby="about-directory">
       <div className="container">
-        <div className="section-header">
-          <h2 className="section-title">Explore PAGE Sub-pages</h2>
-          <p className="section-subtitle">
-            Access detailed pages covering our rich history, leadership directory, logo symbolism, governance bylaws, and compliance documentation.
-          </p>
-        </div>
-
+        <h2 id="about-directory" className="section-title">Explore PAGE Sub-pages</h2>
         <div className="subpages-hub__grid">
-          {ABOUT_SUBPAGES.map((sub) => (
-            <div key={sub.href} className="subpage-card">
-              <div className="subpage-card__header">
-                <div className="subpage-card__icon">{sub.icon}</div>
-                <span className="subpage-card__badge">{sub.badge}</span>
-              </div>
-              <h3 className="subpage-card__title">{sub.title}</h3>
-              <p className="subpage-card__desc">{sub.desc}</p>
-              <Link href={sub.href} className="subpage-card__link">
-                <span>{sub.cta}</span>
-                <ArrowIcon />
-              </Link>
+          {ABOUT_SUBPAGES.map(({ title, pages }) => (
+            <div key={title}>
+              <h3 className="subpages-hub__group">{title}</h3>
+              <ul className="subpages-hub__list">
+                {pages.map(({ href, title, desc, icon: Icon }) => (
+                  <li key={href}>
+                    <Link href={href} className="subpage-link">
+                      <span className="subpage-link__icon" aria-hidden="true">
+                        <Icon size={24} strokeWidth={1.75} />
+                      </span>
+                      <span className="subpage-link__title">{title}</span>
+                      <span className="subpage-link__desc">{desc}</span>
+                      <ArrowRight className="subpage-link__arrow" size={20} aria-hidden="true" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </div>
           ))}
         </div>
       </div>
-    </section>
+    </nav>
   );
 }
 
 // ── Core Values ───────────────────────────────────────────────────────────
 function CoreValues() {
   return (
-    <section className="values">
-      <div className="container">
-        <div className="section-header">
-          <h2 className="section-title">Our Core Values</h2>
-          <p className="section-subtitle">
-            The principles that guide our work and define our commitment to excellence
-            in graduate education.
-          </p>
+    <section className="about-values" aria-labelledby="about-values-title">
+      <div className="container about-values__layout">
+        <div className="about-values__intro">
+          <h2 id="about-values-title" className="section-title">Our Core Values</h2>
+          <p>These six principles guide how we serve graduate schools and educators across the Philippines.</p>
         </div>
-
-        <div className="values__grid">
-          {CORE_VALUES.map(v => (
-            <div key={v.title} className="value-card">
-              <div className="value-card__icon">{v.icon}</div>
-              <h3 className="value-card__title">{v.title}</h3>
-              <p className="value-card__desc">{v.desc}</p>
-            </div>
+        <ul className="about-values__list">
+          {CORE_VALUES.map(({ title, desc, icon: Icon }) => (
+            <li key={title}>
+              <h3>
+                <Icon size={26} strokeWidth={1.75} aria-hidden="true" />
+                {title}
+              </h3>
+              <p>{desc}</p>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
     </section>
   );
@@ -434,28 +350,10 @@ function CoreValues() {
 
 // ── Main Page ──────────────────────────────────────────────────────────────
 export default function AboutPage() {
-  const [logoDescription, setLogoDescription] = useState("");
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        // Fetch logo & description section
-        const descRes = await api.get("/public/about-page/sections/logo_description");
-        if (descRes.success && descRes.data) {
-          setLogoDescription(normalizeLogoDescription(descRes.data.content));
-        }
-      } catch (err) {
-        console.error("Error loading dynamic about page content:", err);
-      }
-    };
-
-    fetchData();
-  }, []);
-
   return (
     <div className="about-main">
       <AboutHero />
-      <AboutOrganization description={logoDescription} />
+      <AboutOrganization />
       <MissionVision />
       <HistoryPreviewSection />
       <SubpagesHub />

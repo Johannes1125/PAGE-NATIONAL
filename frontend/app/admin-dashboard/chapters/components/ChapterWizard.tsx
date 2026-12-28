@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useTransition } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -31,6 +31,20 @@ import {
   WizardAnnouncementEntry,
 } from "../types";
 import { chaptersApi } from "../../../lib/chapters-api";
+import ChapterCover from "../../../components/chapter-cover/ChapterCover";
+import ChapterCoverPreview from "./ChapterCoverPreview";
+import coverStyles from "./ChapterCoverPreview.module.css";
+import { selectChapterCover } from "../utils/select-chapter-cover";
+import {
+  chapterToWizardData,
+  EDIT_SECTIONS,
+  getChapterChanges,
+  getSaveErrors,
+  sectionChanged,
+  wizardToPayload,
+  type ChapterField,
+} from "../utils/chapter-edit";
+import ChapterEditReview from "./ChapterEditReview";
 import "./ChapterWizard.css";
 
 // ── REGIONS_MAP — canonical source, matches ChapterToolbar.tsx ───────────────
@@ -83,103 +97,6 @@ const defaultStep2 = (): WizardStep2 => ({ overview: "", mission: "", vision: ""
 const defaultStep3 = (): WizardStep3 => ({ officers: [] });
 const defaultStep4 = (): WizardStep4 => ({ activities: [], announcements: [] });
 
-// ── Map ChapterFull → WizardFormData (edit mode pre-fill) ────────────────────
-function chapterToWizardData(ch: ChapterFull): WizardFormData {
-  return {
-    step1: {
-      title: ch.title,
-      short_description: ch.short_description,
-      island_group: ch.island_group,
-      region: ch.region,
-      images: ch.images.map((img) => ({
-        file_url: img.file_url,
-        file_name: img.file_name,
-        sort_order: img.sort_order,
-        previewUrl: img.file_url,
-      })),
-      documents: ch.documents.map((doc) => ({
-        file_url: doc.file_url,
-        file_name: doc.file_name,
-        file_type: doc.file_type,
-      })),
-    },
-    step2: {
-      overview: ch.overview,
-      mission: ch.mission ?? "",
-      vision: ch.vision ?? "",
-    },
-    step3: {
-      officers: ch.officers.map((o) => ({
-        _key: uniqueKey(),
-        name: o.name,
-        category_type: o.category_type,
-        year_joined: o.year_joined,
-        year_end: o.year_end ?? "",
-        sort_order: o.sort_order,
-        image_url: o.image_url,
-      })),
-    },
-    step4: {
-      activities: ch.activities.map((a) => ({
-        _key: uniqueKey(),
-        title: a.title,
-        description: a.description,
-        date: a.date.slice(0, 10),
-        image_url: a.image_url ?? "",
-      })),
-      announcements: ch.announcements.map((a) => ({
-        _key: uniqueKey(),
-        title: a.title,
-        content: a.content,
-        date: a.date.slice(0, 10),
-      })),
-    },
-  };
-}
-
-// ── Map WizardFormData → API payload ─────────────────────────────────────────
-function wizardToPayload(data: WizardFormData, publish: boolean) {
-  return {
-    title: data.step1.title,
-    short_description: data.step1.short_description,
-    island_group: data.step1.island_group,
-    region: data.step1.region,
-    overview: data.step2.overview,
-    mission: data.step2.mission || null,
-    vision: data.step2.vision || null,
-    ...(publish && { publish: true }),
-    images: data.step1.images.map((img, idx) => ({
-      file_url: img.file_url,
-      file_name: img.file_name,
-      sort_order: idx,
-    })),
-    documents: data.step1.documents.map((doc) => ({
-      file_url: doc.file_url,
-      file_name: doc.file_name,
-      file_type: doc.file_type,
-    })),
-    officers: data.step3.officers.map((o, idx) => ({
-      name: o.name,
-      category_type: o.category_type,
-      year_joined: Number(o.year_joined),
-      year_end: o.year_end ? Number(o.year_end) : null,
-      sort_order: idx,
-      image_url: o.image_url || null,
-    })),
-    activities: data.step4.activities.map((a) => ({
-      title: a.title,
-      description: a.description,
-      date: a.date,
-      image_url: a.image_url || undefined,
-    })),
-    announcements: data.step4.announcements.map((a) => ({
-      title: a.title,
-      content: a.content,
-      date: a.date,
-    })),
-  };
-}
-
 // ── Step transition variants ──────────────────────────────────────────────────
 const stepVariants = {
   enter: (dir: number) => ({ opacity: 0, x: dir > 0 ? 40 : -40 }),
@@ -188,16 +105,12 @@ const stepVariants = {
 };
 
 // ── Props ─────────────────────────────────────────────────────────────────────
-export interface ChapterWizardProps {
-  mode: "create" | "edit";
-  chapterId?: string;
-  initialData?: ChapterFull;
-}
+type ChapterWizardProps = { mode: "create"; initialData?: never } | { mode: "edit"; initialData: ChapterFull };
 
 // ═════════════════════════════════════════════════════════════════════════════
 // Main Component
 // ═════════════════════════════════════════════════════════════════════════════
-export default function ChapterWizard({ mode, chapterId, initialData }: ChapterWizardProps) {
+export default function ChapterWizard({ mode, initialData }: ChapterWizardProps) {
   const router = useRouter();
 
   const [step, setStep] = useState(1);
@@ -211,12 +124,23 @@ export default function ChapterWizard({ mode, chapterId, initialData }: ChapterW
       step4: defaultStep4(),
     }
   );
+  const [initialPayload] = useState(() => initialData ? wizardToPayload(formData) : undefined);
+  const changes = initialPayload ? getChapterChanges(initialPayload, formData) : undefined;
+  const changed = (field: ChapterField) => !changes || field in changes;
+  const changedSections = changes ? EDIT_SECTIONS.filter((section) => sectionChanged(changes, section)) : [];
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saveError, setSaveError] = useState<{ message: string; sections: ReturnType<typeof getSaveErrors> }>();
+  const [publication, setPublication] = useState(initialData);
+  const [publicationError, setPublicationError] = useState("");
+  const [checkingPublication, setCheckingPublication] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [leaving, startReturn] = useTransition();
+  const returnToList = () => startReturn(() => router.push("/admin-dashboard/chapters"));
   const [pendingUploads, setPendingUploads] = useState(0);
-  const navigationBlocked = isSubmitting || pendingUploads > 0;
+  const navigationBlocked = isSubmitting || leaving || pendingUploads > 0;
   const trackUpload = (delta: number) => setPendingUploads((count) => count + delta);
+  const focusSection = useRef(false);
 
   // ── Navigation helpers ────────────────────────────────────────────────────
 
@@ -224,29 +148,40 @@ export default function ChapterWizard({ mode, chapterId, initialData }: ChapterW
     if (navigationBlocked) return;
     setDirection(next > step ? 1 : -1);
     setErrors({});
+    setSaveError(undefined);
+    focusSection.current = next !== step;
     setStep(next);
   };
 
   const validateStep1 = (): Record<string, string> => {
     const e: Record<string, string> = {};
     const s = formData.step1;
-    if (!s.title.trim()) e.title = "Chapter title is required.";
-    if (!s.short_description.trim()) e.short_description = "Short description is required.";
-    if (!s.island_group) e.island_group = "Island group is required.";
-    if (!s.region) e.region = "Region is required.";
-    if (s.images.length === 0) e.images = "At least one image is required.";
-    if (s.documents.length === 0) e.documents = "At least one document is required.";
+    if (changed("title")) {
+      if (!s.title.trim()) e.title = "Chapter name is required.";
+      else if (s.title.length > 255) e.title = "Chapter name must be 255 characters or fewer.";
+    }
+    if (changed("short_description") && !s.short_description.trim()) e.short_description = "Short description is required.";
+    if (changed("island_group") || changed("region")) {
+      if (!s.island_group) e.island_group = "Island group is required.";
+      if (!s.region) e.region = "Region is required.";
+      else if (s.island_group && !REGIONS_MAP[s.island_group]?.includes(s.region)) {
+        e.region = "Select a region in the chosen island group.";
+      }
+    }
+    if (changed("images") && s.images.length === 0) e.images = "At least one image is required.";
+    if (changed("documents") && s.documents.length === 0) e.documents = "At least one document is required.";
     return e;
   };
 
   const validateStep2 = (): Record<string, string> => {
     const e: Record<string, string> = {};
-    if (!formData.step2.overview.trim()) e.overview = "Overview is required.";
+    if (changed("overview") && !formData.step2.overview.trim()) e.overview = "Overview is required.";
     return e;
   };
 
   const validateStep3 = (): Record<string, string> => {
     const e: Record<string, string> = {};
+    if (!changed("officers")) return e;
     formData.step3.officers.forEach((o, i) => {
       if (!o.name.trim()) e[`officer_name_${i}`] = "Name is required.";
       if (!o.category_type.trim()) e[`officer_cat_${i}`] = "Role is required.";
@@ -266,6 +201,21 @@ export default function ChapterWizard({ mode, chapterId, initialData }: ChapterW
     return e;
   };
 
+  const validateStep4 = (): Record<string, string> => {
+    const e: Record<string, string> = {};
+    if (changed("activities")) formData.step4.activities.forEach((activity, index) => {
+      if (!activity.title.trim()) e[`activity_title_${index}`] = `Activity ${index + 1}: Enter a title.`;
+      if (!activity.description.trim()) e[`activity_description_${index}`] = `Activity ${index + 1}: Enter a description.`;
+      if (!activity.date) e[`activity_date_${index}`] = `Activity ${index + 1}: Enter a date.`;
+    });
+    if (changed("announcements")) formData.step4.announcements.forEach((announcement, index) => {
+      if (!announcement.title.trim()) e[`announcement_title_${index}`] = `Announcement ${index + 1}: Enter a title.`;
+      if (!announcement.content.trim()) e[`announcement_content_${index}`] = `Announcement ${index + 1}: Enter the announcement.`;
+      if (!announcement.date) e[`announcement_date_${index}`] = `Announcement ${index + 1}: Enter a date.`;
+    });
+    return e;
+  };
+
   const validateAll = (): { hasErrors: boolean; firstErrorStep?: number; errors: Record<string, string> } => {
     const e1 = validateStep1();
     if (Object.keys(e1).length > 0) return { hasErrors: true, firstErrorStep: 1, errors: e1 };
@@ -273,6 +223,10 @@ export default function ChapterWizard({ mode, chapterId, initialData }: ChapterW
     if (Object.keys(e2).length > 0) return { hasErrors: true, firstErrorStep: 2, errors: e2 };
     const e3 = validateStep3();
     if (Object.keys(e3).length > 0) return { hasErrors: true, firstErrorStep: 3, errors: e3 };
+    if (changes) {
+      const e4 = validateStep4();
+      if (Object.keys(e4).length > 0) return { hasErrors: true, firstErrorStep: 4, errors: e4 };
+    }
     return { hasErrors: false, errors: {} };
   };
 
@@ -290,47 +244,213 @@ export default function ChapterWizard({ mode, chapterId, initialData }: ChapterW
 
   const handleBack = () => goTo(step - 1);
 
-  // ── Submit ────────────────────────────────────────────────────────────────
-
-  const handleSubmit = async (publish: boolean) => {
+  const checkForm = () => {
     const validation = validateAll();
     if (validation.hasErrors) {
       goTo(validation.firstErrorStep!);
       setErrors(validation.errors);
-      gooeyToast.error("Please resolve the validation errors before saving.");
+      return false;
+    }
+    return true;
+  };
+
+  const refreshPublication = async () => {
+    if (!initialData || checkingPublication) return;
+    setCheckingPublication(true);
+    setPublicationError("");
+    try {
+      const result = await chaptersApi.get(initialData.id);
+      if (!result?.success || !result.data) throw new Error("Could not load the chapter.");
+      setPublication(result.data);
+    } catch {
+      setPublicationError("Could not refresh the publication status. Try again to confirm the current status.");
+    } finally {
+      setCheckingPublication(false);
+    }
+  };
+
+  const reviewChanges = async () => {
+    if (navigationBlocked || !checkForm()) return;
+    goTo(5);
+    await refreshPublication();
+  };
+
+  const handleSubmit = async (publish: boolean) => {
+    if (navigationBlocked || (changes && (checkingPublication || publicationError))) return;
+    if (!checkForm()) {
+      if (mode === "create") gooeyToast.error("Please resolve the validation errors before saving.");
       return;
     }
 
     setIsSubmitting(true);
+    setSaveError(undefined);
     try {
-      const payload = wizardToPayload(formData, publish);
-      const result = mode === "create"
-        ? await chaptersApi.create(payload)
-        : await chaptersApi.update(chapterId!, payload);
+      const payload = { ...(changes ?? wizardToPayload(formData)), ...(publish && { publish: true }) };
+      const result = initialData
+        ? await chaptersApi.update(initialData.id, payload)
+        : await chaptersApi.create(payload);
       if (!result?.success) throw new Error(result?.message || "Could not save this chapter.");
 
       gooeyToast.success(publish ? "Chapter published." : mode === "create" ? "Draft chapter saved." : "Chapter changes saved.");
-      router.push("/admin-dashboard/chapters");
+      returnToList();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "An unexpected error occurred. Please try again.";
-      gooeyToast.error(msg);
+      if (mode === "edit") setSaveError({ message: msg, sections: getSaveErrors(err) });
+      else gooeyToast.error(msg);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // ── Render ────────────────────────────────────────────────────────────────
+  const sectionContent = (
+    <>
+      {step === 1 && (
+        <Step1
+          data={formData.step1}
+          errors={errors}
+          onChange={(update) => setFormData((f) => ({ ...f, step1: update(f.step1) }))}
+          trackUpload={trackUpload}
+        />
+      )}
+      {step === 2 && (
+        <Step2
+          data={formData.step2}
+          errors={errors}
+          onChange={(s2) => setFormData((f) => ({ ...f, step2: s2 }))}
+        />
+      )}
+      {step === 3 && (
+        <Step3
+          data={formData.step3}
+          errors={errors}
+          setErrors={setErrors}
+          onChange={(s3) => setFormData((f) => ({ ...f, step3: s3 }))}
+          onAvatarUploaded={(key, imageUrl) => setFormData((f) => ({
+            ...f,
+            step3: { officers: f.step3.officers.map((officer) => officer._key === key ? { ...officer, image_url: imageUrl } : officer) },
+          }))}
+          trackUpload={trackUpload}
+        />
+      )}
+      {step === 4 && (
+        <Step4
+          data={formData.step4}
+          onChange={(s4) => setFormData((f) => ({ ...f, step4: s4 }))}
+          onImageUploaded={(key, imageUrl) => setFormData((f) => ({
+            ...f,
+            step4: { ...f.step4, activities: f.step4.activities.map((activity) => activity._key === key ? { ...activity, image_url: imageUrl } : activity) },
+          }))}
+          trackUpload={trackUpload}
+        />
+      )}
+    </>
+  );
+
+  if (changes) {
+    const saveBlocked = navigationBlocked || checkingPublication || Boolean(publicationError);
+    const invalidSection = EDIT_SECTIONS.find((section) => section.step === step);
+
+    return (
+      <div className="chapter-wizard">
+        <nav className="chapter-edit-sections" aria-label="Chapter sections">
+          {EDIT_SECTIONS.map((section) => {
+            const edited = sectionChanged(changes, section);
+            const editedId = `chapter-edit-section-${section.step}-edited`;
+            return (
+              <button
+                key={section.step}
+                type="button"
+                className="wizard-btn wizard-btn--secondary"
+                aria-current={step === section.step ? "true" : undefined}
+                aria-label={section.label}
+                aria-describedby={edited ? editedId : undefined}
+                onClick={() => goTo(section.step)}
+                disabled={navigationBlocked}
+              >
+                {section.label}
+                {edited && <span id={editedId} className="chapter-edit-changed">Edited</span>}
+              </button>
+            );
+          })}
+        </nav>
+        <div
+          key={step}
+          tabIndex={-1}
+          ref={(element) => {
+            if (element && focusSection.current) {
+              focusSection.current = false;
+              element.focus();
+            }
+          }}
+          role="region"
+          aria-label={invalidSection?.label ?? "Review Changes"}
+        >
+          {invalidSection && Object.keys(errors).length > 0 && (
+            <div className="chapter-edit-alert" role="alert">
+              <strong>Check {invalidSection.label}</strong>
+              {step === 4 && <ul>{Object.entries(errors).map(([field, message]) => <li key={field}>{message}</li>)}</ul>}
+            </div>
+          )}
+          {sectionContent}
+          {step === 5 && publication && (
+            <ChapterEditReview
+              data={formData}
+              changes={changes}
+              publication={publicationError ? undefined : publication}
+              checkingPublication={checkingPublication}
+            >
+              {publicationError && (
+                <div className="chapter-edit-alert" role="alert">
+                  <p>{publicationError}</p>
+                  <button type="button" className="wizard-review__edit-btn" onClick={refreshPublication}>Refresh publication status</button>
+                </div>
+              )}
+              {saveError && (
+                <div className="chapter-edit-alert" role="alert">
+                  <strong>Could not save {changedSections.map(({ label }) => label).join(", ") || "publication"}.</strong>
+                  {saveError.sections.length ? (
+                    <ul>{saveError.sections.map(({ label, messages }) => (
+                      <li key={label}>{label} — {messages.join(" ")}</li>
+                    ))}</ul>
+                  ) : <p>{saveError.message}</p>}
+                  <p>Your edits are still here. You can retry or return to a section.</p>
+                </div>
+              )}
+            </ChapterEditReview>
+          )}
+        </div>
+        <div className="wizard-nav">
+          <button
+            type="button"
+            className="wizard-btn wizard-btn--secondary"
+            onClick={returnToList}
+            disabled={navigationBlocked}
+          >Cancel</button>
+          <div className="wizard-nav__right">
+            {step < 5 ? (
+              <button type="button" className="wizard-btn wizard-btn--primary" onClick={reviewChanges} disabled={navigationBlocked}>
+                {pendingUploads > 0 ? "Uploading…" : "Review Changes"}
+              </button>
+            ) : (
+              <>
+                {isSubmitting && <span role="status">Saving chapter…</span>}
+                <button type="button" className="wizard-btn wizard-btn--primary" onClick={() => handleSubmit(false)} disabled={saveBlocked || changedSections.length === 0}>
+                  Save Changes
+                </button>
+                <button type="button" className="wizard-btn wizard-btn--success" onClick={() => handleSubmit(true)} disabled={saveBlocked}>
+                  Save &amp; Publish
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="chapter-wizard">
-      {/* Step Indicator */}
-      <StepIndicator
-        currentStep={step}
-        mode={mode}
-        onStepClick={goTo}
-      />
-
-      {/* Step Content */}
+      <StepIndicator currentStep={step} />
       <AnimatePresence mode="wait" custom={direction}>
         <motion.div
           key={step}
@@ -341,48 +461,8 @@ export default function ChapterWizard({ mode, chapterId, initialData }: ChapterW
           exit="exit"
           transition={{ duration: 0.2, ease: "easeInOut" }}
         >
-          {step === 1 && (
-            <Step1
-              data={formData.step1}
-              errors={errors}
-              onChange={(update) => setFormData((f) => ({ ...f, step1: update(f.step1) }))}
-              trackUpload={trackUpload}
-            />
-          )}
-          {step === 2 && (
-            <Step2
-              data={formData.step2}
-              errors={errors}
-              onChange={(s2) => setFormData((f) => ({ ...f, step2: s2 }))}
-            />
-          )}
-          {step === 3 && (
-            <Step3
-              data={formData.step3}
-              errors={errors}
-              setErrors={setErrors}
-              onChange={(s3) => setFormData((f) => ({ ...f, step3: s3 }))}
-              onAvatarUploaded={(key, imageUrl) => setFormData((f) => ({
-                ...f,
-                step3: { officers: f.step3.officers.map((officer) => officer._key === key ? { ...officer, image_url: imageUrl } : officer) },
-              }))}
-              trackUpload={trackUpload}
-            />
-          )}
-          {step === 4 && (
-            <Step4
-              data={formData.step4}
-              onChange={(s4) => setFormData((f) => ({ ...f, step4: s4 }))}
-              onImageUploaded={(key, imageUrl) => setFormData((f) => ({
-                ...f,
-                step4: { ...f.step4, activities: f.step4.activities.map((activity) => activity._key === key ? { ...activity, image_url: imageUrl } : activity) },
-              }))}
-              trackUpload={trackUpload}
-            />
-          )}
-          {step === 5 && (
-            <Step5 data={formData} onEditStep={goTo} />
-          )}
+          {sectionContent}
+          {step === 5 && <Step5 data={formData} onEditStep={goTo} />}
         </motion.div>
       </AnimatePresence>
 
@@ -419,19 +499,19 @@ export default function ChapterWizard({ mode, chapterId, initialData }: ChapterW
                 type="button"
                 className="wizard-btn wizard-btn--secondary"
                 onClick={() => handleSubmit(false)}
-                disabled={isSubmitting}
+                disabled={navigationBlocked}
               >
                 {isSubmitting ? <span className="wizard-spinner" /> : null}
-                {mode === "create" ? "Save as Draft" : "Save Changes"}
+                Save as Draft
               </button>
               <button
                 type="button"
                 className="wizard-btn wizard-btn--success"
                 onClick={() => handleSubmit(true)}
-                disabled={isSubmitting}
+                disabled={navigationBlocked}
               >
                 {isSubmitting ? <span className="wizard-spinner" /> : null}
-                {mode === "create" ? "Publish Chapter" : "Save & Publish"}
+                Publish Chapter
               </button>
             </>
           )}
@@ -444,21 +524,12 @@ export default function ChapterWizard({ mode, chapterId, initialData }: ChapterW
 // ═════════════════════════════════════════════════════════════════════════════
 // Step Indicator
 // ═════════════════════════════════════════════════════════════════════════════
-function StepIndicator({
-  currentStep,
-  mode,
-  onStepClick,
-}: {
-  currentStep: number;
-  mode: "create" | "edit";
-  onStepClick?: (step: number) => void;
-}) {
+function StepIndicator({ currentStep }: { currentStep: number }) {
   return (
     <div className="wizard-stepper" role="list" aria-label="Wizard progress">
       {STEPS.map((s) => {
         const isActive = s.number === currentStep;
         const isCompleted = s.number < currentStep;
-        const isClickable = mode === "edit" && !isActive;
 
         const content = (
           <>
@@ -472,25 +543,11 @@ function StepIndicator({
         return (
           <div
             key={s.number}
-            className={`wizard-stepper__step${isActive ? " wizard-stepper__step--active" : ""}${isCompleted ? " wizard-stepper__step--completed" : ""}${isClickable ? " wizard-stepper__step--clickable" : ""}`}
+            className={`wizard-stepper__step${isActive ? " wizard-stepper__step--active" : ""}${isCompleted ? " wizard-stepper__step--completed" : ""}`}
             role="listitem"
             aria-current={isActive ? "step" : undefined}
           >
-            {isClickable ? (
-              <button
-                type="button"
-                className="wizard-stepper__btn"
-                onClick={() => onStepClick?.(s.number)}
-                aria-label={`Jump to step ${s.number}: ${s.label}`}
-                title={`Jump to ${s.label}`}
-              >
-                {content}
-              </button>
-            ) : (
-              <div className="wizard-stepper__btn wizard-stepper__btn--disabled">
-                {content}
-              </div>
-            )}
+            <div className="wizard-stepper__btn wizard-stepper__btn--disabled">{content}</div>
           </div>
         );
       })}
@@ -518,8 +575,13 @@ function Step1({
   const docInputRef = useRef<HTMLInputElement>(null);
 
   const regions = data.island_group ? REGIONS_MAP[data.island_group] ?? [] : [];
+  const [cover, ...gallery] = data.images;
 
   const set = (patch: Partial<WizardStep1>) => onChange((previous) => ({ ...previous, ...patch }));
+  const removeImage = (image: WizardImageEntry) => onChange((previous) => ({
+    ...previous,
+    images: previous.images.filter((candidate) => candidate !== image),
+  }));
 
   // ── Image upload ────────────────────────────────────────────────────────
   const handleImageFiles = async (files: File[]) => {
@@ -530,11 +592,11 @@ function Step1({
       try {
         const result = await chaptersApi.uploadImage(file);
         if (!result?.success || !result.data?.url) throw new Error(`Could not upload “${file.name}”.`);
-        const uploaded: Omit<WizardImageEntry, "sort_order"> = {
+        const uploaded: WizardImageEntry = {
           file_url: result.data.url,
           file_name: result.data.fileName ?? file.name,
         };
-        onChange((previous) => ({ ...previous, images: [...previous.images, { ...uploaded, sort_order: previous.images.length }] }));
+        onChange((previous) => ({ ...previous, images: [...previous.images, uploaded] }));
         gooeyToast.success(`Image "${file.name}" uploaded.`);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : "Image upload failed.";
@@ -582,13 +644,12 @@ function Step1({
       {/* Title */}
       <div className="wizard-field">
         <label className="wizard-field__label" htmlFor="wiz-title">
-          Chapter Title <span className="wizard-field__required">*</span>
+          Official Chapter Name <span className="wizard-field__required">*</span>
         </label>
         <input
           id="wiz-title"
           type="text"
           className={`wizard-field__input${errors.title ? " wizard-field__input--error" : ""}`}
-          placeholder="e.g. Batangas Chapter"
           value={data.title}
           onChange={(e) => set({ title: e.target.value })}
         />
@@ -647,6 +708,7 @@ function Step1({
               disabled={!data.island_group}
             >
               <option value="">{data.island_group ? "Select Region…" : "Select Island Group first"}</option>
+              {data.region && !regions.includes(data.region) && <option value={data.region}>{data.region}</option>}
               {regions.map((r) => <option key={r} value={r}>{r}</option>)}
             </select>
             <ChevronDown size={16} className="wizard-field__select-chevron" aria-hidden="true" />
@@ -658,6 +720,13 @@ function Step1({
       {/* Images */}
       <div className="wizard-section">
         <h3 className="wizard-section__title">Chapter Images <span className="wizard-field__required">*</span></h3>
+        <p className="wizard-field__label">Public Cover Preview</p>
+        <ChapterCoverPreview image={cover} />
+        {cover && (
+          <button type="button" className={`wizard-review__edit-btn ${coverStyles.action}`} onClick={() => removeImage(cover)}>
+            Remove cover image
+          </button>
+        )}
         <div
           className="wizard-upload-zone"
           onClick={() => imageInputRef.current?.click()}
@@ -683,17 +752,29 @@ function Step1({
         {uploadingImages.length > 0 && (
           <p className="wizard-upload-progress"><Loader2 size={16} style={{display:"inline",marginRight:6,animation:"wizard-spin 0.7s linear infinite"}}/>Uploading {uploadingImages.length} image(s)…</p>
         )}
-        {data.images.length > 0 && (
+        {gallery.length > 0 && (
           <div className="wizard-preview-grid">
-            {data.images.map((img, idx) => (
-              <div key={idx} className="wizard-preview-item">
-                <Image unoptimized width={180} height={120} src={img.previewUrl ?? img.file_url} alt={img.file_name} className="wizard-preview-item__img" />
-                <button
-                  type="button"
-                  className="wizard-preview-item__remove"
-                  aria-label={`Remove image ${img.file_name}`}
-                  onClick={() => set({ images: data.images.filter((_, i) => i !== idx) })}
-                >×</button>
+            {gallery.map((image, index) => (
+              <div key={`${image.file_url}-${index}`} className={`wizard-preview-item ${coverStyles.candidate}`}>
+                <ChapterCover src={image.file_url} className={coverStyles.candidatePhoto} />
+                <div className={coverStyles.candidateActions}>
+                  <span>{image.file_name}</span>
+                  <button
+                    type="button"
+                    className={`wizard-review__edit-btn ${coverStyles.action}`}
+                    aria-label={`Use ${image.file_name} as cover`}
+                    onClick={() => onChange((previous) => ({
+                      ...previous,
+                      images: selectChapterCover(previous.images, image),
+                    }))}
+                  >Use as cover</button>
+                  <button
+                    type="button"
+                    className={`wizard-review__edit-btn ${coverStyles.action}`}
+                    aria-label={`Remove image ${image.file_name}`}
+                    onClick={() => removeImage(image)}
+                  >Remove</button>
+                </div>
               </div>
             ))}
           </div>
@@ -1262,7 +1343,7 @@ function Step5({
           </div>
           <div className="wizard-review__body">
             <div className="wizard-review__row">
-              <span className="wizard-review__key">Chapter Title</span>
+              <span className="wizard-review__key">Official Chapter Name</span>
               <span className="wizard-review__value">{data.step1.title || <em>—</em>}</span>
             </div>
             <div className="wizard-review__row">
@@ -1277,15 +1358,19 @@ function Step5({
               </span>
             </div>
             <div className="wizard-review__row">
-              <span className="wizard-review__key">Images ({data.step1.images.length})</span>
-              {data.step1.images.length > 0 && (
+              <span className="wizard-review__key">Public Cover</span>
+              <ChapterCoverPreview image={data.step1.images[0]} />
+            </div>
+            {data.step1.images.length > 1 && (
+              <div className="wizard-review__row">
+                <span className="wizard-review__key">Gallery Images ({data.step1.images.length - 1})</span>
                 <div className="wizard-review__image-grid">
-                  {data.step1.images.map((img, i) => (
-                    <Image unoptimized width={80} height={60} key={i} src={img.previewUrl ?? img.file_url} alt={img.file_name} className="wizard-review__thumb" />
+                  {data.step1.images.slice(1).map((img, i) => (
+                    <ChapterCover key={`${img.file_url}-${i}`} src={img.file_url} className="wizard-review__thumb" />
                   ))}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
             <div className="wizard-review__row">
               <span className="wizard-review__key">Documents ({data.step1.documents.length})</span>
               <span className="wizard-review__value">

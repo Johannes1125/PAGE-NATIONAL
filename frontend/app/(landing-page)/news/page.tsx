@@ -3,10 +3,10 @@
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { api } from "../../lib/api-client";
 import { postDate, postExcerpt, postFeaturedImage, type PublicPost } from "../../lib/public-post";
 import { documentsApi, pdfUrl } from "../../lib/documents-api";
 import { useDocumentResource } from "../../lib/use-document-library";
+import { loadNewsFeed } from "./news-api";
 import "./news.css";
 
 // ── Icon Components ────────────────────────────────────────────────────────
@@ -69,27 +69,33 @@ function newsCategory(category: string): Exclude<NewsCategory, "All"> {
 }
 
 // ── News Section ───────────────────────────────────────────────────────────
+type FeedResult = { attempt: number } & (
+  { status: "ready"; posts: PublicPost[] } | { status: "error" }
+);
+
 function NewsSection() {
   const [category, setCategory] = useState<string>("All");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [posts, setPosts] = useState<PublicPost[] | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  const [result, setResult] = useState<FeedResult | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let active = true;
-    api.get<{ posts: PublicPost[] }>("/public/posts").then(
-      ({ posts }) => {
-        if (!active) return;
-        if (Array.isArray(posts)) setPosts(posts);
-        else setLoadError(true);
+    const controller = new AbortController();
+    const { signal } = controller;
+    loadNewsFeed(signal).then(
+      posts => {
+        if (!signal.aborted) setResult({ attempt, status: "ready", posts });
       },
-      () => { if (active) setLoadError(true); },
+      () => {
+        if (!signal.aborted) setResult({ attempt, status: "error" });
+      },
     );
-    return () => { active = false; };
+    return () => controller.abort();
   }, [attempt]);
 
+  const current = result?.attempt === attempt ? result : null;
+  const posts = current?.status === "ready" ? current.posts : null;
   const query = search.trim().toLowerCase();
   const filtered = (posts ?? []).filter(item => {
     const matchCat = category === "All" || newsCategory(item.category) === category;
@@ -128,21 +134,23 @@ function NewsSection() {
             aria-label="Search news"
           />
 
-          <span className="news-filter-count">
+          {posts && <span className="news-filter-count" role="status">
             {filtered.length} {filtered.length === 1 ? "result" : "results"}
-          </span>
+          </span>}
         </div>
 
         {/* Grid */}
-        {loadError ? (
+        {current?.status === "error" ? (
           <div className="news-state" role="alert">
-            <p>Couldn’t load the news.</p>
-            <button type="button" onClick={() => { setLoadError(false); setAttempt(attempt + 1); }}>Try again</button>
+            <h2>Couldn’t load the news.</h2>
+            <p>Try again in a moment. If the problem continues, contact PAGE National.</p>
+            <div className="news-state__actions">
+              <button type="button" onClick={() => setAttempt(value => value + 1)}>Try again</button>
+              <Link href="/contact">Contact support</Link>
+            </div>
           </div>
         ) : !posts ? (
-          <div style={{ textAlign: "center", padding: "60px 0", color: "var(--ink-30)" }}>
-            <p style={{ fontSize: "15px" }}>Loading news articles...</p>
-          </div>
+          <p className="news-state" role="status">Loading news articles…</p>
         ) : paginated.length > 0 ? (
           <div className="news-grid">
             {paginated.map(item => {
@@ -151,12 +159,12 @@ function NewsSection() {
               return (
               <div key={item.id} className="news-card">
                 <div className="news-card__image">
-                  {image && <Image src={image} alt="" fill unoptimized className="news-card__photo" />}
+                  {image && <Image src={image} alt={item.featured_image_alt ?? ""} fill unoptimized className="news-card__photo" />}
                   <span className="news-card__badge">{newsCategory(item.category)}</span>
                 </div>
                 <div className="news-card__body">
                   <div className="news-card__meta">
-                    {date && <><span className="news-card__date"><CalendarIcon /> {date}</span><span className="news-card__dot" /></>}
+                    {date && <time className="news-card__date" dateTime={item.published_at ?? item.created_at ?? undefined}><CalendarIcon /> {date}</time>}
                     <span className="news-card__author">
                       <UserIcon /> {item.author || "PAGE National"}
                     </span>
@@ -164,7 +172,7 @@ function NewsSection() {
                   <h3 className="news-card__title">{item.title}</h3>
                   <p className="news-card__excerpt">{postExcerpt(item, 150)}</p>
                   <div className="news-card__footer">
-                    <Link href={`/news/${item.id}`} className="news-card__read-more">
+                    <Link href={`/news/${encodeURIComponent(item.id)}`} className="news-card__read-more" aria-label={`Read more about ${item.title}`}>
                       Read More <ArrowIcon />
                     </Link>
                   </div>
@@ -174,9 +182,9 @@ function NewsSection() {
             })}
           </div>
         ) : (
-          <div style={{ textAlign: "center", padding: "80px 0", color: "var(--ink-30)" }}>
-            <p style={{ fontFamily: "var(--serif)", fontSize: "18px", marginBottom: "8px" }}>No news or announcements found</p>
-            <p style={{ fontSize: "13px" }}>Check back later for updates from PAGE National.</p>
+          <div className="news-state">
+            <h2>{posts.length ? "No articles match your filters." : "No news or announcements yet."}</h2>
+            <p>{posts.length ? "Try a different search or category." : "Check back later for updates from PAGE National."}</p>
           </div>
         )}
 
@@ -201,6 +209,7 @@ function NewsSection() {
                 className={`news-pagination__btn${page === p ? " news-pagination__btn--active" : ""}`}
                 onClick={() => setPage(p)}
                 aria-label={`Page ${p}`}
+                aria-current={page === p ? "page" : undefined}
               >
                 {p}
               </button>

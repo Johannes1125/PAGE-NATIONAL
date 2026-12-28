@@ -26,6 +26,7 @@ const mockRecords = [
 const prismaMock = {
   historical_records: {
     findMany: jest.fn(),
+    count: jest.fn(),
     findUnique: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
@@ -86,6 +87,39 @@ describe('HistoricalRecordsService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toEqual([]);
+    });
+
+    it('applies the same active milestone rule to the timeline and the overview total', async () => {
+      const activeRecords = Array.from({ length: 22 }, (_, i) => ({
+        ...mockRecord,
+        id: `record-${i + 1}`,
+        status: 'active',
+      }));
+      prismaMock.historical_records.findMany
+        .mockResolvedValueOnce(activeRecords)
+        .mockResolvedValueOnce(activeRecords.slice(0, 1));
+      prismaMock.historical_records.count.mockResolvedValueOnce(
+        activeRecords.length,
+      );
+
+      const timeline = await service.findAll();
+      const overview = await service.findAll('1', '1');
+
+      const where = { status: { not: 'archived' } };
+      expect(prismaMock.historical_records.findMany).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ where }),
+      );
+      expect(prismaMock.historical_records.findMany).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ where, skip: 0, take: 1 }),
+      );
+      expect(prismaMock.historical_records.count).toHaveBeenCalledWith({
+        where,
+      });
+      expect(overview.data).toHaveLength(1);
+      expect(overview.meta.totalItems).toBe(timeline.meta.totalItems);
+      expect(overview.meta.totalItems).toBe(22);
     });
   });
 

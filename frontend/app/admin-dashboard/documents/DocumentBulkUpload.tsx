@@ -30,6 +30,7 @@ import {
 import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
+import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
 import PublicationCover from "./PublicationCover";
 import library from "./[slug]/documents.module.css";
 import {
@@ -444,10 +445,10 @@ export default function DocumentBulkUpload() {
       headerActions={backAction}
       centerHeaderActions
     >
-      <section className={styles.page} aria-label="Bulk upload">
+      <section className={`${styles.page} admin-records`} aria-label="Bulk upload">
         <div className={styles.workspace} data-empty={!batch.length}>
           <div className={styles.upload}>
-            {queueState === "loading" && <p role="status">Loading upload queue…</p>}
+            {queueState === "loading" && <AdminTypewriterLoader embedded label="Loading upload queue..." />}
             {queueState === "failed" && <div className={styles.fileError} role="alert">
               <p>{queueError}</p>
               <button type="button" onClick={() => {
@@ -664,9 +665,10 @@ export default function DocumentBulkUpload() {
                             value={file.year}
                             onChange={(event) => updateFile(file.id, { year: event.target.value, dirty: true })}
                             aria-invalid={Boolean(file.year && !/^[1-9]\d{3}$/.test(file.year))}
+                            aria-describedby={file.year && !/^[1-9]\d{3}$/.test(file.year) ? `${file.id}-year-error` : undefined}
                             aria-label={`Publication year for ${file.filename}`}
                           />
-                          {file.year && !/^[1-9]\d{3}$/.test(file.year) && <span>Enter a four-digit year.</span>}
+                          {file.year && !/^[1-9]\d{3}$/.test(file.year) && <span id={`${file.id}-year-error`}>Enter a four-digit year.</span>}
                         </label>
                         {file.status === "uploaded" && <button type="button" className={library.secondary}
                           disabled={Boolean(savingDraft) || Boolean(file.year && !/^[1-9]\d{3}$/.test(file.year))}

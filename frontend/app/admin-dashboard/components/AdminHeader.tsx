@@ -148,8 +148,9 @@ export default function AdminHeader({
             }
             aria-expanded={isMobileViewport ? isMobileNavOpen : !isSidebarCollapsed}
             aria-controls="admin-sidebar"
+            aria-haspopup={isMobileViewport ? "dialog" : undefined}
           >
-            <Menu size={20} />
+            <Menu size={20} aria-hidden="true" />
           </button>
 
           <div className={styles.brand}>

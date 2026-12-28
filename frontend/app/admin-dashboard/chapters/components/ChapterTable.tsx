@@ -3,7 +3,7 @@
 import { Chapter } from "../types";
 import ChapterActions from "./ChapterActions";
 import StatusBadge from "./StatusBadge";
-import ChapterCover from "./ChapterCover";
+import ChapterCover from "../../../components/chapter-cover/ChapterCover";
 
 type ChapterTableProps = {
   chapters: Chapter[];
@@ -37,7 +37,7 @@ export default function ChapterTable({
             <tr key={chapter.id} role="row">
               <th role="rowheader" scope="row" className="chapters-table__identity">
                 <div className="chapters-table__record">
-                  <ChapterCover chapter={chapter} />
+                  <ChapterCover src={chapter.coverUrl} className="chapters-cover" />
                   <div className="min-w-0">
                     <div className="chapters-table__chapter-name">{chapter.name}</div>
                     {chapter.description && <div className="chapters-table__chapter-desc" title={chapter.description}>{chapter.description}</div>}

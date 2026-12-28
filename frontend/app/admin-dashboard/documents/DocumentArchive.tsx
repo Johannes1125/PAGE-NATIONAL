@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Archive, BookOpen, ChevronLeft, ChevronRight, FileBarChart2, Files, LibraryBig,
   LockKeyhole, Mic2, NotebookPen, RotateCcw, Search, X,
 } from "lucide-react";
 import { gooeyToast } from "goey-toast";
 import ArchiveFolderShelf from "../components/ArchiveFolderShelf";
+import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
 import { documentsApi, type AdminLibraryRecord as ArchiveRecord, type PublicationType } from "../../lib/documents-api";
 import { notifyDocumentLibraryChanged, useDocumentResource } from "../../lib/use-document-library";
@@ -45,13 +46,18 @@ export default function DocumentArchive() {
   const modal = useRef<HTMLDialogElement>(null);
   const selectPage = useRef<HTMLInputElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
+  const dialogKind = dialog?.kind;
+  const dialogOpen = !!dialogKind;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = modal.current;
-    if (!dialog || !element) return;
+    if (!dialogOpen || !element) return;
     element.showModal();
     return () => element.close();
-  }, [dialog]);
+  }, [dialogOpen]);
+  useLayoutEffect(() => {
+    modal.current?.querySelector<HTMLElement>(dialogKind === "restore" ? "[data-confirm-cancel]" : "h2")?.focus();
+  }, [dialogKind]);
 
   const records = (data ?? []).filter(record => record.status === "ARCHIVED");
 
@@ -98,6 +104,7 @@ export default function DocumentArchive() {
       if (count) gooeyToast.success(count + (count === 1 ? " document " : " documents ") + "restored to the library.");
       else gooeyToast.info("No documents needed this change.");
       resetSelection();
+      modal.current?.close();
       setDialog(null);
       searchInput.current?.focus();
     } catch (cause) {
@@ -113,8 +120,8 @@ export default function DocumentArchive() {
       {error && <div className={styles.empty} role="alert"><p>{error}</p>
         <button className={styles.restore} onClick={retry}>Retry</button>
       </div>}
-      {loading && !data && <p className={styles.empty} role="status">Loading archived publications…</p>}
-      {data && <div className={styles.page}>
+      {loading && !data && <AdminTypewriterLoader label="Loading archived documents..." />}
+      {data && <div className={`${styles.page} admin-records`}>
         <section className={styles.index} aria-labelledby="publication-index">
           <div className={styles.indexHeading}>
             <LibraryBig size={26} aria-hidden="true" />
@@ -204,14 +211,14 @@ export default function DocumentArchive() {
           </nav>}
         </section>
       </div>}
-      {dialog && <dialog className={styles.dialog} ref={modal} aria-labelledby="archive-dialog-title" onCancel={() => { setDialog(null); setMutationError(""); }}
+      {dialog && <dialog className={`${styles.dialog} admin-records`} ref={modal} aria-labelledby="archive-dialog-title" onCancel={() => { setDialog(null); setMutationError(""); }}
         onClick={event => { if (event.target === event.currentTarget) {
           const box = event.currentTarget.getBoundingClientRect();
           if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) setDialog(null);
         } }}>
         <button className={styles.close} aria-label="Close dialog" onClick={() => setDialog(null)}><X size={19} /></button>
         {dialog.kind === "edit" ? <>
-          <h2 id="archive-dialog-title">Edit document details</h2>
+          <h2 id="archive-dialog-title" tabIndex={-1}>Edit document details</h2>
           <DocumentMetadataForm record={dialog.record}
             onCancel={() => setDialog({ kind: "details", record: dialog.record })}
             onSave={() => {
@@ -221,7 +228,7 @@ export default function DocumentArchive() {
             }} />
         </> : dialog.kind === "details" ? <>
           <span className={styles.kind}>{dialog.record.type}</span>
-          <h2 id="archive-dialog-title">{dialog.record.title}</h2>
+          <h2 id="archive-dialog-title" tabIndex={-1}>{dialog.record.title}</h2>
           <dl>{Object.entries({
             Author: dialog.record.author, File: dialog.record.size,
             "Archived by": dialog.record.archivedBy, "Date archived": dialog.record.archivedAt, "Reader access": "Hidden while archived",
@@ -236,7 +243,7 @@ export default function DocumentArchive() {
           <p>Readers will be able to open these PDFs in the public library.</p>
           {mutationError && <p role="alert">{mutationError}</p>}
           <div className={styles.dialogActions}>
-            <button className={styles.restore} autoFocus onClick={() => setDialog(null)}>Cancel</button>
+            <button className={styles.restore} data-confirm-cancel onClick={() => setDialog(null)}>Cancel</button>
             <button className={styles.primary} disabled={pending} onClick={() => restore(dialog.ids)}>
               {pending ? "Restoring…" : "Restore to library"}
             </button>

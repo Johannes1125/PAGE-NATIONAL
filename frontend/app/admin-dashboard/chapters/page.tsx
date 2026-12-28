@@ -13,7 +13,7 @@ import ChapterCard from "./components/ChapterCard";
 import ChapterTable from "./components/ChapterTable";
 import ViewToggle from "./components/ViewToggle";
 import EmptyState from "./components/EmptyState";
-import LoadingSkeleton from "./components/LoadingSkeleton";
+import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
 import ChapterPagination from "./components/ChapterPagination";
 import ConfirmDialog from "../conventions/components/ConfirmDialog";
 import OfficerModal from "./components/OfficerModal";
@@ -315,7 +315,7 @@ export default function ChaptersPage() {
 
               <div aria-busy={isLoading || isRefreshing}>
                 {isLoading ? (
-                  <LoadingSkeleton type={viewMode === "card" ? "cards" : "table"} />
+                  <AdminTypewriterLoader label="Loading chapters..." />
                 ) : directoryError ? (
                   <div role="alert">
                     <p>{directoryError}</p>

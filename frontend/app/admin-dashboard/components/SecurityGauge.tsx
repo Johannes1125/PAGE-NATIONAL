@@ -50,25 +50,25 @@ export default function SecurityGauge({
   // Color based on score
   let color = "#10b981"; // green
   let bgGlow = "rgba(16, 185, 129, 0.15)";
-  let statusText = "Excellent";
+
   if (clampedScore < 50) {
     color = "#f43f5e";
     bgGlow = "rgba(244, 63, 94, 0.15)";
-    statusText = "Critical";
+
   } else if (clampedScore < 70) {
     color = "#f59e0b";
     bgGlow = "rgba(245, 158, 11, 0.15)";
-    statusText = "Needs Attention";
+
   } else if (clampedScore < 85) {
     color = "#0ea5c9";
     bgGlow = "rgba(14, 165, 201, 0.15)";
-    statusText = "Good";
+
   }
 
   return (
     <div className="security-gauge">
       <div className="security-gauge__visual" style={{ width: size, height: size }}>
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <svg role="img" aria-label={label + " " + clampedScore + " out of 100"} width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
           {/* Background glow */}
           <circle
             cx={cx}
@@ -123,16 +123,16 @@ export default function SecurityGauge({
             textAnchor="middle"
             dominantBaseline="middle"
             style={{
-              fontSize: "10px",
+              fontSize: "14px",
               fontWeight: 600,
-              fill: color,
+              fill: "#143152",
               fontFamily: "Poppins, sans-serif",
               textTransform: "uppercase",
               letterSpacing: "0.8px",
               transition: "fill 0.4s ease",
             }}
           >
-            {statusText}
+            out of 100
           </text>
         </svg>
       </div>

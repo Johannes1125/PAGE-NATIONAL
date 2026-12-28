@@ -9,16 +9,16 @@
   --admin-surface: #ffffff;
   --admin-border: #e2e8f0;
   --admin-text: #0f172a;
-  --admin-muted: #64748b;
+  --admin-muted: #475569;
   --admin-hover-bg: rgba(30, 83, 142, 0.02);
 
   /* Status Colors */
   --badge-pending-bg: #fff4d8;
-  --badge-pending-text: #9a6400;
+  --badge-pending-text: #785000;
   --badge-review-bg: #e0f2fe;
   --badge-review-text: #0369a1;
   --badge-approved-bg: #dcfce7;
-  --badge-approved-text: #15803d;
+  --badge-approved-text: #116632;
   --badge-rejected-bg: #fee2e2;
   --badge-rejected-text: #b91c1c;
 
@@ -31,11 +31,24 @@
 }
 
 .applications-page {
-  min-height: 100vh;
+  min-height: 100dvh;
   background-color: var(--admin-bg);
   color: var(--admin-text);
   font-family: var(--font-poppins), 'Poppins', sans-serif;
   font-variant-numeric: tabular-nums; /* 🆕 dates/fees/counts align cleanly like a real registrar ledger */
+}
+
+.applications-scope {
+  margin: 0 0 14px;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.applications-scope button {
+  min-height: 44px;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .applications-content {
@@ -139,7 +152,7 @@
 }
 
 .stat-card__info span {
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -179,6 +192,8 @@
 }
 
 .applications-filters {
+  width: 100%;
+  flex-wrap: wrap;
   display: flex;
   gap: 12px;
 }
@@ -220,22 +235,25 @@
   font-size: 14px;
 }
 
-.applications-table th {
+.applications-table thead th {
   background-color: #f8fafc;
   color: var(--admin-navy);
   font-weight: 700;
   padding: 16px 20px;
   border-bottom: 1px solid var(--admin-border);
   text-transform: uppercase;
-  font-size: 11px;
+  font-size: 14px;
   letter-spacing: 0.5px;
 }
 
-.applications-table td {
+.applications-table tbody :is(th, td) {
   padding: 16px 20px;
   border-bottom: 1px solid var(--admin-border);
   color: #334155;
 }
+
+.applications-table tbody th { color: var(--admin-navy); font-weight: 700; }
+.applications-table .applications-empty-cell { display: table-cell; text-align: center; padding: 24px; }
 
 .applications-table tbody tr {
   transition: background-color 0.2s ease;
@@ -246,7 +264,7 @@
   background-color: var(--admin-hover-bg);
 }
 
-.applications-table tbody tr--selected {
+.applications-table tbody tr.tr--selected {
   background-color: rgba(30, 83, 142, 0.04);
 }
 
@@ -257,7 +275,7 @@
   gap: 6px; /* 🆕 room for the status dot below */
   border-radius: 9999px;
   padding: 4px 10px;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -273,7 +291,7 @@
   flex-shrink: 0;
 }
 
-.status-badge--pending {
+.status-badge--submitted {
   background-color: var(--badge-pending-bg);
   color: var(--badge-pending-text);
 }
@@ -296,14 +314,14 @@
 /* Row Action button */
 .row-review-btn {
   background: none;
-  border: 1px solid var(--admin-border);
+  border: 1px solid var(--admin-control-border);
   color: var(--admin-blue);
   border-radius: 6px;
   padding: 6px 12px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .row-review-btn:hover {
@@ -315,30 +333,25 @@
 /* =========================================
    5. DETAIL SLIDE-IN SIDE PANEL
    ========================================= */
-.detail-overlay {
+body:has(.detail-drawer[open]) { overflow: hidden; }
+.detail-drawer::backdrop { background: rgb(15 23 42 / 45%); }
+.detail-drawer[open] {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  background-color: rgba(15, 23, 42, 0.3);
-  backdrop-filter: blur(4px);
-  z-index: 1000;
-  display: flex;
-  justify-content: flex-end;
-}
-
-.detail-drawer {
-  width: 100%;
-  max-width: 520px;
+  inset: 0 0 0 auto;
+  margin: 0;
+  border: 0;
+  max-height: 100dvh;
+  padding: 0;
+  width: min(100%, 48rem);
+  max-width: 100%;
+  color: var(--admin-text);
+  overflow-wrap: anywhere;
   background-color: var(--admin-surface);
   height: 100%;
   height: 100dvh; /* 🆕 dynamic viewport unit — avoids the drawer being cut off by mobile browser toolbars */
   box-shadow: -10px 0 30px rgba(0, 0, 0, 0.1);
   display: flex;
   flex-direction: column;
-  z-index: 1001;
-  position: relative;
 }
 
 .detail-drawer__header {
@@ -377,7 +390,7 @@
 .detail-drawer__body {
   padding: 24px;
   overflow-y: auto;
-  flex: 1 1 auto; /* 🆕 replaces the old fixed "height: calc(100vh - 260px)" */
+  flex: 1 1 auto; /* 🆕 replaces the old fixed "height: calc(100dvh - 260px)" */
   min-height: 0; /* 🆕 required so a flex child actually scrolls instead of overflowing the drawer */
   overscroll-behavior: contain; /* 🆕 stops scrolling the body from also scrolling the page behind the drawer on mobile */
 }
@@ -390,7 +403,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 800;
   color: var(--admin-navy);
   text-transform: uppercase;
@@ -407,7 +420,7 @@
 }
 
 .detail-block__label {
-  font-size: 11px;
+  font-size: 14px;
   color: var(--admin-muted);
   font-weight: 600;
   text-transform: uppercase;
@@ -428,7 +441,7 @@
   padding: 8px 12px;
   border: 1px solid var(--admin-border);
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--admin-text);
   background-color: #fafbfc;
@@ -444,7 +457,7 @@
   align-items: center;
   gap: 4px;
   padding: 6px 12px;
-  font-size: 13px;
+  font-size: 14px;
   color: #fff;
   background: var(--admin-blue);
   border-radius: 4px;
@@ -530,11 +543,11 @@
   background: #fff;
   color: var(--admin-muted);
   z-index: 1;
-  transition: all 0.2s;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .status-step__label {
-  font-size: 10px;
+  font-size: 14px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
@@ -587,7 +600,7 @@
   align-items: center;
   flex-wrap: wrap; /* 🆕 lets long addresses/phone labels wrap instead of overflowing narrow phones */
   gap: 6px 10px; /* 🆕 tighter row-gap once wrapped */
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--admin-text);
 }
@@ -599,7 +612,7 @@
 
 .contact-row__region {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 14px;
   font-weight: 700;
   text-transform: uppercase;
   color: var(--admin-blue);
@@ -621,7 +634,7 @@
 
 .decision-reason-label {
   display: block;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--admin-navy);
   margin-bottom: 8px;
@@ -629,7 +642,7 @@
 
 .decision-reason-textarea {
   width: 100%;
-  border: 1px solid var(--admin-border);
+  border: 1px solid var(--admin-control-border);
   border-radius: 8px;
   padding: 0.625rem 0.875rem;
   font-size: 0.875rem;
@@ -641,6 +654,8 @@
   background-color: var(--admin-surface);
 }
 
+.decision-reason-textarea[aria-invalid="true"] { border-color: var(--admin-field-error); }
+
 .decision-reason-textarea:focus {
   border-color: var(--badge-rejected-text);
   box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.15);
@@ -648,7 +663,7 @@
 
 .decision-error {
   color: var(--badge-rejected-text);
-  font-size: 12px;
+  font-size: 14px;
   margin: -8px 0 12px;
   font-weight: 600;
 }
@@ -667,7 +682,7 @@
   font-weight: 600;
   cursor: pointer;
   min-height: 40px;
-  transition: all 0.2s;
+  transition: background-color 150ms ease, color 150ms ease;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -685,7 +700,7 @@
 }
 
 .decision-btn--approve:hover:not(:disabled) {
-  background-color: #15803d;
+  background-color: #116632;
 }
 
 .decision-btn--reject {
@@ -698,7 +713,7 @@
 }
 
 .decision-btn--print {
-  background-color: #3b82f6;
+  background-color: #1e538e;
   color: #ffffff;
 }
 
@@ -749,17 +764,12 @@
     min-height: var(--tap-target-min); /* 🆕 44px tap target on touch devices */
   }
 
-  .detail-drawer {
-    max-width: 420px;
-  }
+
 
   .detail-grid {
     grid-template-columns: 1fr;
   }
 
-  .detail-grid > [style*="span 2"] {
-    grid-column: auto;
-  }
 }
 
 /* =========================================
@@ -797,9 +807,7 @@
     width: 100%;
   }
 
-  .applications-table thead {
-    display: none;
-  }
+  .applications-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   .applications-table tbody {
     display: flex;
@@ -816,7 +824,7 @@
     padding: 4px 14px;
   }
 
-  .applications-table td {
+  .applications-table tbody :is(th, td) {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -830,9 +838,11 @@
     border-bottom: none;
   }
 
-  .applications-table td::before {
-    content: attr(data-label);
-    font-size: 10px;
+  .applications-table [data-label]::before {
+    content: attr(data-label) / "";
+    max-width: 45%;
+    flex-shrink: 0;
+    font-size: 14px;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -858,7 +868,7 @@
     max-width: 100%;
   }
 
-  /* 🆕 the old fixed "height: calc(100vh - 300px)" override is gone — flexbox on
+  /* 🆕 the old fixed "height: calc(100dvh - 300px)" override is gone — flexbox on
      .detail-drawer__body now sizes it correctly at every breakpoint automatically */
 
   .status-stepper {
@@ -866,12 +876,10 @@
   }
 
   .status-step__label {
-    font-size: 9px;
+    font-size: 14px;
   }
 
-  .decision-actions {
-    flex-direction: column;
-  }
+
 
   .decision-btn {
     min-height: var(--tap-target-min); /* 🆕 44px tap target once buttons stack full-width */
@@ -932,4 +940,33 @@
 
   .stat-card__icon { width: 36px; height: 36px; border-radius: 10px; }
   .stat-card__info strong { font-size: 20px; }
+}
+.applications-filters .applications-select { min-height: 44px; flex: 1 1 auto; min-width: 0; border-color: var(--admin-control-border); font-size: 1rem; }
+.applications-filters input { cursor: text; font-weight: 400; }
+.applications-reset { color: #194e85; text-decoration: underline; min-height: 44px; cursor: pointer; }
+.applications-table :is(th, td) { padding-inline: 12px; overflow-wrap: anywhere; }
+.applications-table th { text-transform: none; letter-spacing: 0; }
+.applications-table tbody :is(th:first-child, td:nth-child(2)) { min-width: min(100%, 7rem); }
+.applications-page .row-review-btn, .detail-doc-item__link, .detail-drawer__close { min-height: 44px; min-width: 44px; }
+.detail-drawer .detail-section__title, .detail-drawer .detail-block__value, .detail-drawer .contact-row { font-size: 16px; line-height: 1.55; }
+.detail-drawer .status-stepper { padding: 0 0 20px; }
+.detail-drawer .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.detail-drawer .decision-actions { gap: 16px; flex-wrap: wrap; }
+.detail-drawer .decision-btn { min-height: 44px; padding-inline: 12px; }
+.detail-drawer .decision-btn--reject { background: white; border: 1px solid #b91c1c; color: #991b1b; }
+.detail-drawer .decision-btn--reject:hover:not(:disabled) { background: #fee2e2; }
+.detail-drawer :is(.decision-btn--cancel, .decision-btn--print, .detail-doc-item__link) { border: 1px solid var(--admin-control-border); }
+.detail-drawer .decision-block { max-height: 56dvh; overflow-y: auto; overscroll-behavior: contain; }
+.decision-confirm p { font-size: 15px; margin: 8px 0 16px; line-height: 1.5; }
+.review-missing { padding: 14px 18px; border-radius: 10px; background: #fff5d9; color: #714100; margin-bottom: 20px; }
+.review-missing ul { padding-left: 20px; list-style: disc; }
+@media (max-width: 600px) {
+  .detail-drawer .detail-grid { grid-template-columns: minmax(0, 1fr); }
+  .detail-drawer .decision-actions { flex-direction: column; gap: 10px; }
+  .detail-drawer .detail-doc-item { flex-wrap: wrap; }
+}
+@media (max-width: 600px), (max-height: 540px) {
+  .detail-drawer[open] { display: block; overflow: auto; overscroll-behavior: contain; }
+  .detail-drawer .detail-drawer__body, .detail-drawer .decision-block { overflow: visible; max-height: none; padding: 16px; }
+  .detail-drawer .detail-drawer__header { padding: 12px 16px; }
 }

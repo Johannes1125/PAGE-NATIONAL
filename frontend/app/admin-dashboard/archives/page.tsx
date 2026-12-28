@@ -7,6 +7,7 @@ import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
 import ArchiveFolderShelf from "../components/ArchiveFolderShelf";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
+import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
 import { api } from "../../lib/api-client";
 import { loadArchive, type ArchivedRecord, type Collection } from "./archive-data";
 import "./archives.css";
@@ -120,7 +121,7 @@ export default function ArchivesPage() {
 
   return (
     <AdminSidebarLayout pageClassName="archives-page" mainClassName="admin-main" title="System Archives"
-      subtitle="Find and restore archived association records." eyebrow="Administration" seniorFriendlyHeader>
+      subtitle="Restore association records. Archived library PDFs are in Documents → Document archive." eyebrow="Administration" seniorFriendlyHeader>
       <div className="admin-shell sa-page">
         <div className="sa-workspace">
           <section className="sa-index" aria-labelledby="sa-index-title">
@@ -135,7 +136,7 @@ export default function ArchivesPage() {
             <header className="sa-register-head">
               <div>
                 <h2 id="sa-register-title">{collections[filter].label}</h2>
-                <p role="status">{archive ? `${rows.length} ${keyword ? "matching " : ""}record${rows.length === 1 ? "" : "s"}${missing.length ? " available" : ""}` : "Loading records…"}</p>
+                {archive && <p role="status">{`${rows.length} ${keyword ? "matching " : ""}record${rows.length === 1 ? "" : "s"}${missing.length ? " available" : ""}`}</p>}
               </div>
             </header>
             <div className="sa-controls">
@@ -160,7 +161,7 @@ export default function ArchivesPage() {
               </div>
             )}
             {!archive ? (
-              <div className="sa-loading" aria-hidden="true">{[0, 1, 2].map((n) => <div key={n}><i /><span /></div>)}</div>
+              <AdminTypewriterLoader label="Loading archived records..." />
             ) : rows.length ? (
               <ul className="sa-list">{rows.map((r) => <RecordRow key={r.endpoint} record={r} busy={restoring.has(r.endpoint)} onRestore={() => restore(r)} />)}</ul>
             ) : !missing.length && (

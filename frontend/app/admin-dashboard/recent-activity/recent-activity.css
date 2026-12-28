@@ -969,3 +969,9 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+.recent-activity-toolbar__top { flex-wrap: wrap; }
+.activity-date { display: flex; gap: 8px; align-items: center; color: #334e6e; font-size: 14px; flex-wrap: wrap; }
+.activity-date input { padding: 8px; font-size: 16px; min-height: 44px; border: 1px solid #8799ac; border-radius: 8px; }
+.recent-activity-page :is(.recent-activity-tab, .recent-activity-refresh) { min-height: 40px; font-size: 14px; }
+.recent-activity-page :is(.recent-activity-time, .recent-activity-time__clock, .recent-activity-detail-grid dt, .recent-activity-detail-grid dd) { font-size: 14px; color: #405670; overflow-wrap: anywhere; }

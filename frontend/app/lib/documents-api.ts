@@ -104,12 +104,21 @@ function formatRecord(record: PublicRecord): LibraryRecord {
   };
 }
 
+export function documentMetadataErrors(record: DocumentMetadata) {
+  const errors: Partial<Record<keyof DocumentMetadata, string>> = {};
+  const title = record.title.trim();
+  const author = record.author.trim();
+  if (!title) errors.title = "Enter a title.";
+  else if (title.length > 200) errors.title = "Use 200 characters or fewer for the title.";
+  if (!author) errors.author = "Enter an author.";
+  else if (author.length > 200) errors.author = "Use 200 characters or fewer for the author.";
+  if (!record.type) errors.type = "Choose a publication type.";
+  if (record.year && !/^[1-9]\d{3}$/.test(record.year)) errors.year = "Enter a four-digit year, such as 2026.";
+  return errors;
+}
+
 export function validateDocumentMetadata(record: DocumentMetadata) {
-  return Boolean(
-    record.title.trim() && record.title.trim().length <= 200 &&
-    record.author.trim() && record.author.trim().length <= 200 &&
-    record.type && (!record.year || /^[1-9]\d{3}$/.test(record.year)),
-  );
+  return Object.keys(documentMetadataErrors(record)).length === 0;
 }
 
 function metadataPayload(record: DocumentMetadata) {
@@ -154,7 +163,7 @@ function uploadPdf(
 
 export const documentsApi = {
   async listPublic() {
-    const response = await fetch(`${baseUrl}/documents`, { cache: "no-store" });
+    const response = await fetch(`${baseUrl}/documents`, { cache: "no-store", credentials: "omit" });
     if (!response.ok) throw new Error("Could not load the document library.");
     const records: PublicRecord[] = await response.json();
     return records.map(formatRecord);

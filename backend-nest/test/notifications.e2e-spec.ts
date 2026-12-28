@@ -155,10 +155,16 @@ describe('Notifications (e2e)', () => {
       const items = responseItems(res);
       expect(items.length).toBeGreaterThan(0);
 
-      // Check chronological sort order (newest first)
+      // Newest first, then records with no timestamp.
+      function timestamp(value: unknown) {
+        if (value === null) return -Infinity;
+        if (typeof value !== 'string')
+          throw new Error('Invalid notification timestamp');
+        return Date.parse(value);
+      }
       for (let i = 0; i < items.length - 1; i++) {
-        const dateA = new Date(String(items[i].createdAt)).getTime();
-        const dateB = new Date(String(items[i + 1].createdAt)).getTime();
+        const dateA = timestamp(items[i].createdAt);
+        const dateB = timestamp(items[i + 1].createdAt);
         expect(dateA).toBeGreaterThanOrEqual(dateB);
       }
 
@@ -169,6 +175,8 @@ describe('Notifications (e2e)', () => {
       expect(postItem).toBeDefined();
       expect(postItem?.type).toBe('post_pending');
       expect(postItem?.source).toBe('approve-post');
+      expect(postItem?.title).toMatch(/^Review post “Test Pending Post /);
+      expect(postItem?.href).toBe('/admin-dashboard/approve-post');
       expect(postItem?.isRead).toBe(false);
       expect(postItem?.isDeleted).toBe(false);
 

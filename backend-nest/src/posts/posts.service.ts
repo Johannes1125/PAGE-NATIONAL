@@ -9,7 +9,6 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { posts } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -23,18 +22,52 @@ import { hasPostBodyText } from './post-body';
 export type PostActor = { id: bigint; name: string; role: string };
 
 // Post timestamps have second precision, so they cannot identify same-second edits.
-function reviewVersion(post: posts) {
+function reviewVersion(
+  post: Prisma.postsGetPayload<{ include: { post_attachments: true } }>,
+) {
   return createHash('sha256')
     .update(
       JSON.stringify([
+        post.author,
+        post.post_attachments
+          .map((file) => [
+            String(file.id),
+            file.file_type,
+            file.file_name,
+            file.file_path,
+          ])
+          .sort(([a], [b]) => a.localeCompare(b)),
         post.title,
         post.category,
         post.content_html,
         post.excerpt,
         post.assigned_members,
+        post.featured_image_alt,
       ]),
     )
     .digest('hex');
+}
+
+function validateFeaturedImage(
+  file: Express.Multer.File | undefined,
+  actor: PostActor,
+) {
+  if (!file) return;
+  if (!file.mimetype.startsWith('image/')) {
+    throw new BadRequestException(
+      'Choose an image file for the featured image.',
+    );
+  }
+  if (
+    actor.role === 'admin' &&
+    (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype) ||
+      file.size === 0 ||
+      file.size > 10 * 1024 * 1024)
+  ) {
+    throw new BadRequestException(
+      'Choose a JPG, PNG or WebP image up to 10 MB.',
+    );
+  }
 }
 
 const attachmentFields = {
@@ -64,6 +97,7 @@ const publicFields = {
   category: true,
   author: true,
   excerpt: true,
+  featured_image_alt: true,
   content_html: true,
   status: true,
   created_at: true,
@@ -169,9 +203,15 @@ export class PostsService {
     if (user.role === 'admin' && status !== 'draft' && !featuredImage) {
       throw new BadRequestException('Choose a featured image for the post.');
     }
-    if (featuredImage && !featuredImage.mimetype.startsWith('image/')) {
+    validateFeaturedImage(featuredImage, user);
+    const supporting = files?.supporting_file?.[0];
+    if (
+      user.role === 'admin' &&
+      supporting &&
+      (supporting.size === 0 || supporting.size > 50 * 1024 * 1024)
+    ) {
       throw new BadRequestException(
-        'Choose an image file for the featured image.',
+        'Choose a non-empty supporting file up to 50 MB.',
       );
     }
     const uploaded: CloudinaryAsset[] = [];
@@ -211,6 +251,9 @@ export class PostsService {
             category: dto.category,
             author: user.name,
             excerpt: dto.excerpt || null,
+            featured_image_alt: featuredImage
+              ? dto.featured_image_alt?.trim() || null
+              : null,
             content_html: dto.content_html,
             status,
             assigned_members: dto.assigned_members || null,
@@ -338,10 +381,15 @@ export class PostsService {
   ) {
     const approved = feedback === null;
     return this.prisma.$transaction(async (transaction) => {
-      const existing = await transaction.posts.findUnique({ where: { id } });
+      const existing = await transaction.posts.findUnique({
+        where: { id },
+        include: { post_attachments: true },
+      });
       if (!existing) throw new NotFoundException('Post not found.');
       if (existing.status !== 'pending') {
-        throw new BadRequestException('Post is not in pending status.');
+        throw new ConflictException(
+          'This post is no longer pending. Refresh the queue.',
+        );
       }
       if (version !== undefined && reviewVersion(existing) !== version) {
         throw new ConflictException(
@@ -358,11 +406,13 @@ export class PostsService {
         {
           id,
           status: 'pending',
+          author: existing.author,
           title: existing.title,
           category: existing.category,
           content_html: existing.content_html,
           excerpt: existing.excerpt,
           assigned_members: existing.assigned_members,
+          featured_image_alt: existing.featured_image_alt,
         },
         {
           status: approved ? 'published' : 'rejected',
@@ -372,9 +422,15 @@ export class PostsService {
         },
       );
 
+      // An image can be added while the review is waiting on the post row.
+      if (version !== undefined && reviewVersion(post) !== version) {
+        throw new ConflictException(
+          'This post changed. Refresh the queue and review it again.',
+        );
+      }
       const action = approved
         ? `Approved post #${id}: '${auditTitle(post.title)}'.`
-        : `Rejected post #${id}: '${auditTitle(post.title)}'. Feedback provided.`;
+        : `Declined post #${id}: '${auditTitle(post.title)}'. Feedback provided.`;
       await transaction.user_activities.create({
         data: auditEntry(admin, action, ipAddress, now),
       });
@@ -383,7 +439,7 @@ export class PostsService {
         post: formatPost(post),
         message: approved
           ? 'Post approved and published successfully.'
-          : 'Post rejected successfully.',
+          : 'Post declined. Feedback saved.',
       };
     });
   }
@@ -395,11 +451,7 @@ export class PostsService {
     ipAddress: string,
     featuredImage?: Express.Multer.File,
   ) {
-    if (featuredImage && !featuredImage.mimetype.startsWith('image/')) {
-      throw new BadRequestException(
-        'Choose an image file for the featured image.',
-      );
-    }
+    validateFeaturedImage(featuredImage, user);
 
     let asset: CloudinaryAsset | null = null;
     try {
@@ -440,6 +492,10 @@ export class PostsService {
               content_html: dto.content_html,
               excerpt:
                 dto.excerpt === undefined ? undefined : dto.excerpt || null,
+              featured_image_alt:
+                dto.featured_image_alt === undefined
+                  ? undefined
+                  : dto.featured_image_alt?.trim() || null,
               assigned_members:
                 dto.assigned_members === undefined
                   ? undefined
@@ -599,7 +655,7 @@ export class PostsService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2025'
       ) {
-        throw new BadRequestException(
+        throw new ConflictException(
           'The post has changed. Refresh and try again.',
         );
       }

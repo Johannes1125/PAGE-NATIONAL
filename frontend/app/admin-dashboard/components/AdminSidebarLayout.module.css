@@ -1,6 +1,6 @@
 .shell {
   position: relative;
-  min-height: 100vh;
+  min-height: 100dvh;
   padding-left: var(--admin-sidebar-width);
 }
 .shellCollapsed {
@@ -18,17 +18,34 @@
 }
 
 .main {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
 }
 
 .content {
-  min-height: 100vh;
+  min-height: 100dvh;
   min-width: 0;
   display: flex;
   flex-direction: column;
   overflow-x: clip;
+}
+
+.content:has([data-admin-page-loader]) > :not(header, [data-admin-page-loader]) {
+  visibility: hidden;
+}
+
+.content [data-admin-page-loader] {
+  position: fixed;
+  inset: var(--admin-header-height) 0 0 var(--admin-sidebar-width);
+  width: auto;
+  min-height: 0;
+  z-index: 219;
+  visibility: visible;
+}
+
+.content:has([data-admin-page-loader]:not(.navigationLoader *)) .navigationLoader {
+  display: none;
 }
 
 @media (max-width: 980px) {
@@ -55,4 +72,17 @@
   :global(.chapters-management-page).shellCollapsed {
     padding-left: 0;
   }
+}
+
+.shell :is(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 3px solid #1e62a1;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #fff;
+}
+.shell :focus-visible { scroll-margin-block: calc(var(--admin-header-height) + 12px) 16px; }
+.shell :is(button, a) { touch-action: manipulation; }
+.shell :is(th, td) { font-size: max(0.875rem, 14px); }
+@media (pointer: coarse) {
+  .shell :is(input, textarea, select) { font-size: 16px; }
+  .shell :is(button, summary) { min-height: 44px; }
 }

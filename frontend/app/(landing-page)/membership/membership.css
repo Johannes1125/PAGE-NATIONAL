@@ -121,10 +121,10 @@
   align-items: center;
   gap: 12px;
   background: var(--mk-gold);
-  color: #fff;
+  color: var(--mk-navy);
   padding: 17px 40px;
   border-radius: 9px;
-  border: 2px solid var(--mk-gold);
+  border: 2px solid var(--public-text-gold);
   font-size: 16.5px;
   font-weight: 700;
   letter-spacing: 0.35px;
@@ -133,8 +133,8 @@
   box-shadow: 0 5px 20px rgba(212, 160, 83, 0.35);
 }
 .membership-hero__cta:hover {
-  background: var(--mk-gold-dark);
-  border-color: var(--mk-gold-dark);
+  background: var(--public-text-gold);
+  border-color: var(--public-text-gold);
   color: #fff;
   transform: translateY(-2px);
   box-shadow: 0 8px 26px rgba(212, 160, 83, 0.45);
@@ -313,8 +313,8 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  color: var(--mk-text-muted);
-  font-size: 12px;
+  color: var(--public-text-secondary);
+  font-size: var(--public-label-size);
 }
 
 .membership-category-card__meta svg {
@@ -325,11 +325,12 @@
 
 /* Description text */
 .membership-category-card__description {
-  font-size: 13.5px;
-  color: var(--mk-text-secondary);
+  font-size: var(--public-label-size);
+  color: var(--public-text-secondary);
   line-height: 1.6;
   margin-bottom: 20px;
   flex-grow: 1;
+  overflow-wrap: anywhere;
 }
 
 /* Price section at bottom of card */
@@ -343,13 +344,14 @@
 }
 
 .membership-category-card__price-label {
-  font-size: 11px;
+  font-size: var(--public-label-size);
   font-weight: 600;
-  color: var(--mk-text-muted);
+  color: var(--public-text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.5px;
   margin-bottom: 4px;
   display: block;
+  overflow-wrap: anywhere;
 }
 
 .membership-category-card__price-value {
@@ -366,14 +368,15 @@
 /* Note below categories */
 .membership-note {
   text-align: center;
-  font-size: 12px;
-  color: var(--mk-text-muted);
+  font-size: var(--public-label-size);
+  color: var(--public-text-secondary);
   font-style: italic;
   margin-top: 12px;
   padding: 12px 20px;
   background: rgba(8, 23, 52, 0.02);
   border-radius: 8px;
   border: 1px dashed var(--mk-border);
+  overflow-wrap: anywhere;
 }
 
 /* ─────────────────────────────────────────────────────────
@@ -426,7 +429,7 @@
 
 .membership-benefit-item__title {
   font-family: var(--mk-serif);
-  font-size: 13px;
+  font-size: var(--public-label-size);
   font-weight: 700;
   color: var(--mk-navy);
   margin-bottom: 4px;
@@ -436,9 +439,10 @@
 }
 
 .membership-benefit-item__desc {
-  font-size: 12px;
-  color: var(--mk-text-secondary);
+  font-size: var(--public-label-size);
+  color: var(--public-text-secondary);
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 /* ─────────────────────────────────────────────────────────
@@ -458,7 +462,7 @@
   border: none;
   border-bottom: 2px solid transparent;
   padding: 10px 22px;
-  font-size: 13px;
+  font-size: var(--public-label-size);
   font-weight: 600;
   color: var(--mk-text-secondary);
   cursor: pointer;
@@ -468,6 +472,7 @@
   margin-bottom: -1px;
   letter-spacing: 0.2px;
   font-family: var(--mk-sans);
+  min-height: var(--public-control-size);
 }
 .membership-tab-btn:hover { color: var(--mk-navy); }
 .membership-tab-btn:focus-visible {
@@ -478,6 +483,8 @@
   color: var(--mk-navy);
   border-bottom-color: var(--mk-navy);
   font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 /* Requirements card — with icon on left and two-column list */
@@ -542,9 +549,10 @@
 }
 
 .membership-requirement-item span {
-  font-size: 13px;
+  font-size: var(--public-label-size);
   line-height: 1.6;
-  color: var(--mk-text-primary);
+  color: var(--public-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 /* Note at bottom of requirements */
@@ -556,9 +564,10 @@
   background: rgba(8, 23, 52, 0.03);
   border-left: 3px solid var(--mk-navy);
   border-radius: 6px;
-  font-size: 12px;
-  color: var(--mk-text-secondary);
+  font-size: var(--public-label-size);
+  color: var(--public-text-secondary);
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .membership-requirements-note__icon {

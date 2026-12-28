@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -12,7 +12,7 @@ import ConventionCard from "./components/ConventionCard";
 import ConventionTable from "./components/ConventionTable";
 import ViewToggle from "./components/ViewToggle";
 import EmptyState from "./components/EmptyState";
-import LoadingSkeleton from "./components/LoadingSkeleton";
+import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
 import ConfirmDialog from "./components/ConfirmDialog";
 import type { Convention } from "./types";
 import { conventionsApi } from "../../lib/conventions-api";
@@ -135,7 +135,7 @@ export default function ConventionsPage() {
             </div>
             <Link className="edition-create" href="/admin-dashboard/conventions/create"><Plus size={18} aria-hidden="true" /> Create convention</Link>
           </header>
-          {isLoading ? <LoadingSkeleton /> : error ? (
+          {isLoading ? <AdminTypewriterLoader label="Loading conventions..." /> : error ? (
             <div className="edition-state" role="alert">
               <h3>Couldn’t load conventions</h3>
               <p>{error}</p>

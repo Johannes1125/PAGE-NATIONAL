@@ -1,3 +1,4 @@
+import { awaitingReview } from '../membership-applications/application-queue';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -11,7 +12,7 @@ export interface AggregatedNotificationItem {
   href: string;
   isRead: boolean;
   isDeleted: boolean;
-  createdAt: string; // ISO 8601 String
+  createdAt: string | null;
 }
 
 const DEFAULT_FETCH_LIMIT = 50;
@@ -36,7 +37,7 @@ export class NotificationsService {
       const pendingPosts = await this.prisma.posts.findMany({
         where: { status: 'pending' },
         include: { users: { select: { id: true, name: true, email: true } } },
-        orderBy: { created_at: 'desc' },
+        orderBy: { created_at: { sort: 'desc', nulls: 'last' } },
         take: SUBQUERY_TAKE_LIMIT,
       });
 
@@ -47,13 +48,13 @@ export class NotificationsService {
           id: `post_pending:${post.id.toString()}`,
           type: 'post_pending',
           sourceId: post.id.toString(),
-          title: `Post Pending Approval: "${postTitle}"`,
-          body: `Submitted by ${postAuthor} in ${post.category}. Moderation review required.`,
+          title: `Review post “${postTitle}”`,
+          body: `Submitted by ${postAuthor} in ${post.category}.`,
           source: 'approve-post',
           href: '/admin-dashboard/approve-post',
           isRead: false,
           isDeleted: false,
-          createdAt: (post.created_at || new Date()).toISOString(),
+          createdAt: post.created_at?.toISOString() ?? null,
         });
       }
     } catch (err) {
@@ -63,9 +64,7 @@ export class NotificationsService {
     // 2. Pending Membership Applications
     try {
       const pendingApps = await this.prisma.membershipApplication.findMany({
-        where: {
-          status: { in: ['submitted', 'under_review', 'draft'] },
-        },
+        where: awaitingReview,
         include: {
           applicant: { select: { id: true, name: true, email: true } },
         },
@@ -82,11 +81,7 @@ export class NotificationsService {
         applicantName = applicantName || 'Applicant';
 
         const statusLabel =
-          app.status === 'submitted'
-            ? 'Submitted'
-            : app.status === 'under_review'
-            ? 'Under Review'
-            : 'Draft';
+          app.status === 'submitted' ? 'Submitted' : 'Under Review';
 
         rawItems.push({
           id: `membership_application:${app.id}`,
@@ -94,7 +89,7 @@ export class NotificationsService {
           sourceId: app.id,
           title: `Membership Application: ${applicantName}`,
           body: `${app.membershipType} membership application (${statusLabel}) awaiting review.`,
-          source: 'manage-users',
+          source: 'applications',
           href: '/admin-dashboard/membership-applications',
           isRead: false,
           isDeleted: false,
@@ -171,7 +166,7 @@ export class NotificationsService {
     try {
       const recentUsers = await this.prisma.users.findMany({
         where: { role: { in: ['member', 'organization'] } },
-        orderBy: { created_at: 'desc' },
+        orderBy: { created_at: { sort: 'desc', nulls: 'last' } },
         take: SUBQUERY_TAKE_LIMIT,
       });
 
@@ -187,7 +182,7 @@ export class NotificationsService {
           href: '/admin-dashboard/manage-users',
           isRead: false,
           isDeleted: false,
-          createdAt: (u.created_at || new Date()).toISOString(),
+          createdAt: u.created_at?.toISOString() ?? null,
         });
       }
     } catch (err) {
@@ -277,7 +272,11 @@ export class NotificationsService {
     }
 
     // Chronologically sort (newest first)
-    finalItems.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    finalItems.sort((a, b) => {
+      if (!a.createdAt) return b.createdAt ? 1 : 0;
+      if (!b.createdAt) return -1;
+      return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+    });
 
     return finalItems.slice(0, limit);
   }

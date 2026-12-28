@@ -48,19 +48,19 @@ body {
 }
 
 /* ── Common Section Styles ───────────────────────────────────────── */
-.section-label {
+.landing-main .section-label {
   display: block;
-  font-size: 11px;
+  font-size: var(--public-label-size);
   font-weight: 700;
   letter-spacing: 2px;
   text-transform: uppercase;
-  color: var(--color-gold-dark);
+  color: var(--public-text-gold);
   margin-bottom: 12px;
 }
 
-.section-label-light {
+.landing-main .section-label-light {
   display: block;
-  font-size: 11px;
+  font-size: var(--public-label-size);
   font-weight: 700;
   letter-spacing: 2px;
   text-transform: uppercase;
@@ -82,7 +82,7 @@ body {
    ============================================================ */
 .hero-section {
   background: #ffffff;
-  min-height: calc(100vh - 80px);
+  min-height: calc(100vh - var(--navbar-height));
   display: flex;
   align-items: center;
   padding: 40px 0;
@@ -186,7 +186,7 @@ body {
   box-shadow: 0 6px 16px rgba(8, 23, 52, 0.15);
 }
 
-.btn-secondary {
+.landing-main .btn-secondary {
   background: transparent;
   color: var(--color-navy-primary);
   padding: 12px 28px;
@@ -198,10 +198,10 @@ body {
   align-items: center;
   gap: 8px;
   transition: all 0.2s ease;
-  border: 1px solid #d1d5db;
+  border: 1px solid #4a5568;
 }
 
-.btn-secondary:hover {
+.landing-main .btn-secondary:hover {
   border-color: var(--color-navy-primary);
   background: rgba(8, 23, 52, 0.03);
 }
@@ -291,8 +291,8 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #efc277;
-  font-size: 0.75rem;
+  color: var(--public-text-gold);
+  font-size: var(--public-label-size);
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -678,7 +678,7 @@ body {
 }
 
 .benefit-description {
-  font-size: 13px;
+  font-size: var(--public-label-size);
   line-height: 1.6;
   color: rgba(255, 255, 255, 0.75);
 }
@@ -707,10 +707,12 @@ body {
   margin-bottom: 32px;
   padding-bottom: 16px;
   border-bottom: 2px solid var(--color-border);
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
 }
 
 .column-title {
-  font-size: 12px;
+  font-size: var(--public-label-size);
   font-weight: 700;
   letter-spacing: 1.5px;
   text-transform: uppercase;
@@ -721,16 +723,17 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--public-label-size);
   font-weight: 600;
   color: var(--color-navy-primary);
-  text-decoration: none;
+  text-decoration: underline;
   transition: all 0.2s ease;
+  min-height: var(--public-control-size);
+  text-underline-offset: 0.2em;
 }
 
 .view-all-link:hover {
-  color: var(--color-gold-dark);
-  gap: 10px;
+  color: var(--public-text-gold);
 }
 
 /* News Items */
@@ -788,6 +791,8 @@ body {
 
 .news-content {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .news-title {
@@ -798,6 +803,14 @@ body {
   line-height: 1.4;
 }
 
+.landing-main :is(.news-title, .event-title) a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--public-control-size);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
 .news-excerpt {
   font-size: 14px;
   line-height: 1.6;
@@ -806,8 +819,9 @@ body {
 }
 
 .news-date {
-  font-size: 13px;
-  color: var(--color-text-muted);
+  font-size: var(--public-label-size);
+  color: var(--public-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 /* Event Items */
@@ -839,14 +853,15 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 70px;
+  width: auto;
   flex-shrink: 0;
   padding-right: 20px;
   border-right: 1px solid var(--color-border);
+  min-width: 4.25rem;
 }
 
 .event-month {
-  font-size: 11px;
+  font-size: var(--public-label-size);
   font-weight: 700;
   letter-spacing: 0.5px;
   color: var(--color-navy-primary);
@@ -862,12 +877,15 @@ body {
 }
 
 .event-year {
-  font-size: 11px;
-  color: var(--color-text-muted);
+  font-size: var(--public-label-size);
+  color: var(--public-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .event-content {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .event-title {
@@ -879,8 +897,9 @@ body {
 }
 
 .event-meta {
-  font-size: 13px;
-  color: var(--color-text-secondary);
+  font-size: var(--public-label-size);
+  color: var(--public-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 /* ============================================================

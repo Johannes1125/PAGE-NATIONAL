@@ -4,6 +4,23 @@ PAGE National maintains the association’s public website and administers membe
 
 ## Language
 
+### Post publication
+
+**Post**
+An item an author prepares for **News**. A post can be an article, research, a journal or an announcement.
+
+**News**
+The public section where readers find published **Posts**. Drafts, posts awaiting review and declined posts remain private.
+
+**Create post**
+The admin workspace for writing a **Post**, saving a draft, sending it for review or publishing it directly.
+
+**Approve posts**
+The queue where admins review pending **Posts** and either approve and publish them or decline them with feedback.
+
+**Post directory**
+The admin list of **Posts** across all publication states.
+
 ### Regional Chapter publication
 
 **Draft Chapter**

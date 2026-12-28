@@ -331,6 +331,7 @@ async function main() {
       university: 'Philippine Association for Graduate Education (PAGE)',
       position: 'Executive Director',
       status: 'active',
+      created_at: new Date(),
     },
   });
 
@@ -343,6 +344,7 @@ async function main() {
       university: 'Gordon College',
       position: 'Council Chair',
       status: 'active',
+      created_at: new Date(),
     },
   });
 
@@ -355,6 +357,7 @@ async function main() {
       university: 'University of Santo Tomas',
       position: 'Professor of Graduate Studies',
       status: 'active',
+      created_at: new Date(),
     },
   });
 
@@ -391,6 +394,7 @@ async function main() {
       excerpt: 'A comprehensive review of digital workspace adoption inside post-graduate engineering courses.',
       content_html: '<p>Integrating cloud computing platforms and collaborative visual canvases inside mechanical engineering and systems architectures has seen a 40% user adoption growth...</p>',
       status: 'pending',
+      created_at: new Date(),
     },
   });
 

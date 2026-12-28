@@ -5,6 +5,7 @@ import {
   formatPostDate,
   getPostCounts,
   getPostDirectoryPage,
+  getPostStatusLabel,
   getPostTimelineDate,
   postCategories,
   toPostUpdate,
@@ -21,6 +22,13 @@ const post = (overrides = {}) => ({
   created_at: "2026-12-17T00:00:00.000Z",
   published_at: "2026-12-20T17:05:00.000Z",
   ...overrides,
+});
+
+test("post labels describe individual posts without changing stored statuses", () => {
+  assert.deepEqual(
+    ["draft", "pending", "published", "rejected", "legacy"].map(getPostStatusLabel),
+    ["Draft", "Pending review", "Published", "Declined", "legacy"],
+  );
 });
 
 test("publication and moderation counts follow persisted statuses", () => {

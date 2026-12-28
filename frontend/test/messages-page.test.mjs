@@ -31,17 +31,25 @@ const hooks = {
 const node = (type, props) => ({ type, props });
 const requests = [];
 const date = '2026-12-20T00:00:00.000Z';
-const messageA = { id: '1', text: 'First real message', createdAt: date, timestamp: 'today', attachments: [] };
+const messageA = { id: '1', subject: 'Payment Verification Issue', text: 'First real message', createdAt: date, timestamp: 'today', attachments: [] };
 const messageB = { ...messageA, id: '2', text: 'Second real message' };
-const orgMessage = { ...messageA, id: '3', text: 'Organization history' };
+const orgMessage = { ...messageA, id: '3', subject: ' RE: re: Membership renewal ', text: 'Organization history' };
+const userMessage = { ...messageA, id: '4', subject: null, text: 'User history' };
+const saved = { a: [messageA, messageB], b: [orgMessage], c: [userMessage] };
 let failing = false;
 let completeOldRequest;
 let holdAdminHistory = true;
 const messagesApi = {
   async list() {
     requests.push('list');
-    const summary = { conversationId: 'a', name: 'Admin', role: 'admin', tag: 'admin', subject: 'Subject', lastMessage: 'Summary', timestamp: date };
-    return { threads: [summary, { ...summary, conversationId: 'b', name: 'University', role: 'organization', tag: 'organization' }] };
+    return { threads: [
+      { conversationId: 'a', name: 'Admin', role: 'admin' },
+      { conversationId: 'b', name: 'University', role: 'organization' },
+      { conversationId: 'c', name: 'Member', role: 'users' },
+    ].map(({ conversationId, name, role }) => ({
+      conversationId, name, role, tag: role, subject: saved[conversationId].at(-1).subject,
+      lastMessage: 'Summary', timestamp: date,
+    })) };
   },
   async history(id) {
     requests.push(id);
@@ -49,14 +57,15 @@ const messagesApi = {
       holdAdminHistory = false;
       return new Promise((resolve) => { completeOldRequest = () => resolve({ messages: [messageA, messageB] }); });
     }
-    return { messages: id === 'a' ? [messageA, messageB] : [orgMessage] };
+    return { messages: [...saved[id]] };
   },
   async reply(id, draft) {
     requests.push({ id, draft });
     if (failing) throw new Error('Storage unavailable');
-    return { ...messageA, id: '4', text: draft.text, attachments: [
-      { id: '1', fileName: draft.attachment.name, filePath: 'https://files.example.org/proof.pdf' },
-    ] };
+    const result = { ...messageA, id: '5', subject: draft.subject, text: draft.text, attachments: draft.attachment
+      ? [{ id: '1', fileName: draft.attachment.name, filePath: 'https://files.example.org/proof.pdf' }] : [] };
+    saved[id].push(result);
+    return result;
   },
 };
 function load(path) {
@@ -91,55 +100,113 @@ function find(root, predicate) {
   return [...(predicate(root) ? [root] : []), ...find(root.props.children, predicate)];
 }
 
-test('keeps history and drafts across filter changes, late requests and mobile navigation', async () => {
+test('binds drafts to conversations through switches, late history, retry and reload', async () => {
   await render();
   let root = await render();
   const button = (label) => find(root, ({ type, props }) => type === 'button' && props['aria-label'] === label)[0];
   const tag = (label) => find(root, ({ type, props }) => type === 'button' && props.children?.[0] === label)[0];
   const bubbles = () => find(root, ({ type }) => type === 'article');
   const body = () => find(root, ({ props }) => props.placeholder === 'Type your message...')[0];
+  const subject = () => find(root, ({ type, props }) => type === 'input' && props.maxLength === 255)[0];
+  const conversations = () => find(root, ({ type, props }) =>
+    type === 'button' && props.className?.split(/\s+/).includes('messages-conversation'));
+  const enter = (field, value) => field().props.onChange({ target: { value } });
   const change = async () => { await render(); root = await render(); };
 
-  tag('Organization').props.onClick();
+  assert.equal(subject().props.value, 'Re: Payment Verification Issue');
+  assert.equal(bubbles().length, 0);
+  const attachment = new File(['file contents'], 'proof.pdf');
+  find(root, ({ props }) => props.type === 'file')[0].props.onChange({ target: { files: [attachment] } });
+  enter(subject, 'Payment receipt follow-up');
+  enter(body, 'Reply');
+  root = await render();
+
+  conversations()[1].props.onClick();
   await change();
+  assert.equal(subject().props.value, 'Re: Membership renewal');
+  assert.equal(body().props.value, '');
+  assert.equal(button('Remove attachment'), undefined);
+  enter(body, 'Organization draft');
   assert.equal(bubbles().length, 1);
+  tag('Users').props.onClick();
+  await change();
+  assert.equal(subject().props.value, 'Re: (No subject)');
   completeOldRequest();
   await change();
   assert.equal(bubbles().length, 1);
   tag('Admin').props.onClick();
   await change();
   assert.equal(bubbles().length, 2);
+  assert.equal(subject().props.value, 'Payment receipt follow-up');
+  assert.equal(body().props.value, 'Reply');
+  assert.ok(button('Remove attachment'));
   assert.equal(requests.filter((request) => request === 'list').length, 1);
 
-  const attachment = new File(['file contents'], 'proof.pdf');
-  find(root, ({ props }) => props.type === 'file')[0].props.onChange({ target: { files: [attachment] } });
-  body().props.onChange({ target: { value: 'Reply' } });
-  root = await render();
   failing = true;
   const send = () => find(root, ({ type }) => type === 'form')[0].props.onSubmit({ preventDefault() {} });
   await send();
   root = await render();
+  assert.equal(subject().props.value, 'Payment receipt follow-up');
   assert.equal(body().props.value, 'Reply');
   assert.ok(button('Remove attachment'));
   assert.equal(find(root, ({ props }) => props.role === 'alert')[0].props.children, 'Storage unavailable');
+  assert.deepEqual(saved.a, [messageA, messageB]);
+  tag('Organization').props.onClick();
+  await change();
+  assert.equal(body().props.value, 'Organization draft');
+  assert.equal(find(root, ({ props }) => props.role === 'alert').length, 0);
+  tag('Admin').props.onClick();
+  await change();
   find(root, ({ props }) => props.type === 'search')[0].props.onChange({ target: { value: 'Summary' } });
   root = await render();
   failing = false;
-  await send();
+  await Promise.all([send(), send()]);
   root = await render();
+  assert.deepEqual(requests.filter((request) => typeof request === 'object'), [
+    { id: 'a', draft: { subject: 'Payment receipt follow-up', text: 'Reply', attachment } },
+    { id: 'a', draft: { subject: 'Payment receipt follow-up', text: 'Reply', attachment } },
+  ]);
   assert.equal(await requests.at(-1).draft.attachment.text(), 'file contents');
   assert.equal(bubbles().length, 3);
   assert.equal(find(root, ({ type }) => type === 'a')[0].props.href, 'https://files.example.org/proof.pdf');
   assert.equal(body().props.value, '');
+  assert.equal(subject().props.value, 'Re: Payment receipt follow-up');
 
-  mobile = true;
+  state.length = 0;
   await change();
-  assert.equal(bubbles().length, 0);
-  const firstConversation = find(root, ({ props }) => props.className?.split(/\s+/).includes('messages-conversation'))[0];
-  firstConversation.props.onClick();
   await change();
   assert.equal(bubbles().length, 3);
+  assert.ok(find(root, ({ props }) => props.className === 'message-bubble__subject')
+    .some(({ props }) => props.children === 'Payment receipt follow-up'));
+  assert.deepEqual(saved.b, [orgMessage]);
+  assert.deepEqual(saved.c, [userMessage]);
+});
+
+test('the mobile list reopens the conversation with its draft, attachment and send error', async () => {
+  state.length = 0;
+  mobile = true;
+  let root = await render();
+  const change = async () => { await render(); root = await render(); };
+  const button = (label) => find(root, ({ type, props }) => type === 'button' && props['aria-label'] === label)[0];
+  const openFirstConversation = () => find(root, ({ props }) => props.className?.split(/\s+/).includes('messages-conversation'))[0].props.onClick();
+  await change();
+  assert.equal(find(root, ({ type }) => type === 'form').length, 0);
+  openFirstConversation();
+  await change();
+  assert.equal(find(root, ({ props }) => props['aria-label'] === 'Message history')[0].props.tabIndex, 0);
+  const attachment = new File(['file contents'], 'failed-proof.pdf');
+  find(root, ({ props }) => props.type === 'file')[0].props.onChange({ target: { files: [attachment] } });
+  root = await render();
+  failing = true;
+  await find(root, ({ type }) => type === 'form')[0].props.onSubmit({ preventDefault() {} });
+  root = await render();
+  assert.ok(button('Send message'));
+  assert.equal(find(root, ({ props }) => props.role === 'alert')[0].props.children, 'Storage unavailable');
   button('Back to conversation list').props.onClick();
   await change();
-  assert.equal(bubbles().length, 0);
+  assert.equal(find(root, ({ type }) => type === 'form').length, 0);
+  openFirstConversation();
+  await change();
+  assert.ok(button('Remove attachment'));
+  assert.equal(find(root, ({ props }) => props.role === 'alert')[0].props.children, 'Storage unavailable');
 });

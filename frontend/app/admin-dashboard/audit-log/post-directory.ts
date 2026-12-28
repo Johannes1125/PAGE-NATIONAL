@@ -6,10 +6,10 @@ export const postCategories = [
 ] as const;
 
 export const postStatusFilters = [
-  { value: "all", label: "All Posts" },
+  { value: "all", label: "All posts" },
   { value: "published", label: "Published" },
-  { value: "pending", label: "Pending Review" },
-  { value: "rejected", label: "Rejected" },
+  { value: "pending", label: "Pending review" },
+  { value: "rejected", label: "Declined" },
   { value: "draft", label: "Drafts" },
 ] as const;
 
@@ -26,6 +26,7 @@ export type DirectoryPost = {
   status: string;
   created_at: string | null;
   published_at: string | null;
+  featured_image_alt?: string | null;
   scheduled_at?: string | null;
   attachments?: { file_type: string; file_path: string }[];
 };
@@ -36,10 +37,12 @@ export type PostEdit = {
   excerpt: string;
   contentHtml: string;
   featuredImage?: File;
+  imageAlt?: string;
 };
 
-export function toPostUpdate({ title, category, excerpt, contentHtml, featuredImage }: PostEdit) {
-  const fields = { title: title.trim(), category, excerpt, content_html: contentHtml };
+export function toPostUpdate({ title, category, excerpt, contentHtml, featuredImage, imageAlt }: PostEdit) {
+  const fields = { title: title.trim(), category, excerpt, content_html: contentHtml,
+    ...(imageAlt === undefined ? {} : { featured_image_alt: imageAlt.trim() }) };
   if (!featuredImage) return fields;
 
   const body = new FormData();
@@ -72,9 +75,9 @@ export function hasPostBodyText(html: string) {
 export function getDraftPublishIssue(post: DirectoryPost) {
   const missingImage = !hasFeaturedImage(post);
   const missingBody = !hasPostBodyText(post.content_html);
-  if (missingImage && missingBody) return "Add a featured image and write the post body in Edit.";
-  if (missingImage) return "Add a featured image in Edit.";
-  if (missingBody) return "Write the post body in Edit.";
+  if (missingImage && missingBody) return "Use Edit post to add a featured image and write the post body.";
+  if (missingImage) return "Use Edit post to add a featured image.";
+  if (missingBody) return "Use Edit post to write the post body.";
   return "";
 }
 
@@ -153,6 +156,7 @@ export function getPostDirectoryPage(posts: DirectoryPost[], options: DirectoryO
   const start = (currentPage - 1) * pageSize;
   return {
     page: currentPage,
+    matchingCount: matching.length,
     totalPages,
     posts: matching.slice(start, start + pageSize).map(({ post }) => post),
   };

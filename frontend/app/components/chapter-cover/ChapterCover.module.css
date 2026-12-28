@@ -1,0 +1,29 @@
+.cover {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background-color: #0b2042;
+}
+
+.fallback {
+  position: absolute;
+  inset: 0;
+  background-image: url("/PAGE-favicon.png"), radial-gradient(ellipse at center, #28476c, #0b2042 76%);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: auto min(58%, 108px), cover;
+}
+
+.photo {
+  object-fit: cover;
+  visibility: hidden;
+}
+
+.photo[data-ready] {
+  visibility: visible;
+}
+
+.status {
+  display: block;
+  margin-block-start: 6px;
+}
