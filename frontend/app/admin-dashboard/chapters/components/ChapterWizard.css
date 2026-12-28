@@ -343,13 +343,6 @@
   background: #f8fafc;
 }
 
-.wizard-preview-item__img {
-  width: 100px;
-  height: 80px;
-  object-fit: cover;
-  display: block;
-}
-
 .wizard-preview-item__doc {
   width: 120px;
   min-height: 64px;
@@ -613,6 +606,57 @@
   object-fit: cover;
   border-radius: 6px;
   border: 1.5px solid #e2e8f0;
+}
+
+.chapter-edit-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chapter-edit-sections .wizard-btn {
+  min-height: 44px;
+}
+
+.chapter-edit-sections [aria-current="true"] {
+  background: #eaf2fb;
+  border-color: #1e3a5f;
+}
+
+.chapter-edit-changed {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #475569;
+}
+
+.chapter-edit-publication,
+.chapter-edit-alert {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  color: #334155;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.chapter-edit-alert {
+  color: #991b1b;
+  background: #fef2f2;
+  border-color: #fecaca;
+  overflow-wrap: anywhere;
+}
+
+.chapter-edit-alert ul,
+.chapter-edit-value ul {
+  list-style: disc;
+  padding-inline-start: 1.25em;
+}
+
+.chapter-edit-value {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* ── Navigation buttons ───────────────────────────────────────────────────── */

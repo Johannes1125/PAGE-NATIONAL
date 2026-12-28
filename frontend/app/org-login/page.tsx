@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Eye, EyeOff, Mail, Lock, Loader2, CheckCircle, AlertCircle, ArrowLeft } from 'lucide-react';
+import { Eye, EyeOff, Mail, Lock, Loader2, AlertCircle, ArrowLeft } from 'lucide-react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faGraduationCap } from '../lib/fontawesome-icons';
 import { gooeyToast } from "goey-toast";
@@ -31,15 +31,6 @@ const containerVariants = {
 const lineVariants = {
   hidden: { opacity: 0, x: -30 },
   visible: { opacity: 1, x: 0, transition: { duration: 0.55, ease: 'easeOut' as any } },
-};
-
-const checkItemVariants = {
-  hidden: { opacity: 0, x: -20 },
-  visible: (i: number) => ({
-    opacity: 1,
-    x: 0,
-    transition: { duration: 0.45, ease: 'easeOut' as any, delay: 0.6 + i * 0.12 },
-  }),
 };
 
 const rightPanelVariants = {
@@ -140,7 +131,7 @@ export default function OrgLogin() {
             </div>
 
             <p className="ol-descriptor">
-              Manage your institution's chapter, moderate member submissions, and oversee research cohorts.
+              Manage your institution&apos;s chapter, moderate member submissions, and oversee research cohorts.
             </p>
 
             {/* Role Pills */}

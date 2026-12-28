@@ -8,8 +8,6 @@ import VersionUpdatesModal from "../../components/VersionUpdatesModal";
 
 import { api } from "../../lib/api-client";
 
-type ArticleSubmissionStatus = "pending";
-
 type ArticleSubmissionRecord = {
   id: string;
   title: string;
@@ -17,7 +15,7 @@ type ArticleSubmissionRecord = {
   abstract: string;
   keywords: string[];
   fileName: string;
-  status: ArticleSubmissionStatus;
+  status: string;
   submittedAt: string;
 };
 
@@ -37,7 +35,7 @@ export default function ArticleSubmissionPage() {
     const fetchSubmissions = async () => {
       try {
         const response = await api.get('/articles');
-        const mapped: ArticleSubmissionRecord[] = response.data.map((sub: any) => ({
+        const mapped: ArticleSubmissionRecord[] = response.submissions.map((sub) => ({
           id: sub.id.toString(),
           title: sub.title,
           author: sub.author,
@@ -45,7 +43,7 @@ export default function ArticleSubmissionPage() {
           keywords: sub.keywords || [],
           fileName: sub.file_name,
           status: sub.status,
-          submittedAt: new Date(sub.created_at).toLocaleString(),
+          submittedAt: sub.created_at ? new Date(sub.created_at).toLocaleString() : "Date unavailable",
         }));
         setRecords(mapped);
       } catch (err) {
@@ -97,7 +95,7 @@ export default function ArticleSubmissionPage() {
         keywords: response.submission.keywords || [],
         fileName: response.submission.file_name,
         status: response.submission.status,
-        submittedAt: new Date(response.submission.created_at).toLocaleString(),
+        submittedAt: response.submission.created_at ? new Date(response.submission.created_at).toLocaleString() : "Date unavailable",
       };
 
       setRecords((current) => [record, ...current]);
@@ -108,8 +106,8 @@ export default function ArticleSubmissionPage() {
       setAbstract("");
       setKeywordsInput("");
       setArticleFile(null);
-    } catch (err: any) {
-      setError(err.message || "Failed to submit article.");
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "Failed to submit article.");
     } finally {
       setIsLoading(false);
     }

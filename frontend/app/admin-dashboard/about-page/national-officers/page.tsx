@@ -1,21 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
-  Plus,
-  Trash,
   Edit,
   ArrowUp,
   ArrowDown,
   Upload,
   User,
-  CheckCircle,
-  XCircle,
   Archive,
 } from "lucide-react";
 import AdminSidebarLayout from "../../components/AdminSidebarLayout";
+import AdminTypewriterLoader from "../../../lib/admin-loader/AdminTypewriterLoader";
 import { api, PaginatedResponse, PaginationMeta } from "../../../lib/api-client";
 import Pagination from "../components/Pagination";
 import { gooeyToast } from "goey-toast";
@@ -33,6 +31,12 @@ type Officer = {
   term_end?: string;
   status: "active" | "inactive" | "archived";
   sort_order: number;
+};
+
+type OfficerPhotoUpload = {
+  success: boolean;
+  imageUrl?: string;
+  data?: { url?: string; file_url?: string };
 };
 
 export default function NationalOfficersManagement() {
@@ -58,42 +62,38 @@ export default function NationalOfficersManagement() {
   const [termEnd, setTermEnd] = useState("");
   const [status, setStatus] = useState<"active" | "inactive" | "archived">("active");
 
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
-    fetchOfficers(currentPage, itemsPerPage);
-  }, []);
-
-  const fetchOfficers = async (page = currentPage, limit = itemsPerPage, category = categoryFilter) => {
-    try {
-      setIsLoading(true);
-      const chapterQuery = category !== "all" ? `&chapter=${encodeURIComponent(category)}` : "";
-      const res = await api.get<PaginatedResponse<Officer>>(`/about-page/officers?page=${page}&limit=${limit}${chapterQuery}`);
-      if (res.success) {
-        setOfficers(res.data);
-        if (res.meta) setMeta(res.meta);
+    let active = true;
+    const chapter = categoryFilter === "all" ? "" : "&chapter=" + encodeURIComponent(categoryFilter);
+    api.get<PaginatedResponse<Officer>>(
+      "/about-page/officers?page=" + currentPage + "&limit=" + itemsPerPage + chapter,
+    ).then(res => {
+      if (!active) return;
+      if (!res.success) throw new Error(res.message);
+      if (currentPage > Math.max(1, res.meta.totalPages)) {
+        setCurrentPage(Math.max(1, res.meta.totalPages));
+        return;
       }
-    } catch (err) {
-      console.error(err);
-      gooeyToast.error("Failed to load officers.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
+      setOfficers(res.data);
+      setMeta(res.meta);
+    }).catch(() => {
+      if (active) gooeyToast.error("Failed to load officers.");
+    }).finally(() => { if (active) setIsLoading(false); });
+    return () => { active = false; };
+  }, [currentPage, itemsPerPage, categoryFilter, revision]);
 
-  const handlePageChange = (newPage: number) => {
-    setCurrentPage(newPage);
-    fetchOfficers(newPage, itemsPerPage);
+  const handlePageChange = (page: number) => {
+    if (page !== currentPage) setIsLoading(true);
+    setCurrentPage(page);
   };
-
-  const handleLimitChange = (newLimit: number) => {
-    setItemsPerPage(newLimit);
+  const handleLimitChange = (limit: number) => {
+    setItemsPerPage(limit);
     setCurrentPage(1);
-    fetchOfficers(1, newLimit);
   };
-
   const handleCategoryChange = (category: string) => {
     setCategoryFilter(category);
     setCurrentPage(1);
-    fetchOfficers(1, itemsPerPage, category);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -129,7 +129,7 @@ export default function NationalOfficersManagement() {
         // Add Mode
         const res = await api.post("/about-page/officers", payload);
         if (res.success) {
-          setOfficers((prev) => [...prev, res.data]);
+          setRevision(value => value + 1);
           gooeyToast.success("Officer added successfully!");
           resetForm();
         }
@@ -159,7 +159,7 @@ export default function NationalOfficersManagement() {
     try {
       const res = await api.patch(`/about-page/officers/${id}/archive`, {});
       if (res.success) {
-        setOfficers((prev) => prev.filter((off) => off.id !== id));
+        setRevision(value => value + 1);
         gooeyToast.success("Officer archived successfully.");
       }
     } catch (err) {
@@ -184,11 +184,11 @@ export default function NationalOfficersManagement() {
     formData.append("file", file);
 
     try {
-      let res: any;
+      let res: OfficerPhotoUpload;
       try {
-        res = await api.postMultipart("/national-officers/upload", formData);
+        res = await api.postMultipart<OfficerPhotoUpload>("/national-officers/upload", formData);
       } catch {
-        res = await api.postMultipart("/about-page/documents/logo_description", formData);
+        res = await api.postMultipart<OfficerPhotoUpload>("/about-page/documents/logo_description", formData);
       }
       const uploadedUrl = res?.imageUrl || res?.data?.url || res?.data?.file_url;
       if (res?.success && uploadedUrl) {
@@ -256,9 +256,7 @@ export default function NationalOfficersManagement() {
         eyebrow="Content Manager"
         seniorFriendlyHeader={true}
       >
-        <div style={{ display: "flex", justifyContent: "center", padding: "80px" }}>
-          <Loader2 className="animate-spin" size={32} />
-        </div>
+        <AdminTypewriterLoader label="Loading national officers..." />
       </AdminSidebarLayout>
     );
   }
@@ -334,7 +332,7 @@ export default function NationalOfficersManagement() {
                           }}
                         >
                           {off.photo_url ? (
-                            <img
+                            <Image width={80} height={80} unoptimized
                               src={off.photo_url}
                               alt={off.name}
                               style={{ width: "100%", height: "100%", objectFit: "cover" }}
@@ -425,7 +423,7 @@ export default function NationalOfficersManagement() {
                   <div className="officers-record-card__top">
                     <div className="officers-record-card__avatar">
                       {off.photo_url ? (
-                        <img src={off.photo_url} alt={off.name} />
+                        <Image width={80} height={80} unoptimized src={off.photo_url} alt={off.name} />
                       ) : (
                         <User size={20} color="#9ca3af" />
                       )}
@@ -575,7 +573,10 @@ export default function NationalOfficersManagement() {
                 <select
                   className="about-input"
                   value={status}
-                  onChange={(e) => setStatus(e.target.value as any)}
+                  onChange={(e) => {
+                    const value = e.currentTarget.value;
+                    if (value === "active" || value === "inactive") setStatus(value);
+                  }}
                 >
                   <option value="active">Active</option>
                   <option value="inactive">Inactive</option>
@@ -599,7 +600,7 @@ export default function NationalOfficersManagement() {
                     }}
                   >
                     {photoUrl ? (
-                      <img
+                      <Image width={80} height={80} unoptimized
                         src={photoUrl}
                         alt="Officer Preview"
                         style={{ width: "100%", height: "100%", objectFit: "cover" }}

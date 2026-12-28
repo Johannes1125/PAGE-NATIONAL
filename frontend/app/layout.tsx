@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import NavigationFeedback from "./components/navigation/NavigationFeedback";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Poppins, Instrument_Serif } from 'next/font/google';
@@ -50,10 +52,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       className={`${poppins.variable} ${instrumentSerif.variable} ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        {/* Render the Client Component wrapper here */}
+        <Suspense fallback={null}>
+          <NavigationFeedback />
+        </Suspense>
         <ToasterProvider /> 
         
         {children}

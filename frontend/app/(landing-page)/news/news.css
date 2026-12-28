@@ -190,11 +190,11 @@ ul { list-style: none; }
 
 .news-filter-select {
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: var(--public-label-size);
   font-weight: 500;
   color: var(--ink);
   background: var(--white);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--public-control-border);
   border-radius: 8px;
   padding: 9px 36px 9px 14px;
   cursor: pointer;
@@ -205,6 +205,8 @@ ul { list-style: none; }
   background-position: right 12px center;
   transition: border-color var(--t-fast), box-shadow var(--t-fast);
   min-width: 140px;
+  min-height: var(--public-control-size);
+  max-width: 100%;
 }
 
 .news-filter-select:focus {
@@ -217,20 +219,22 @@ ul { list-style: none; }
   flex: 1;
   max-width: 340px;
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: var(--public-label-size);
   font-weight: 400;
   color: var(--ink);
   background: var(--white);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--public-control-border);
   border-radius: 8px;
   padding: 9px 14px 9px 36px;
   background-image: url("data:image/svg+xml,%3Csvg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%230f192366' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cline x1='21' y1='21' x2='16.65' y2='16.65'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: 12px center;
   transition: border-color var(--t-fast), box-shadow var(--t-fast);
+  min-height: var(--public-control-size);
+  min-width: min(100%, 12rem);
 }
 
-.news-filter-search::placeholder { color: var(--ink-30); }
+.news-filter-search::placeholder { color: var(--public-text-secondary); opacity: 1; }
 
 .news-filter-search:focus {
   outline: none;
@@ -240,10 +244,11 @@ ul { list-style: none; }
 
 .news-filter-count {
   margin-left: auto;
-  font-size: 12px;
+  font-size: var(--public-label-size);
   font-weight: 400;
-  color: var(--ink-30);
+  color: var(--public-text-secondary);
   letter-spacing: 0.2px;
+  overflow-wrap: anywhere;
 }
 
 /* News Grid */
@@ -263,7 +268,8 @@ ul { list-style: none; }
   display: flex;
   flex-direction: column;
   transition: transform var(--t-mid), box-shadow var(--t-mid);
-  cursor: pointer;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .news-card:hover {
@@ -277,6 +283,42 @@ ul { list-style: none; }
   position: relative;
   overflow: hidden;
   flex-shrink: 0;
+}
+
+.news-card__photo {
+  object-fit: cover;
+}
+
+.news-state {
+  padding: 3rem 0;
+  text-align: center;
+  color: var(--ink-60);
+}
+
+.news-state h2 {
+  margin-bottom: 0.5rem;
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  color: var(--ink);
+}
+
+.news-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem 1rem;
+  margin-top: 1rem;
+}
+
+.news-state__actions button,
+.news-state__actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
 }
 
 .news-card__image::before {
@@ -306,14 +348,15 @@ ul { list-style: none; }
   top: 14px;
   left: 14px;
   z-index: 2;
-  font-size: 9px;
+  font-size: var(--public-label-size);
   font-weight: 700;
   color: var(--white);
   background: var(--accent);
   border-radius: 4px;
   padding: 3px 9px;
-  letter-spacing: 1.5px;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+  max-inline-size: calc(100% - 28px);
 }
 
 .news-card__body {
@@ -335,34 +378,29 @@ ul { list-style: none; }
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: var(--public-label-size);
   font-weight: 400;
-  color: var(--ink-30);
+  color: var(--public-text-secondary);
   letter-spacing: 0.2px;
+  overflow-wrap: anywhere;
 }
 
 .news-card__date svg { flex-shrink: 0; }
-
-.news-card__dot {
-  width: 3px;
-  height: 3px;
-  background: var(--ink-30);
-  border-radius: 50%;
-}
 
 .news-card__author {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: var(--public-label-size);
   font-weight: 400;
-  color: var(--ink-30);
+  color: var(--public-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .news-card__title {
   font-family: var(--serif);
   font-size: 17px;
-  font-weight: 400;
+  font-weight: 600;
   color: var(--ink);
   margin: 0 0 10px;
   letter-spacing: -0.2px;
@@ -370,11 +408,12 @@ ul { list-style: none; }
 }
 
 .news-card__excerpt {
-  font-size: 12.5px;
-  font-weight: 300;
-  color: var(--ink-60);
-  line-height: 1.75;
+  font-size: var(--public-label-size);
+  font-weight: 400;
+  color: var(--public-text-secondary);
+  line-height: 1.6;
   flex: 1;
+  overflow-wrap: anywhere;
 }
 
 .news-card__footer {
@@ -387,7 +426,7 @@ ul { list-style: none; }
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--public-label-size);
   font-weight: 600;
   color: var(--accent);
   letter-spacing: 0.2px;
@@ -396,6 +435,9 @@ ul { list-style: none; }
   background: none;
   border: none;
   padding: 0;
+  min-height: var(--public-control-size);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .news-card:hover .news-card__read-more { gap: 10px; }
@@ -406,18 +448,19 @@ ul { list-style: none; }
   justify-content: center;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .news-pagination__btn {
-  width: 38px;
-  height: 38px;
+  width: var(--public-control-size);
+  height: var(--public-control-size);
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--public-control-border);
   border-radius: 8px;
   background: var(--white);
-  font-size: 13px;
+  font-size: var(--public-label-size);
   font-weight: 500;
   color: var(--ink-60);
   cursor: pointer;
@@ -433,6 +476,9 @@ ul { list-style: none; }
   background: var(--ink);
   border-color: var(--ink);
   color: var(--white);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .news-pagination__btn--active:hover {

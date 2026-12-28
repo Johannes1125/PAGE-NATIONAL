@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useId, useState, useRef, useEffect } from "react";
 import { ChevronDown, Search, Check, X, AlertTriangle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -23,6 +23,7 @@ export default function SearchableSelect({
   error,
   required,
 }: SearchableSelectProps) {
+  const listboxId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
@@ -67,6 +68,8 @@ export default function SearchableSelect({
         }}
         tabIndex={0}
         role="combobox"
+        aria-label={label}
+        aria-controls={isOpen ? listboxId : undefined}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
         onKeyDown={(e) => {
@@ -151,7 +154,7 @@ export default function SearchableSelect({
             </div>
 
             {/* List options */}
-            <div style={{ overflowY: "auto", flex: 1, padding: "6px" }} role="listbox">
+            <div style={{ overflowY: "auto", flex: 1, padding: "6px" }} id={listboxId} role="listbox" aria-label={label}>
               {filteredOptions.length === 0 ? (
                 <div style={{ padding: "14px 16px", color: "#64748b", fontSize: "14px", textAlign: "center" }}>
                   No regions found

@@ -1,529 +1,359 @@
 "use client";
 
-import {
-  ArrowLeft,
-  Check,
-  CheckCheck,
-  Paperclip,
-  Search,
-  SendHorizontal,
-  Smile,
-} from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../../lib/api-client";
+import { ArrowLeft, Check, CheckCheck, Paperclip, Search, SendHorizontal, X } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { messagesApi, type ChatMessage, type ConversationSummary, type ConversationTag, type ReplyDraft } from "../../lib/messages-api";
+import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
+import { attachmentUrl, mergeMessages } from "./message-history";
 import "./view-messages.css";
 import "../admin-dashboard.css";
 
-type MessageRole = "admin" | "other";
-
-type ChatMessage = {
-  id: string;
-  subject: string;
-  role: MessageRole;
-  text: string;
-  dateLabel: string;
-  status: "unread" | "read" | "sent" | "seen";
-  attachments: string[];
-};
-
-type ConversationTag = "admin" | "organization" | "users";
-
-type Conversation = {
-  id: string;
-  name: string;
-  online: boolean;
-  avatarText: string;
-  tag: ConversationTag;
-  messages: ChatMessage[];
-};
-
-const tagList: { id: ConversationTag; label: string }[] = [
+type InboxScope = ConversationTag | "all";
+const tags: { id: InboxScope; label: string }[] = [
+  { id: "all", label: "All" },
   { id: "admin", label: "Admin" },
   { id: "organization", label: "Organization" },
   { id: "users", label: "Users" },
 ];
+const noSubject = "(No subject)";
+const replyPrefix = "Re: ";
+const mobileQuery = "(max-width: 760px)";
+const summaryDate = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
+type ThreadHistory = { messages: ChatMessage[]; loaded: boolean };
 
-const conversations: Conversation[] = [
-  {
-    id: "system-admin",
-    name: "System Admin",
-    online: true,
-    avatarText: "SA",
-    tag: "admin",
-    messages: [
-      {
-        id: "m-1",
-        subject: "Communication Policy",
-        role: "other",
-        text: "Strict communication protocol. Professional inquiries only. Messages are archived for 90 days.",
-        dateLabel: "10:20 AM",
-        status: "unread",
-        attachments: [],
-      },
-      {
-        id: "m-2",
-        subject: "Quarterly Review Files",
-        role: "other",
-        text: "Hello Maria, the quarterly review documents have been uploaded to the shared folder. Could you please verify the totals for Section 4?",
-        dateLabel: "10:21 AM",
-        status: "unread",
-        attachments: ["Q1-review-summary.pdf"],
-      },
-      {
-        id: "m-3",
-        subject: "Re: Quarterly Review Files",
-        role: "admin",
-        text: "I look into it right away, Admin. I should have the verification completed within the next hour.",
-        dateLabel: "10:23 AM",
-        status: "seen",
-        attachments: [],
-      },
-      {
-        id: "m-4",
-        subject: "Missing Regional Entries",
-        role: "other",
-        text: "Please check the monthly report file as well, it seems some entries are missing for the Western region.",
-        dateLabel: "10:24 AM",
-        status: "unread",
-        attachments: ["monthly-report-western.xlsx"],
-      },
-    ],
-  },
-  {
-    id: "david-miller",
-    name: "David Miller",
-    online: false,
-    avatarText: "DM",
-    tag: "organization",
-    messages: [
-      {
-        id: "m-5",
-        subject: "Document Submission",
-        role: "other",
-        text: "I sent the documents by EOD.",
-        dateLabel: "Yesterday",
-        status: "read",
-        attachments: ["submission-proof.pdf"],
-      },
-      {
-        id: "m-6",
-        subject: "Re: Document Submission",
-        role: "admin",
-        text: "Received. Thank you, David.",
-        dateLabel: "Yesterday",
-        status: "seen",
-        attachments: [],
-      },
-    ],
-  },
-  {
-    id: "sarah-johnson",
-    name: "Sarah Johnson",
-    online: false,
-    avatarText: "SJ",
-    tag: "users",
-    messages: [
-      {
-        id: "m-7",
-        subject: "Event Update",
-        role: "other",
-        text: "The event was a great success!",
-        dateLabel: "Tuesday",
-        status: "read",
-        attachments: [],
-      },
-      {
-        id: "m-8",
-        subject: "Re: Event Update",
-        role: "admin",
-        text: "Great to hear. Please share highlights when available.",
-        dateLabel: "Tuesday",
-        status: "seen",
-        attachments: [],
-      },
-    ],
-  },
-];
+function subscribeToViewport(callback: () => void) {
+  const viewport = window.matchMedia(mobileQuery);
+  viewport.addEventListener("change", callback);
+  return () => viewport.removeEventListener("change", callback);
+}
 
-/** Compact status indicator: icon-only instead of long status sentences. */
-function StatusIndicator({ role, status }: { role: MessageRole; status: ChatMessage["status"] }) {
-  if (role === "admin") {
-    return (
-      <span className="message-bubble__status" title={status === "seen" ? "Seen" : "Sent"}>
-        {status === "seen" ? <CheckCheck size={12} /> : <Check size={12} />}
-      </span>
-    );
-  }
-  if (status === "unread") {
-    return <span className="message-bubble__status message-bubble__status--dot" title="Unread" />;
-  }
-  return null;
+function initials(name: string) {
+  return name.trim().split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "U";
+}
+
+function createReplyDraft(subject: ConversationSummary["subject"]): ReplyDraft {
+  const topic = subject?.replace(/^(?:\s*re\s*:\s*)+/i, "").trim() || noSubject;
+  // Leave room for the reply prefix within the stored subject's length limit.
+  const shortened = topic.slice(0, 255 - replyPrefix.length).replace(/[\uD800-\uDBFF]$/u, "").trimEnd();
+  return { subject: replyPrefix + shortened, text: "", attachment: null };
+}
+
+function MessageBubble({ message }: { message: ChatMessage }) {
+  const read = message.status === "read" || message.status === "seen";
+  return (
+    <article className={`message-bubble ${message.isMine ? "message-bubble--admin" : "message-bubble--other"}`}>
+      {!message.isMine && <p className="message-bubble__sender">{message.senderName}</p>}
+      {message.subject && <p className="message-bubble__subject">{message.subject}</p>}
+      {message.text && <p>{message.text}</p>}
+      {message.attachments.map((attachment) => {
+        const url = attachmentUrl(attachment.filePath);
+        return (
+          <div className="message-bubble__files" key={attachment.id}>
+            <Paperclip size={12} aria-hidden="true" />
+            {url ? <a href={url} target="_blank" rel="noopener noreferrer">{attachment.fileName}</a> : attachment.fileName}
+          </div>
+        );
+      })}
+      <div className="message-bubble__footer">
+        {message.createdAt
+          ? <time className="message-bubble__time" dateTime={message.createdAt}>{message.timestamp}</time>
+          : <span className="message-bubble__time">{message.timestamp}</span>}
+        {message.isMine && (
+          <span className="message-bubble__status" aria-label={read ? "Seen" : "Sent"} title={read ? "Seen" : "Sent"}>
+            {read ? <CheckCheck size={12} /> : <Check size={12} />}
+          </span>
+        )}
+      </div>
+    </article>
+  );
 }
 
 export default function ViewMessagesPage() {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [conversationState, setConversationState] = useState<Conversation[]>([]);
-  const [activeTag, setActiveTag] = useState<ConversationTag>("admin");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
+  const conversationButtons = useRef(new Map<string, HTMLButtonElement>());
+  const inFlightReplies = useRef(new Set<string>());
+  const mobile = useSyncExternalStore(subscribeToViewport, () => window.matchMedia(mobileQuery).matches, () => false);
+  const [summaries, setSummaries] = useState<ConversationSummary[]>([]);
+  const [listStatus, setListStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [listAttempt, setListAttempt] = useState(0);
+  const [history, setHistory] = useState<Record<string, ThreadHistory>>({});
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyAttempt, setHistoryAttempt] = useState(0);
+  const [activeTag, setActiveTag] = useState<InboxScope>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeConversationId, setActiveConversationId] = useState("");
-  const [draftMessage, setDraftMessage] = useState("");
-  const [draftSubject, setDraftSubject] = useState("Re: Follow-up");
-  const [selectedMessageId, setSelectedMessageId] = useState("");
-  const [selectedAttachments, setSelectedAttachments] = useState<string[]>([]);
-  const [notification, setNotification] = useState("");
-  // Controls which pane is visible on narrow / mobile viewports.
-  const [mobileShowChat, setMobileShowChat] = useState(false);
+  const [replyMatch, setReplyMatch] = useState<string | null>(null);
+  const [selection, setSelection] = useState<Partial<Record<InboxScope, string>>>({});
+  const [mobileConversationId, setMobileConversationId] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, ReplyDraft>>({});
+  const [sending, setSending] = useState<Partial<Record<string, boolean>>>({});
+  const [feedback, setFeedback] = useState<Partial<Record<string, { text: string; error: boolean }>>>({});
 
-  // Load threads on mount or tag change
-  useEffect(() => {
-    const fetchThreads = async () => {
-      try {
-        const response = await api.get('/messages');
-        const mappedThreads: Conversation[] = response.threads.map((t: any) => ({
-          id: t.conversationId,
-          name: t.name,
-          online: t.role === 'admin' || t.role === 'organization',
-          avatarText: t.name ? t.name.split(" ").map((n: string) => n[0]).join("").substring(0, 2).toUpperCase() : "U",
-          tag: t.tag as ConversationTag,
-          messages: [{
-            id: 'last-' + t.conversationId,
-            subject: t.subject,
-            role: t.role === 'admin' ? 'admin' : 'other',
-            text: t.lastMessage,
-            dateLabel: t.timestamp,
-            status: t.unread ? 'unread' : 'read',
-            attachments: []
-          }]
-        }));
-        setConversationState(mappedThreads);
-        if (mappedThreads.length > 0 && !activeConversationId) {
-          const firstOfTag = mappedThreads.find(t => t.tag === activeTag);
-          setActiveConversationId(firstOfTag ? firstOfTag.id : mappedThreads[0].id);
-        }
-      } catch (err) {
-        console.error("Failed to load threads", err);
-      }
-    };
-    fetchThreads();
-  }, [activeTag]);
-
-  // Load message history when selecting conversation
-  const fetchMessagesForThread = async (id: string) => {
-    try {
-      const response = await api.get(`/messages/${id}`);
-      const mappedMsgs: ChatMessage[] = response.messages.map((m: any) => ({
-        id: m.id.toString(),
-        subject: m.subject || "Message Inquiry",
-        role: m.senderRole === 'admin' ? 'admin' : 'other',
-        text: m.text,
-        dateLabel: m.timestamp,
-        status: m.status === 'read' ? 'read' : (m.status === 'sent' ? 'unread' : m.status),
-        attachments: m.attachments ? m.attachments.map((a: any) => a.fileName) : [],
-      }));
-
-      setConversationState(current =>
-        current.map(c => c.id === id ? { ...c, messages: mappedMsgs } : c)
-      );
-    } catch (err) {
-      console.error("Failed to load messages", err);
-    }
-  };
+  const query = searchQuery.trim().toLowerCase();
+  const filtered = summaries.filter((summary) =>
+    (activeTag === "all" || summary.tag === activeTag) && (!query || summary.conversationId === replyMatch || [summary.name, summary.subject ?? noSubject, summary.lastMessage]
+      .some((value) => value.toLowerCase().includes(query))),
+  );
+  const scope = tags.find(tag => tag.id === activeTag)?.label;
+  const emptyMessage = !summaries.length ? "Your inbox is empty."
+    : query ? "No conversations match your search in " + scope + "."
+    : "No conversations in " + scope + ".";
+  const selected = filtered.find((summary) => summary.conversationId === selection[activeTag]);
+  const active = mobile
+    ? filtered.find((summary) => summary.conversationId === mobileConversationId)
+    : selected ?? filtered[0];
+  const activeId = active?.conversationId;
+  const threadHistory = activeId && Object.hasOwn(history, activeId) ? history[activeId] : undefined;
+  const messages = threadHistory?.messages;
+  const lastMessageId = messages?.at(-1)?.id;
+  const messageCount = messages?.length;
+  const freshDraft = createReplyDraft(active?.subject ?? null);
+  const draft = activeId && Object.hasOwn(drafts, activeId) ? drafts[activeId] : freshDraft;
+  const pending = Boolean(activeId && Object.hasOwn(sending, activeId) && sending[activeId]);
+  const notice = activeId && Object.hasOwn(feedback, activeId) ? feedback[activeId] : undefined;
 
   useEffect(() => {
-    if (activeConversationId) {
-      fetchMessagesForThread(activeConversationId);
-    }
-  }, [activeConversationId]);
-
-  const filteredConversations = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return conversationState.filter((conversation) => {
-      const latestMessage = conversation.messages[conversation.messages.length - 1];
-      const matchesTag = conversation.tag === activeTag;
-      const matchesSearch =
-        query.length === 0 ||
-        conversation.name.toLowerCase().includes(query) ||
-        latestMessage?.subject.toLowerCase().includes(query) ||
-        latestMessage?.text.toLowerCase().includes(query);
-      return matchesTag && matchesSearch;
+    let ignore = false;
+    messagesApi.list().then(({ threads }) => {
+      if (ignore) return;
+      setSummaries(threads);
+      setListStatus("ready");
+    }).catch(() => {
+      if (!ignore) setListStatus("error");
     });
-  }, [activeTag, conversationState, searchQuery]);
+    return () => { ignore = true; };
+  }, [listAttempt]);
 
-  const activeConversation =
-    filteredConversations.find((conversation) => conversation.id === activeConversationId) ?? filteredConversations[0] ?? null;
+  useEffect(() => {
+    if (!activeId) return;
+    let ignore = false;
+    messagesApi.history(activeId).then(({ messages }) => {
+      if (ignore) return;
+      setHistory((current) => ({
+        ...current,
+        [activeId]: { messages: mergeMessages(current[activeId]?.messages ?? [], messages), loaded: true },
+      }));
+      setHistoryError(null);
+      setSummaries((current) => current.map((summary) =>
+        summary.conversationId === activeId ? { ...summary, unread: false } : summary,
+      ));
+    }).catch(() => {
+      if (!ignore) setHistoryError(activeId);
+    });
+    return () => { ignore = true; };
+  }, [activeId, historyAttempt]);
 
-  const selectedMessage = activeConversation?.messages.find((message) => message.id === selectedMessageId) ?? null;
+  useEffect(() => {
+    if (mobile && activeId) backButton.current?.focus();
+  }, [activeId, mobile]);
 
-  const handleSelectMessage = (messageId: string) => {
-    setSelectedMessageId((current) => (current === messageId ? "" : messageId));
-  };
+  useEffect(() => {
+    if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
+  }, [activeId, lastMessageId, messageCount]);
 
-  const handleSelectConversation = (conversationId: string) => {
-    setActiveConversationId(conversationId);
-    setSelectedMessageId("");
-    setMobileShowChat(true);
+  function updateDraft(update: Partial<ReplyDraft>) {
+    if (!activeId) return;
+    setDrafts((current) => ({ ...current, [activeId]: { ...(Object.hasOwn(current, activeId) ? current[activeId] : freshDraft), ...update } }));
+  }
 
-    // Mark incoming messages as read when the admin opens the thread.
-    setConversationState((current) =>
-      current.map((conversation) =>
-        conversation.id !== conversationId
-          ? conversation
-          : {
-              ...conversation,
-              messages: conversation.messages.map((message) =>
-                message.role === "other" && message.status === "unread" ? { ...message, status: "read" as const } : message,
-              ),
-            },
-      ),
-    );
-  };
+  async function sendReply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeId || inFlightReplies.current.has(activeId) || (!draft.text.trim() && !draft.attachment)) return;
 
-  const handleBackToList = () => {
-    setMobileShowChat(false);
-  };
-
-  const handlePickAttachments = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleSendReply = async () => {
-    if (!activeConversation) return;
-    const body = draftMessage.trim();
-    const subject = draftSubject.trim() || "Re: Message";
-    if (!body) return;
-
+    inFlightReplies.current.add(activeId);
+    setSelection((current) => ({ ...current, [activeTag]: activeId }));
+    // Updating the preview must not remove the conversation that matched the search.
+    if (query) setReplyMatch(activeId);
+    setSending((current) => ({ ...current, [activeId]: true }));
+    setFeedback((current) => ({ ...current, [activeId]: undefined }));
     try {
-      const res = await api.post('/messages', {
-        conversation_id: activeConversation.id,
-        text: body,
-        subject: subject,
+      const sent = await messagesApi.reply(activeId, draft);
+      setHistory((current) => ({
+        ...current,
+        [activeId]: {
+          messages: mergeMessages(current[activeId]?.messages ?? [], [sent]),
+          loaded: current[activeId]?.loaded ?? false,
+        },
+      }));
+      setSummaries((current) => {
+        const summary = current.find((item) => item.conversationId === activeId);
+        if (!summary || (summary.timestamp && sent.createdAt && summary.timestamp > sent.createdAt)) return current;
+        return [{ ...summary, subject: sent.subject, lastMessage: sent.text, timestamp: sent.createdAt },
+          ...current.filter((item) => item.conversationId !== activeId)];
       });
-
-      if (res.success && res.formatted) {
-        const sentMessage: ChatMessage = {
-          id: res.formatted.id.toString(),
-          subject: res.formatted.subject || subject,
-          role: "admin",
-          text: res.formatted.text,
-          dateLabel: res.formatted.timestamp,
-          status: "sent",
-          attachments: selectedAttachments,
-        };
-
-        setConversationState((current) =>
-          current.map((conversation) =>
-            conversation.id === activeConversation.id
-              ? {
-                  ...conversation,
-                  messages: [...conversation.messages, sentMessage],
-                }
-              : conversation,
-          ),
-        );
-
-        setDraftMessage("");
-        setSelectedAttachments([]);
-        setNotification(`Reply sent to ${activeConversation.name}.`);
-      }
-    } catch (err) {
-      console.error("Failed to send reply", err);
+      setDrafts((current) => {
+        const next = { ...current };
+        delete next[activeId];
+        return next;
+      });
+      setFeedback((current) => ({ ...current, [activeId]: { text: "Reply sent.", error: false } }));
+    } catch (error) {
+      const text = error instanceof Error && "status" in error && error.status === 413
+        ? "The attachment exceeds the 10 MB limit."
+        : error instanceof Error && error.message !== "Failed to fetch"
+          ? error.message
+          : "Unable to send the reply. Try again.";
+      setFeedback((current) => ({ ...current, [activeId]: { text, error: true } }));
+    } finally {
+      inFlightReplies.current.delete(activeId);
+      setSending((current) => ({ ...current, [activeId]: false }));
     }
-  };
+  }
 
   return (
     <AdminSidebarLayout
       pageClassName="messages-page"
       mainClassName="messages-main"
       title="Messages"
-      subtitle="Communicate with the Admin and respond to general user inquiries."
+      subtitle="Read and reply to conversations across all inboxes."
     >
-      <section className="admin-shell admin-shell--main">
-        <section className={`messages-panel${mobileShowChat ? " messages-panel--chat-active" : ""}`}>
+      <div className="messages-workspace">
+        <section className={`messages-panel${mobile && activeId ? " messages-panel--chat-active" : ""}`}>
           <aside className="messages-list-panel">
-            <label className="messages-search" aria-label="Search conversations">
-              <Search size={13} />
-              <input
-                type="text"
-                placeholder="Search conversations..."
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-              />
+            <label className="messages-search">
+              <Search size={13} aria-hidden="true" />
+              <input type="search" aria-label="Search conversations" placeholder="Search conversations..."
+                value={searchQuery} onChange={(event) => { setMobileConversationId(""); setReplyMatch(null); setSearchQuery(event.target.value); }} />
             </label>
 
-            <div className="messages-tag-row">
-              {tagList.map((tag) => {
-                const tagUnread = conversationState
-                  .filter((c) => c.tag === tag.id)
-                  .reduce(
-                    (sum, c) => sum + c.messages.filter((m) => m.role === "other" && m.status === "unread").length,
-                    0,
-                  );
+            <div className="messages-tag-row" role="group" aria-label="Conversation scope">
+              {tags.map((tag) => {
+                const unread = summaries.filter((summary) => (tag.id === "all" || summary.tag === tag.id) && summary.unread).length;
                 return (
-                  <button
-                    key={tag.id}
-                    type="button"
+                  <button key={tag.id} type="button" aria-pressed={activeTag === tag.id}
                     className={`messages-tag${activeTag === tag.id ? " messages-tag--active" : ""}`}
-                    onClick={() => setActiveTag(tag.id)}
-                  >
+                    onClick={() => { setMobileConversationId(""); setActiveTag(tag.id); }}>
                     {tag.label}
-                    {tagUnread > 0 && <span className="messages-tag__count">{tagUnread}</span>}
+                    {unread > 0 && <span className="messages-tag__count">{unread}</span>}
                   </button>
                 );
               })}
             </div>
 
             <div className="messages-conversation-list">
-              {filteredConversations.map((conversation) => {
-                const latestMessage = conversation.messages[conversation.messages.length - 1];
-                const unreadCount = conversation.messages.filter(
-                  (message) => message.role === "other" && message.status === "unread",
-                ).length;
+              {filtered.map((summary) => {
+                const id = summary.conversationId;
                 return (
-                  <button
-                    key={conversation.id}
-                    type="button"
-                    className={`messages-conversation${activeConversation?.id === conversation.id ? " messages-conversation--active" : ""}${unreadCount > 0 ? " messages-conversation--unread" : ""}`}
-                    onClick={() => handleSelectConversation(conversation.id)}
-                  >
-                    <span className="messages-conversation__avatar-wrap">
-                      <span className="messages-conversation__avatar">{conversation.avatarText}</span>
-                      {conversation.online && <span className="messages-conversation__online-dot" />}
+                  <button key={id} type="button" aria-current={activeId === id ? "true" : undefined}
+                    className={`messages-conversation${activeId === id ? " messages-conversation--active" : ""}${summary.unread ? " messages-conversation--unread" : ""}`}
+                    ref={(element) => {
+                      if (element) conversationButtons.current.set(id, element);
+                      else conversationButtons.current.delete(id);
+                    }}
+                    onFocus={({ currentTarget }) => {
+                      if (currentTarget.matches(":focus-visible")) {
+                        currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+                      }
+                    }}
+                    onClick={() => {
+                      setSelection((current) => ({ ...current, [activeTag]: id }));
+                      setMobileConversationId(id);
+                    }}>
+                    <span className="messages-conversation__avatar" aria-hidden="true">{initials(summary.name)}</span>
+                    <span className="messages-conversation__meta">
+                      <span className="messages-conversation__top">
+                        <strong title={summary.name}>{summary.name}</strong>
+                        {summary.timestamp && <time dateTime={summary.timestamp}>{summaryDate.format(new Date(summary.timestamp))}</time>}
+                      </span>
+                      <span className="messages-conversation__subject" title={summary.subject ?? noSubject}>{summary.subject ?? noSubject}</span>
+                      <span className="messages-conversation__preview">{summary.lastMessage || "Attachment"}</span>
                     </span>
-                    <div className="messages-conversation__meta">
-                      <div className="messages-conversation__top">
-                        <p title={conversation.name}>{conversation.name}</p>
-                        <span>{latestMessage?.dateLabel ?? ""}</span>
-                      </div>
-                      <p className="messages-conversation__subject" title={latestMessage?.subject ?? ""}>{latestMessage?.subject ?? ""}</p>
-                      <p className="messages-conversation__preview" title={latestMessage?.text ?? ""}>{latestMessage?.text ?? ""}</p>
-                    </div>
-                    {unreadCount > 0 && <span className="messages-conversation__unread">{unreadCount}</span>}
+                    {summary.unread && <span className="messages-conversation__unread" aria-label="Unread" />}
                   </button>
                 );
               })}
-
-              {filteredConversations.length === 0 && (
-                <p className="messages-empty">No conversations match this filter.</p>
+              {listStatus === "loading" && <AdminTypewriterLoader label="Loading conversations..." />}
+              {listStatus === "error" && (
+                <p className="messages-empty" role="alert">Could not load conversations. <button type="button" onClick={() => {
+                  setListStatus("loading");
+                  setListAttempt((current) => current + 1);
+                }}>Retry</button></p>
+              )}
+              {listStatus === "ready" && filtered.length === 0 && (
+                <div className="messages-empty" role="status">
+                  <p>{emptyMessage}</p>
+                  {summaries.length > 0 && <button type="button" onClick={() => {
+                    setActiveTag("all");
+                    setSearchQuery("");
+                    setReplyMatch(null);
+                  }}>Show all conversations</button>}
+                </div>
               )}
             </div>
           </aside>
 
           <section className="messages-chat-panel" aria-label="Conversation thread">
-            {!activeConversation && <p className="messages-empty">Select a conversation to view messages.</p>}
-
-            {activeConversation && (
+            {!active && listStatus === "ready" && <p className="messages-empty">
+              {filtered.length ? "Select a conversation to view messages." : summaries.length
+                ? "Change the inbox or search to see messages." : "New conversations will appear here."}
+            </p>}
+            {active && (
               <>
                 <header className="messages-chat-header">
                   <div className="messages-chat-header__identity">
-                    <button
-                      type="button"
-                      className="messages-back-btn"
-                      aria-label="Back to conversation list"
-                      onClick={handleBackToList}
-                    >
-                      <ArrowLeft size={16} />
-                    </button>
-                    <span className="messages-conversation__avatar-wrap">
-                      <span className="messages-chat-header__avatar">{activeConversation.avatarText}</span>
-                      {activeConversation.online && <span className="messages-conversation__online-dot" />}
-                    </span>
-                    <div>
-                      <p className="messages-chat-header__name">{activeConversation.name}</p>
-                      <p className="messages-chat-header__status">
-                        {activeConversation.online ? "Online" : "Last seen recently"}
-                      </p>
+                    <button ref={backButton} type="button" className="messages-back-btn" aria-label="Back to conversation list" onClick={() => {
+                      setMobileConversationId("");
+                      window.requestAnimationFrame(() => conversationButtons.current.get(active.conversationId)?.focus());
+                    }}><ArrowLeft size={16} /></button>
+                    <span className="messages-chat-header__avatar" aria-hidden="true">{initials(active.name)}</span>
+                    <div className="messages-chat-header__details">
+                      <h2 className="messages-chat-header__subject" title={active.subject ?? noSubject}>{active.subject ?? noSubject}</h2>
+                      <p className="messages-chat-header__contact">{active.name} · {tags.find((tag) => tag.id === active.tag)?.label}</p>
                     </div>
                   </div>
                 </header>
 
-                {notification && <p className="messages-notification">{notification}</p>}
-
-                <div className="messages-thread">
-                  {activeConversation.messages.map((message) => (
-                    <article
-                      key={message.id}
-                      className={`message-bubble ${message.role === "admin" ? "message-bubble--admin" : "message-bubble--other"}${selectedMessageId === message.id ? " message-bubble--selected" : ""}`}
-                      onClick={() => handleSelectMessage(message.id)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" || event.key === " ") handleSelectMessage(message.id);
-                      }}
-                    >
-                      <p className="message-bubble__subject">{message.subject}</p>
-                      <p>{message.text}</p>
-                      {message.attachments.length > 0 && (
-                        <span className="message-bubble__files">
-                          <Paperclip size={10} /> {message.attachments.join(", ")}
-                        </span>
-                      )}
-                      <div className="message-bubble__footer">
-                        <span className="message-bubble__time">{message.dateLabel}</span>
-                        <StatusIndicator role={message.role} status={message.status} />
-                      </div>
-                    </article>
-                  ))}
+                <div ref={thread} className="messages-thread" role="region" aria-label="Message history" tabIndex={0}>
+                  {messages?.map((message) => <MessageBubble key={message.id} message={message} />)}
+                  {historyError === activeId ? (
+                    <p className="messages-empty" role="alert">Could not load this conversation. <button type="button" onClick={() => {
+                      setHistoryError(null);
+                      setHistoryAttempt((current) => current + 1);
+                    }}>Retry</button></p>
+                  ) : !threadHistory?.loaded ? <p className="messages-empty" role="status">Loading messages…</p>
+                    : messages?.length === 0 && <p className="messages-empty">No messages yet.</p>}
                 </div>
 
-                {selectedMessage && (
-                  <section className="messages-detail">
-                    <p><strong>Full Subject:</strong> {selectedMessage.subject}</p>
-                    <p><strong>Full Message:</strong> {selectedMessage.text}</p>
-                    <p><strong>Date:</strong> {selectedMessage.dateLabel}</p>
-                  </section>
-                )}
+                {notice && <p className={`messages-notification${notice.error ? " messages-notification--error" : ""}`}
+                  role={notice.error ? "alert" : "status"}>{notice.text}</p>}
 
-                <footer className="messages-composer">
-                  <button type="button" className="messages-icon-btn" aria-label="Attach file" onClick={handlePickAttachments}>
-                    <Paperclip size={14} />
-                  </button>
+                <form key={activeId} className="messages-composer" onSubmit={sendReply}>
                   <div className="messages-compose-fields">
-                    <input
-                      type="text"
-                      className="messages-compose-fields__subject"
-                      placeholder="Subject"
-                      value={draftSubject}
-                      onChange={(event) => setDraftSubject(event.target.value)}
-                    />
-                    <input
-                      type="text"
-                      className="messages-compose-fields__body"
-                      placeholder="Type your message..."
-                      value={draftMessage}
-                      onChange={(event) => setDraftMessage(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") handleSendReply();
-                      }}
-                    />
-                    {selectedAttachments.length > 0 && (
-                      <p className="messages-attachment-list">
-                        {selectedAttachments.join(", ")}
-                      </p>
+                    <label className="messages-compose-fields__subject">
+                      Subject
+                      <input type="text" maxLength={255} value={draft.subject} readOnly={pending} onChange={(event) => updateDraft({ subject: event.target.value })} />
+                    </label>
+                    <input type="text" className="messages-compose-fields__body" aria-label="Message" placeholder="Type your message..."
+                      value={draft.text} readOnly={pending} onChange={(event) => updateDraft({ text: event.target.value })} />
+                    {draft.attachment && (
+                      <div className="messages-attachment-list">
+                        <span title={draft.attachment.name}>{draft.attachment.name}</span>
+                        <button type="button" aria-label="Remove attachment" disabled={pending} onClick={() => updateDraft({ attachment: null })}>
+                          <X size={14} />
+                        </button>
+                      </div>
                     )}
                   </div>
-                  <button type="button" className="messages-icon-btn" aria-label="Open emoji list">
-                    <Smile size={14} />
+                  <button type="button" className="messages-icon-btn" aria-label="Attach file" disabled={pending}
+                    onClick={() => fileInput.current?.click()}><Paperclip size={16} aria-hidden="true" /></button>
+                  <button type="submit" className="messages-send-btn" aria-label={pending ? "Sending message" : "Send message"}
+                    aria-disabled={pending || (!draft.text.trim() && !draft.attachment)}>
+                    <SendHorizontal size={16} aria-hidden="true" />
+                    {pending ? "Sending…" : "Send"}
                   </button>
-                  <button type="button" className="messages-send-btn" aria-label="Send message" onClick={handleSendReply}>
-                    <SendHorizontal size={14} />
-                  </button>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    multiple
-                    className="messages-hidden-input"
-                    onChange={(event) => {
-                      const names = Array.from(event.target.files ?? []).map((file) => file.name);
-                      setSelectedAttachments(names);
-                    }}
-                  />
-                </footer>
+                  <input ref={fileInput} type="file" className="messages-hidden-input" disabled={pending} onChange={(event) => {
+                    const attachment = event.target.files?.[0];
+                    if (attachment) updateDraft({ attachment });
+                    event.target.value = "";
+                  }} />
+                </form>
               </>
             )}
           </section>
         </section>
-      </section>
+      </div>
     </AdminSidebarLayout>
   );
 }

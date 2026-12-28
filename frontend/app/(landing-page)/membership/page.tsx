@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, Suspense, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
@@ -10,18 +10,12 @@ import {
   UserCheck,
   UserPlus,
   CheckCircle2,
-  ArrowRight,
-  ShieldAlert,
   Award,
   BookOpen,
   GraduationCap,
   Globe,
   Handshake,
-  MapPin,
-  Mail,
-  Phone
 } from "lucide-react";
-import { PageSeal } from "../components/PageSeal";
 import { MembershipCategory } from "../../lib/membership-types";
 import "./membership.css";
 
@@ -114,50 +108,32 @@ const MOCK_BENEFITS = [
   }
 ];
 
-// ── Helpers ────────────────────────────────────────────────────────────────
-
-function getPriceLabel(id: string): string {
-  if (id === "life") return "Lifetime Investment";
-  if (id === "institutional") return "Annual Institutional Fee";
-  return "Annual Dues";
-}
-
-function getCardCTA(id: string): string {
-  if (id === "institutional") return "Explore Institutional Track";
-  if (id === "associate") return "See Eligibility";
-  return "Review Credentials";
-}
-
 // ── Shared Page Components ──────────────────────────────────────────────────
 
 function MembershipContent() {
-  const searchParams = useSearchParams();
-  const [activeTab, setActiveTab] = useState<"life" | "institutional" | "associate" | "regular">("life");
-  const [scrolled, setScrolled] = useState(false);
+  const category = useSearchParams().get("cat");
+  const initialCategory = MOCK_MEMBERSHIP_CATEGORIES.find(item => item.id === category)?.id ?? "life";
+  return <MembershipOverview key={initialCategory} initialCategory={initialCategory} />;
+}
 
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 30);
-    window.addEventListener("scroll", onScroll);
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  // Listen to query parameters for category deep linking (e.g., ?cat=life#requirements)
-  useEffect(() => {
-    const categoryParam = searchParams.get("cat");
-    if (categoryParam && ["life", "institutional", "associate", "regular"].includes(categoryParam)) {
-      setActiveTab(categoryParam as any);
-    }
-  }, [searchParams]);
-
-  const scrollToRequirements = (catId: "life" | "institutional" | "associate" | "regular") => {
-    setActiveTab(catId);
-    const element = document.getElementById("requirements");
-    if (element) {
-      element.scrollIntoView({ behavior: "smooth" });
-    }
-  };
-
+function MembershipOverview({ initialCategory }: { initialCategory: MembershipCategory["id"] }) {
+  const [activeTab, setActiveTab] = useState(initialCategory);
   const activeCategoryData = MOCK_MEMBERSHIP_CATEGORIES.find(cat => cat.id === activeTab) || MOCK_MEMBERSHIP_CATEGORIES[0];
+
+  function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const count = MOCK_MEMBERSHIP_CATEGORIES.length;
+    const positions: Record<string, number> = {
+      ArrowLeft: (index - 1 + count) % count,
+      ArrowRight: (index + 1) % count,
+      Home: 0,
+      End: count - 1,
+    };
+    const next = MOCK_MEMBERSHIP_CATEGORIES[positions[event.key]];
+    if (!next) return;
+    event.preventDefault();
+    setActiveTab(next.id);
+    event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`#tab-${next.id}`)?.focus();
+  }
 
   return (
     <div className="membership-page">
@@ -165,7 +141,7 @@ function MembershipContent() {
       <section className="membership-hero">
         <div className="membership-hero-bg-container">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/membership-bg.jpg" alt="Membership Background" className="membership-hero-bg-img" />
+          <img src="/membership-bg.jpg" alt="" className="membership-hero-bg-img" />
           <div className="membership-hero-bg-overlay" />
         </div>
 
@@ -175,7 +151,7 @@ function MembershipContent() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
           >
-            Become a<br />PAGE Member
+            Become a <br />PAGE Member
           </motion.h1>
           <div className="membership-hero__gold-line" />
           <motion.p
@@ -292,15 +268,18 @@ function MembershipContent() {
         </div>
 
         <div className="membership-tabs" role="tablist" aria-label="Requirements categories">
-          {MOCK_MEMBERSHIP_CATEGORIES.map(cat => (
+          {MOCK_MEMBERSHIP_CATEGORIES.map((cat, index) => (
             <button
               key={cat.id}
+              type="button"
               role="tab"
               aria-selected={activeTab === cat.id}
-              aria-controls={`panel-${cat.id}`}
+              aria-controls="membership-requirements-panel"
               id={`tab-${cat.id}`}
+              tabIndex={activeTab === cat.id ? 0 : -1}
               className={`membership-tab-btn ${activeTab === cat.id ? "membership-tab-btn--active" : ""}`}
               onClick={() => setActiveTab(cat.id)}
+              onKeyDown={event => moveTab(event, index)}
             >
               {cat.name}
             </button>
@@ -310,8 +289,9 @@ function MembershipContent() {
         <motion.div
           key={activeTab}
           role="tabpanel"
-          id={`panel-${activeTab}`}
+          id="membership-requirements-panel"
           aria-labelledby={`tab-${activeTab}`}
+          tabIndex={0}
           className="membership-requirements-card"
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -334,7 +314,7 @@ function MembershipContent() {
                 ))}
               </div>
               <div className="membership-requirements-note">
-                <span className="membership-requirements-note__icon">ℹ</span>
+                <span className="membership-requirements-note__icon" aria-hidden="true">ℹ</span>
                 <span>Requirements may vary depending on the membership category.</span>
               </div>
             </div>

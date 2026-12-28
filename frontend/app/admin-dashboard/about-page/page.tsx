@@ -9,22 +9,22 @@ import {
   Users,
   Shield,
   FileCheck,
-  Edit,
   Globe,
   Loader2,
   LayoutGrid,
   FilePen,
   Clock,
   Archive,
-  CheckCircle2,
   AlertTriangle,
   ArrowRight,
+  type LucideIcon,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
 import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
 import StatCard from "../components/StatCard";
 import { api } from "../../lib/api-client";
+import { readActiveMilestones } from "./milestones";
 import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
 import "./about-page.css";
@@ -42,7 +42,7 @@ type Section = {
 };
 
 type SectionMeta = {
-  icon: any;
+  icon: LucideIcon;
   route: string;
   description: string;
   contentCountLabel: string;
@@ -59,7 +59,7 @@ const SECTION_METAS: Record<string, SectionMeta> = {
     icon: History,
     route: "/admin-dashboard/about-page/history",
     description: "Manage historical milestones and foundation timeline events.",
-    contentCountLabel: "Milestones",
+    contentCountLabel: "Active milestones",
   },
   logo_description: {
     icon: ImageIcon,
@@ -95,6 +95,9 @@ export default function AboutPageManagement() {
   const [secDocCount, setSecDocCount] = useState(0);
   const [birDocCount, setBirDocCount] = useState(0);
   const [logoDocCount, setLogoDocCount] = useState(0);
+  const [milestoneCount, setMilestoneCount] = useState<number | "loading" | "unavailable">("loading");
+  const [milestoneAttempt, setMilestoneAttempt] = useState(0);
+  const hasHistorySection = sections.some(section => section.section_key === "history");
 
   const [isLoading, setIsLoading] = useState(true);
   
@@ -129,7 +132,7 @@ export default function AboutPageManagement() {
         window.location.href = "/admin-login";
         return;
       }
-    } catch (e) {
+    } catch {
       window.location.href = "/admin-login";
       return;
     }
@@ -164,6 +167,15 @@ export default function AboutPageManagement() {
 
     fetchData();
   }, []);
+
+  useEffect(() => {
+    if (!hasHistorySection) return;
+    let active = true;
+    readActiveMilestones("count")
+      .then(({ meta }) => { if (active) setMilestoneCount(meta.totalItems); })
+      .catch(() => { if (active) setMilestoneCount("unavailable"); });
+    return () => { active = false; };
+  }, [hasHistorySection, milestoneAttempt]);
 
   // Compute stats
   const stats = useMemo(() => {
@@ -202,9 +214,8 @@ export default function AboutPageManagement() {
 
       const parsed = JSON.parse(content);
       if (key === "cbl_information") return parsed.articles?.length || 0;
-      if (key === "history") return parsed.length || 0;
       return 0;
-    } catch (e) {
+    } catch {
       // Content is plain string or undefined
       if (content) {
         return content.split(/\s+/).filter(Boolean).length; // Word count
@@ -216,7 +227,7 @@ export default function AboutPageManagement() {
   // Publish/Unpublish toggle handlers
   const handlePublishToggle = async (section: Section) => {
     const isPublished = section.status === "published";
-    const endpoint = `/about-page/sections/${section.section_key}/${isPublished ? "unpublish" : "publish"}`;
+    const endpoint = `/about-page/sections/${section.section_key}/${isPublished ? "unpublish" : "publish"}` as const;
     setIsToggling(true);
     try {
       const res = await api.post(endpoint, {});
@@ -294,7 +305,7 @@ export default function AboutPageManagement() {
                 contentCountLabel: "Entries",
               };
               const IconComponent = meta.icon;
-              const count = getContentCount(section.section_key, section.content);
+              const isHistory = section.section_key === "history";
 
               return (
                 <motion.article 
@@ -329,10 +340,27 @@ export default function AboutPageManagement() {
                   <div className="about-card-middle">
                     <div className="about-card-stat-block">
                       <span className="about-card-stat-label">{meta.contentCountLabel}</span>
-                      <span className="about-card-stat-value">{count}</span>
+                      {isHistory ? (
+                        <>
+                          <span className="about-card-stat-value" role="status">
+                            {milestoneCount === "loading" ? "Loading…" :
+                              milestoneCount === "unavailable" ? "Unavailable" : milestoneCount}
+                          </span>
+                          {milestoneCount === "unavailable" && (
+                            <button type="button" className="min-h-11 self-start underline" aria-label="Retry milestone count" onClick={() => {
+                              setMilestoneCount("loading");
+                              setMilestoneAttempt(attempt => attempt + 1);
+                            }}>
+                              Retry
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <span className="about-card-stat-value">{getContentCount(section.section_key, section.content)}</span>
+                      )}
                     </div>
                     <div className="about-card-stat-block">
-                      <span className="about-card-stat-label">Updated</span>
+                      <span className="about-card-stat-label">{isHistory ? "Section updated" : "Updated"}</span>
                       <span className="about-card-stat-value">{formatDate(section.updated_at)}</span>
                     </div>
                   </div>

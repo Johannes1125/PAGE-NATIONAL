@@ -2,8 +2,9 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Loader2, ArrowLeft, AlertTriangle, FileText, Hash, Shield, Calendar, Edit, Archive } from "lucide-react";
+import { Plus, Loader2, ArrowLeft, FileText, Shield, Edit, Archive } from "lucide-react";
 import AdminSidebarLayout from "../../components/AdminSidebarLayout";
+import AdminTypewriterLoader from "../../../lib/admin-loader/AdminTypewriterLoader";
 import { api } from "../../../lib/api-client";
 import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
@@ -14,6 +15,7 @@ import "../../admin-dashboard.css";
 
 import BirCertificationModal from "./components/BirCertificationModal";
 import BirCertificationForm from "./components/BirCertificationForm";
+import type { BirCertificationFormValues } from "./components/BirCertificationForm";
 
 interface BirCertification {
   id: string;
@@ -35,7 +37,6 @@ export default function BirCertificationPage() {
 
   // Data State
   const [record, setRecord] = useState<BirCertification | null>(null);
-  const [recordsList, setRecordsList] = useState<BirCertification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   // Modals state
@@ -51,7 +52,7 @@ export default function BirCertificationPage() {
       if (!res.success || res.user.role !== "admin") {
         router.push("/admin-login");
       }
-    } catch (err) {
+    } catch {
       router.push("/admin-login");
     }
   }, [router]);
@@ -62,11 +63,9 @@ export default function BirCertificationPage() {
       setIsLoading(true);
       const response = await api.get<{ success: boolean; data: BirCertification[] }>("/bir-certifications");
       if (response.success && response.data) {
-        setRecordsList(response.data);
         setRecord(response.data.length > 0 ? response.data[0] : null);
       } else {
         setRecord(null);
-        setRecordsList([]);
       }
     } catch (err) {
       console.error(err);
@@ -86,18 +85,6 @@ export default function BirCertificationPage() {
   }, [verifySession, fetchRecord]);
 
   // Format date helper
-  const formatDate = (dateStr?: string) => {
-    if (!dateStr) return "—";
-    try {
-      return new Date(dateStr).toLocaleDateString("en-US", {
-        month: "long",
-        day: "numeric",
-        year: "numeric",
-      });
-    } catch (e) {
-      return dateStr;
-    }
-  };
 
   // Helper to determine if file is PDF
   const isPdf = (url: string | null | undefined): boolean => {
@@ -108,7 +95,7 @@ export default function BirCertificationPage() {
 
   // Handle Form Submission (Create or Edit)
   const handleFormSubmit = async (
-    values: any,
+    values: BirCertificationFormValues,
     certFile: File | null,
     clearCert: boolean,
     receiptFile: File | null,
@@ -116,8 +103,8 @@ export default function BirCertificationPage() {
   ) => {
     setIsSubmitting(true);
     try {
-      let finalCertUrl = values.imageUrl;
-      let finalReceiptUrl = values.receiptUrl;
+      let finalCertUrl: string | null = values.imageUrl ?? null;
+      let finalReceiptUrl: string | null = values.receiptUrl ?? null;
 
       // Upload Certificate File if selected
       if (certFile) {
@@ -127,9 +114,8 @@ export default function BirCertificationPage() {
           "/bir-certifications/upload",
           formData
         );
-        if (uploadRes.success) {
-          finalCertUrl = uploadRes.imageUrl;
-        }
+        if (!uploadRes?.success || !uploadRes.imageUrl) throw new Error("Failed to upload the BIR certificate.");
+        finalCertUrl = uploadRes.imageUrl;
       } else if (clearCert) {
         finalCertUrl = null;
       }
@@ -142,9 +128,8 @@ export default function BirCertificationPage() {
           "/bir-certifications/upload",
           formData
         );
-        if (uploadRes.success) {
-          finalReceiptUrl = uploadRes.imageUrl;
-        }
+        if (!uploadRes?.success || !uploadRes.imageUrl) throw new Error("Failed to upload the official receipt.");
+        finalReceiptUrl = uploadRes.imageUrl;
       } else if (clearReceipt) {
         finalReceiptUrl = null;
       }
@@ -176,9 +161,9 @@ export default function BirCertificationPage() {
           gooeyToast.error("Failed to update documents");
         }
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
-      const errMsg = err.message || "Failed to save record";
+      const errMsg = (err instanceof Error && err.message) || "Failed to save record";
       gooeyToast.error(errMsg);
     } finally {
       setIsSubmitting(false);
@@ -195,6 +180,7 @@ export default function BirCertificationPage() {
         gooeyToast.success("BIR certification archived successfully");
         setShowArchiveModal(false);
         setRecord(null);
+        void fetchRecord();
       } else {
         gooeyToast.error("Failed to archive record");
       }
@@ -230,9 +216,7 @@ export default function BirCertificationPage() {
 
         {/* Content Display */}
         {isLoading ? (
-          <div className="about-editor-card" style={{ display: "flex", justifyContent: "center", alignItems: "center", padding: "60px 0" }}>
-            <Loader2 className="animate-spin" size={32} style={{ color: "var(--p-blue)" }} />
-          </div>
+          <AdminTypewriterLoader label="Loading BIR certification..." />
         ) : record ? (
           /* Active Record Card Display */
           <div className="about-editor-card" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "20px" }}>

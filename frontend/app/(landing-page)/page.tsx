@@ -1,0 +1,454 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { listLandingEvents, type PublishedConvention } from "./activities/catalog";
+import { api } from "../lib/api-client";
+import { postDate, postExcerpt, postFeaturedImage, type PublicPost } from "../lib/public-post";
+import "./(home)/home-page.css";
+
+// ── Icons ─────────────────────────────────────────────────────────
+
+const ArrowRightIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="5" y1="12" x2="19" y2="12" />
+    <polyline points="12 5 19 12 12 19" />
+  </svg>
+);
+
+const BookIcon = () => (
+  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+  </svg>
+);
+
+const GradCapIcon = () => (
+  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+    <path d="M6 12v5c3 3 9 3 12 0v-5" />
+  </svg>
+);
+
+const UsersIcon = () => (
+  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+    <circle cx="9" cy="7" r="4" />
+    <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+  </svg>
+);
+
+const NetworkingIcon = () => (
+  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <circle cx="18" cy="5" r="3" />
+    <circle cx="6" cy="12" r="3" />
+    <circle cx="18" cy="19" r="3" />
+    <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+    <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+  </svg>
+);
+
+const PresentationIcon = () => (
+  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <rect x="2" y="3" width="20" height="12" rx="1" />
+    <line x1="12" y1="15" x2="12" y2="21" />
+    <line x1="7" y1="21" x2="17" y2="21" />
+  </svg>
+);
+
+const ResourceIcon = () => (
+  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+    <polyline points="14 2 14 8 20 8" />
+    <path d="M9 15l2 2 4-4" />
+  </svg>
+);
+
+const MegaphoneIcon = () => (
+  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <path d="M3 11l18-5v12L3 13v-2z" />
+    <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+  </svg>
+);
+
+const AwardIcon = () => (
+  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <circle cx="12" cy="8" r="6" />
+    <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+  </svg>
+);
+
+const CalendarIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+    <line x1="16" y1="2" x2="16" y2="6" />
+    <line x1="8" y1="2" x2="8" y2="6" />
+    <line x1="3" y1="10" x2="21" y2="10" />
+  </svg>
+);
+
+// ── Components ────────────────────────────────────────────────────
+
+function HeroSection() {
+  return (
+    <section className="hero-section">
+      <div className="hero-bg-container">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/hero-bg.jpg" alt="Neoclassical Building Facade" className="hero-bg-img" />
+        <div className="hero-bg-overlay" />
+      </div>
+
+      <div className="hero-container">
+        <div className="hero-content">
+          <h1 className="hero-title">
+            United in Purpose.<br />
+            Elevating Graduate<br />
+            Education in the Philippines.
+          </h1>
+          <div className="hero-gold-line" />
+          <p className="hero-description">
+            PAGE National is the collective voice of Philippine graduate schools, committed to advancing quality, ethics, and innovation in graduate education for national development.
+          </p>
+          <div className="hero-buttons">
+            <Link href="/about" className="btn-primary">
+              About PAGE <ArrowRightIcon />
+            </Link>
+            <Link href="/membership" className="btn-secondary">
+              Join Our Community <ArrowRightIcon />
+            </Link>
+          </div>
+        </div>
+
+        <div className="hero-right">
+          <div className="hero-seal-card">
+            <div className="hero-seal-outer-ring">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/PAGE-favicon.png" alt="PAGE National Seal" className="hero-seal-img" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const aboutPrinciples = [
+  {
+    title: "Our Mission",
+    description: "To advance quality graduate education and research in support of national development.",
+    icon: (
+      <>
+        <circle cx="24" cy="24" r="20" />
+        <path d="M24 4v4m0 32v4M4 24h4m32 0h4" />
+        <path d="m34 14-6 14-14 6 6-14Z" stroke="var(--color-gold-dark)" />
+        <circle cx="24" cy="24" r="1.5" />
+      </>
+    ),
+  },
+  {
+    title: "Our Vision",
+    description: "A leading community of graduate institutions shaping a better future for the Philippines.",
+    icon: (
+      <>
+        <path d="M3 26s8-13 21-13 21 13 21 13-8 13-21 13S3 26 3 26Z" />
+        <circle cx="24" cy="26" r="7" />
+        <path d="M24 4v4M11 7l2 4m24-4-2 4" stroke="var(--color-gold-dark)" />
+      </>
+    ),
+  },
+  {
+    title: "Our Values",
+    description: "Excellence, Collaboration, Integrity, Inclusivity, and Service.",
+    icon: (
+      <>
+        <path d="M24 4v37M14 42h20M5 12h38M3 29l7-17 7 17m14 0 7-17 7 17" />
+        <path d="M3 29h14a7.6 7.6 0 0 1-14 0Zm28 0h14a7.6 7.6 0 0 1-14 0Z" stroke="var(--color-gold-dark)" />
+      </>
+    ),
+  },
+];
+
+function AboutSection() {
+  return (
+    <section className="about-section" aria-labelledby="about-heading">
+      <div className="about-container">
+        <div className="about-intro">
+          <span className="about-label">About PAGE</span>
+          <h2 id="about-heading">Who We Are</h2>
+          <p>
+            The <strong>Philippine Association for Graduate Education (PAGE)</strong> is a non-stock,
+            non-profit organization of schools, colleges, and universities offering graduate programs
+            across the Philippines.
+          </p>
+          <p>
+            Since 1962, we’ve promoted excellence in graduate education, research, and public service.
+          </p>
+          <Link href="/about" className="about-link">
+            Learn more about PAGE <ArrowRight size={18} aria-hidden="true" />
+          </Link>
+        </div>
+
+        <ul className="about-principles">
+          {aboutPrinciples.map(({ title, description, icon }) => (
+            <li key={title}>
+              <svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor"
+                strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                {icon}
+              </svg>
+              <div>
+                <h3>{title}</h3>
+                <p>{description}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function ResourcesSection() {
+  return (
+    <section className="resources-section">
+      <div className="resources-container">
+        <div className="section-label">ACADEMIC RESOURCES</div>
+        <h2 className="section-title">Tools and References for Graduate Excellence</h2>
+
+        <div className="resources-grid">
+          <Link href="/library" className="resource-card">
+            <div className="resource-icon">
+              <BookIcon />
+            </div>
+            <h3 className="resource-title">Document Library</h3>
+            <p className="resource-description">
+              Browse journals, research papers, reports, and conference papers published by PAGE National.
+            </p>
+            <span className="resource-link">Explore <ArrowRightIcon /></span>
+          </Link>
+
+          <Link href="/journals" className="resource-card">
+            <div className="resource-icon">
+              <GradCapIcon />
+            </div>
+            <h3 className="resource-title">Research and Publications</h3>
+            <p className="resource-description">
+              Browse research outputs, publications, and resource materials.
+            </p>
+            <span className="resource-link">Explore <ArrowRightIcon /></span>
+          </Link>
+
+          <Link href="/membership" className="resource-card">
+            <div className="resource-icon">
+              <UsersIcon />
+            </div>
+            <h3 className="resource-title">Member Directory</h3>
+            <p className="resource-description">
+              Connect with graduate institutions and programs across the country.
+            </p>
+            <span className="resource-link">Explore <ArrowRightIcon /></span>
+          </Link>
+
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function MembershipSection() {
+  return (
+    <section className="home-membership-section">
+      <div className="home-membership-container">
+        <div className="home-membership-content">
+          <div className="section-label-light">MEMBERSHIP BENEFITS</div>
+          <h2 className="home-membership-title">Stronger Together</h2>
+          <p className="home-membership-description">
+            PAGE brings together graduate institutions to collaborate, share knowledge, and create impact.
+          </p>
+          <Link href="/membership" className="home-membership-link">
+            Become a Member <ArrowRightIcon />
+          </Link>
+        </div>
+
+        <div className="benefits-grid">
+          <div className="benefit-card">
+            <div className="benefit-icon-wrapper">
+              <NetworkingIcon />
+            </div>
+            <h3 className="benefit-title">Networking Opportunities</h3>
+            <p className="benefit-description">Connect with graduate education leaders across the Philippines</p>
+          </div>
+          <div className="benefit-card">
+            <div className="benefit-icon-wrapper">
+              <PresentationIcon />
+            </div>
+            <h3 className="benefit-title">Professional Development</h3>
+            <p className="benefit-description">Access exclusive workshops, seminars, and training programs</p>
+          </div>
+          <div className="benefit-card">
+            <div className="benefit-icon-wrapper">
+              <ResourceIcon />
+            </div>
+            <h3 className="benefit-title">Resource Access</h3>
+            <p className="benefit-description">Utilize research materials, templates, and best practices</p>
+          </div>
+          <div className="benefit-card">
+            <div className="benefit-icon-wrapper">
+              <MegaphoneIcon />
+            </div>
+            <h3 className="benefit-title">Advocacy and Representation</h3>
+            <p className="benefit-description">Amplify your voice in national education policy discussions</p>
+          </div>
+          <div className="benefit-card">
+            <div className="benefit-icon-wrapper">
+              <AwardIcon />
+            </div>
+            <h3 className="benefit-title">Recognition and Visibility</h3>
+            <p className="benefit-description">Gain recognition and showcase your institution&apos;s excellence</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function NewsEventsSection() {
+  const [posts, setPosts] = useState<PublicPost[]>([]);
+  const [events, setEvents] = useState<ReturnType<typeof listLandingEvents>>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    async function loadData() {
+      try {
+        const [postsRes, conventionsRes] = await Promise.allSettled([
+          api.get<{ success: boolean; posts: PublicPost[] }>("/public/posts"),
+          api.get<{ success: boolean; data?: PublishedConvention[] }>("/conventions/public")
+        ]);
+
+        if (mounted) {
+          if (postsRes.status === "fulfilled" && postsRes.value?.success && Array.isArray(postsRes.value.posts)) {
+            setPosts(postsRes.value.posts.slice(0, 3));
+          }
+
+          const conventions = conventionsRes.status === "fulfilled" ? conventionsRes.value.data : undefined;
+          setEvents(listLandingEvents(Array.isArray(conventions) ? conventions : []));
+        }
+      } catch (err) {
+        console.error("Error loading news/events for landing page:", err);
+      } finally {
+        if (mounted) setIsLoading(false);
+      }
+    }
+    loadData();
+    return () => { mounted = false; };
+  }, []);
+
+  return (
+    <section className="news-events-section">
+      <div className="news-events-container">
+        {/* News Column */}
+        <div className="news-column">
+          <div className="column-header">
+            <h3 className="column-title">NEWS & ANNOUNCEMENTS</h3>
+            <Link href="/news" className="view-all-link">
+              View all news <ArrowRightIcon />
+            </Link>
+          </div>
+
+          <div className="news-list">
+            {isLoading ? (
+              <div style={{ padding: "20px 0", color: "var(--r-text-muted)", fontSize: "14px" }}>
+                Loading news & announcements...
+              </div>
+            ) : posts.length > 0 ? (
+              posts.map((post) => {
+                const formattedDate = postDate(post, "short");
+                const img = postFeaturedImage(post) || "/PAGE-favicon.png";
+                return (
+                  <article key={post.id} className="news-item">
+                    <div className="news-image">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={img} alt={post.featured_image_alt ?? ""} />
+                    </div>
+                    <div className="news-content">
+                      <h4 className="news-title"><Link href={`/news/${encodeURIComponent(post.id)}`}>{post.title}</Link></h4>
+                      <p className="news-excerpt">
+                        {postExcerpt(post, 120)}
+                      </p>
+                      {formattedDate && <time className="news-date" dateTime={post.published_at ?? post.created_at ?? undefined}>{formattedDate}</time>}
+                    </div>
+                  </article>
+                );
+              })
+            ) : (
+              <div style={{ padding: "24px 0", color: "var(--r-text-muted)", fontSize: "14px", fontStyle: "italic" }}>
+                No news or announcements published at this time.
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Events Column */}
+        <div className="events-column">
+          <div className="column-header">
+            <h3 className="column-title">UPCOMING EVENTS</h3>
+            <Link href="/activities" className="view-all-link">
+              View all events <ArrowRightIcon />
+            </Link>
+          </div>
+
+          <div className="events-list">
+            {isLoading ? (
+              <div style={{ padding: "20px 0", color: "var(--r-text-muted)", fontSize: "14px" }}>
+                Loading upcoming events...
+              </div>
+            ) : events.length > 0 ? (
+              events.map((evt) => {
+                const startDate = new Date(`${evt.date}T00:00:00`);
+                const month = startDate.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
+                const day = startDate.getDate().toString().padStart(2, "0");
+                const year = startDate.getFullYear();
+                return (
+                  <article key={evt.href} className="event-item">
+                    <time className="event-date" dateTime={evt.date}>
+                      <span className="event-month">{month}</span>
+                      <span className="event-day">{day}</span>
+                      <span className="event-year">{year}</span>
+                    </time>
+                    <div className="event-content">
+                      <h4 className="event-title"><Link href={evt.href}>{evt.title}</Link></h4>
+                      <p className="event-meta">
+                        {evt.venue || "Online"}
+                      </p>
+                    </div>
+                    <CalendarIcon />
+                  </article>
+                );
+              })
+            ) : (
+              <div style={{ padding: "24px 0", color: "var(--r-text-muted)", fontSize: "14px", fontStyle: "italic" }}>
+                No upcoming events scheduled at this time.
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ── Main Page Component ───────────────────────────────────────────
+
+export default function PAGELandingPage() {
+  return (
+    <div className="landing-main">
+      <HeroSection />
+      <AboutSection />
+      <ResourcesSection />
+      <MembershipSection />
+      <NewsEventsSection />
+    </div>
+  );
+}

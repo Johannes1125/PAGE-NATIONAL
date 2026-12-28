@@ -1,0 +1,87 @@
+﻿.stage {
+  --cloth: #173c75;
+  --ink: #89d4ff;
+  --paper: #e0eafa;
+  --shadow: color-mix(in srgb, var(--cloth) 56%, #061423);
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(ellipse at 45% 20%, #ffffff55, transparent 80%), var(--paper);
+}
+
+.stage[data-design="forest"] { --cloth: #165551; --ink: #aed6b5; --paper: #dbece7; }
+.stage[data-design="city"] { --cloth: #b04c27; --ink: #ffce84; --paper: #f7e6d7; }
+.stage[data-design="orbit"] { --cloth: #593b72; --ink: #edc1ef; --paper: #ebe4f3; }
+.stage[data-design="wind"] { --cloth: #21627d; --ink: #fbe6af; --paper: #deedf3; }
+.stage[data-design="crystal"] { --cloth: #833654; --ink: #ffbdae; --paper: #f5e3e7; }
+.stage[data-design="pixels"] { --cloth: #2c5042; --ink: #e1e89b; --paper: #e4ecdf; }
+
+.book {
+  position: relative;
+  container-type: inline-size;
+  width: var(--book-width, 126px);
+  aspect-ratio: 160 / 212;
+  isolation: isolate;
+  border-radius: 3% 1% 1% 3%;
+  color: white;
+  background: linear-gradient(115deg, #ffffff15, transparent 60%), var(--cloth);
+  box-shadow:
+    inset 0 1px 1px #ffffff42, 0 1px var(--shadow),
+    1px 3px #fcfbef, 1px 4px #bfbbae, 1px 5px var(--shadow),
+    2px 7px 5px #10263d30, 6px 13px 16px -7px #13263a63;
+  transition: transform 180ms ease-out;
+}
+
+.book::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #0005, #fff2 2%, #0001 4%, #0003 5%, #fff1 6%, transparent 8%);
+  box-shadow: inset 0 0 0 1px #0001;
+}
+
+.imprint {
+  display: flex;
+  align-items: center;
+  gap: 4cqi;
+  margin: 0 10% 0 14%;
+  padding: 10% 0 6%;
+  border-bottom: 1px solid #ffffff70;
+  font: 600 5.2cqi/1 var(--font-poppins), sans-serif;
+  letter-spacing: .18em;
+}
+
+.imprint svg { width: 9cqi; height: 9cqi; }
+
+.title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 6% 5% 0 14%;
+  text-align: left;
+  text-wrap: balance;
+  font: 400 15cqi/1.02 var(--font-instrument-serif), Georgia, serif;
+}
+
+.title[data-long="true"] { font-size: 13cqi; }
+
+.print {
+  position: absolute;
+  width: 100%;
+  height: 46%;
+  bottom: 0;
+  left: 0;
+  color: var(--ink);
+  z-index: -1;
+  border-radius: inherit;
+}
+
+.stage:is([data-design="wind"], [data-design="crystal"], [data-design="orbit"]) .print { height: 40%; }
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  button:hover .book { transform: translateY(-4px); }
+}

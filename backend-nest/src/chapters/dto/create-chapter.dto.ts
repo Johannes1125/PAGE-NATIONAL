@@ -3,8 +3,8 @@ import {
   IsNotEmpty,
   IsOptional,
   IsArray,
+  IsBoolean,
   ValidateNested,
-  IsNumber,
   IsInt,
   Min,
   IsDateString,
@@ -139,11 +139,16 @@ export class CreateChapterDto {
 
   @IsOptional()
   @IsString()
-  mission?: string;
+  mission?: string | null;
 
   @IsOptional()
   @IsString()
-  vision?: string;
+  vision?: string | null;
+
+  /** Explicitly publish this save. An ordinary update preserves publication. */
+  @IsOptional()
+  @IsBoolean()
+  publish?: boolean;
 
   @IsArray()
   @ArrayMinSize(1, { message: 'At least one image is required.' })

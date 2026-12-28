@@ -4,10 +4,11 @@ import { useState, useEffect, useMemo, useCallback, Suspense, type KeyboardEvent
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence, type Variants } from "framer-motion";
-import { chaptersApi } from "../../lib/api-client";
+import { listPublishedChapters } from "../../lib/chapters-api";
+import ChapterCover from "../../components/chapter-cover/ChapterCover";
 import {
   Search,
-  Calendar,
+  MapPin,
   GraduationCap,
   ArrowRight,
   FileText,
@@ -159,10 +160,7 @@ function ChaptersPageContent() {
     async function fetchChapters() {
       try {
         setLoading(true);
-        const res = await chaptersApi.list({ status: "published" });
-        if (res && res.success && Array.isArray(res.data)) {
-          setChapters(res.data as PublishedChapter[]);
-        }
+        setChapters(await listPublishedChapters());
       } catch (err) {
         console.error("Failed to fetch chapters:", err);
       } finally {
@@ -224,7 +222,7 @@ function ChaptersPageContent() {
   const totalInSelectedRegion = regionCounts[activeRegion];
 
   return (
-    <main className="chapters-main">
+    <div className="chapters-main">
       <ChaptersHero />
 
       <section className="cbl-content-section" aria-label="Regional Chapters Directory">
@@ -409,10 +407,7 @@ function ChaptersPageContent() {
                     exit="exit"
                   >
                     {filteredChapters.map((chapter) => {
-                      const coverImageUrl = chapter.images?.[0]?.file_url || "/about-bg.jpg";
-                      const establishedYear = new Date(chapter.created_at || new Date()).getFullYear();
-                      const taglineText = chapter.short_description || "Empowering graduate education and research.";
-                      const officersCount = chapter.officers?.length || 0;
+                      const officersCount = chapter.officers?.length ?? 0;
 
                       return (
                         <motion.article
@@ -421,38 +416,33 @@ function ChaptersPageContent() {
                           variants={cardVariants}
                           layout
                         >
-                          {/* Cover Photo & Badge */}
-                          <div className="chapters-card__cover">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={coverImageUrl}
-                              alt={`${chapter.title} Cover`}
-                              className="chapters-card__img"
-                              loading="lazy"
-                            />
-                            <span className="chapters-card__badge">{chapter.region}</span>
-                          </div>
+                          <ChapterCover
+                            src={chapter.images?.[0]?.file_url}
+                            className="chapters-card__cover"
+                            imageClassName="chapters-card__img"
+                          />
 
                           {/* Content Body */}
                           <div className="chapters-card__body">
+                            {chapter.region && <p className="chapters-card__badge">{chapter.region}</p>}
                             <h3 className="chapters-card__title">{chapter.title}</h3>
 
                             <div className="chapters-card__meta">
                               <div className="chapters-card__meta-item">
-                                <Calendar size={13} aria-hidden="true" />
-                                <span>Est. {establishedYear}</span>
+                                <MapPin size={13} aria-hidden="true" />
+                                <span>{chapter.island_group}</span>
                               </div>
                               <div className="chapters-card__meta-item">
                                 <GraduationCap size={13} aria-hidden="true" />
-                                <span>{officersCount || 10} Officers</span>
+                                <span>{officersCount === 1 ? "1 officer listed" : `${officersCount} officers listed`}</span>
                               </div>
                             </div>
 
-                            <p className="chapters-card__tagline">{taglineText}</p>
+                            {chapter.short_description && <p className="chapters-card__tagline">{chapter.short_description}</p>}
 
                             <div className="chapters-card__footer">
                               <Link
-                                href={`/chapters/${chapter.slug}`}
+                                href={`/chapters/${encodeURIComponent(chapter.slug)}`}
                                 className="chapters-card__cta"
                                 aria-label={`View chapter details for ${chapter.title}`}
                               >
@@ -472,21 +462,21 @@ function ChaptersPageContent() {
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }
 
 export default function ChaptersPage() {
   return (
     <Suspense fallback={
-      <main className="chapters-main">
+      <div className="chapters-main">
         <ChaptersHero />
         <section className="cbl-content-section">
           <div className="cbl-container">
             <SkeletonGrid />
           </div>
         </section>
-      </main>
+      </div>
     }>
       <ChaptersPageContent />
     </Suspense>

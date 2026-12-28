@@ -300,20 +300,23 @@ const INITIAL_HISTORICAL_RECORDS = [
 async function main() {
   console.log('Cleaning up existing database data...');
   
-  // Clear tables in appropriate order due to FK constraints
-  await prisma.cbl_articles.deleteMany({});
-  await prisma.cbl_governance_documents.deleteMany({});
-  await prisma.about_page_documents.deleteMany({});
-  await prisma.about_page_officers.deleteMany({});
-  await prisma.about_page_sections.deleteMany({});
-  await prisma.user_activities.deleteMany({});
-  await prisma.message_attachments.deleteMany({});
-  await prisma.messages.deleteMany({});
-  await prisma.post_attachments.deleteMany({});
-  await prisma.posts.deleteMany({});
-  await prisma.article_submissions.deleteMany({});
-  await prisma.historical_records.deleteMany({});
-  await prisma.users.deleteMany({});
+  // Keep fixture cleanup atomic if a foreign key prevents a delete.
+  await prisma.$transaction([
+    prisma.libraryDocument.deleteMany(),
+    prisma.cbl_articles.deleteMany(),
+    prisma.cbl_governance_documents.deleteMany(),
+    prisma.about_page_documents.deleteMany(),
+    prisma.about_page_officers.deleteMany(),
+    prisma.about_page_sections.deleteMany(),
+    prisma.user_activities.deleteMany(),
+    prisma.message_attachments.deleteMany(),
+    prisma.messages.deleteMany(),
+    prisma.post_attachments.deleteMany(),
+    prisma.posts.deleteMany(),
+    prisma.article_submissions.deleteMany(),
+    prisma.historical_records.deleteMany(),
+    prisma.users.deleteMany(),
+  ]);
 
 
   console.log('Database cleaned. Seeding new data...');
@@ -328,6 +331,7 @@ async function main() {
       university: 'Philippine Association for Graduate Education (PAGE)',
       position: 'Executive Director',
       status: 'active',
+      created_at: new Date(),
     },
   });
 
@@ -340,6 +344,7 @@ async function main() {
       university: 'Gordon College',
       position: 'Council Chair',
       status: 'active',
+      created_at: new Date(),
     },
   });
 
@@ -352,6 +357,7 @@ async function main() {
       university: 'University of Santo Tomas',
       position: 'Professor of Graduate Studies',
       status: 'active',
+      created_at: new Date(),
     },
   });
 
@@ -388,6 +394,7 @@ async function main() {
       excerpt: 'A comprehensive review of digital workspace adoption inside post-graduate engineering courses.',
       content_html: '<p>Integrating cloud computing platforms and collaborative visual canvases inside mechanical engineering and systems architectures has seen a 40% user adoption growth...</p>',
       status: 'pending',
+      created_at: new Date(),
     },
   });
 

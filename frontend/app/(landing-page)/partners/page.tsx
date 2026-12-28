@@ -11,10 +11,8 @@ import {
   Calendar,
   MapPin,
   Search,
-  Download,
-  ShieldCheck,
   FileText,
-  CheckCircle2
+  CheckCircle2,
 } from "lucide-react";
 import "./partners.css";
 
@@ -44,16 +42,6 @@ const pageVariants: Variants = {
       delayChildren: 0.1,
     },
   },
-};
-
-const leftSideVariants: Variants = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: [0.16, 1, 0.3, 1] } },
-};
-
-const rightSideVariants: Variants = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: [0.16, 1, 0.3, 1], delay: 0.2 } },
 };
 
 const cardItemVariants: Variants = {
@@ -127,7 +115,7 @@ function PartnershipsContent() {
   const ActiveHeaderIcon = activeTab === "phil" ? Building2 : activeTab === "foreign" ? Globe : Handshake;
 
   return (
-    <main className="partners-main">
+    <div className="partners-main">
       <PartnersHero />
 
       <section className="cbl-content-section">
@@ -260,7 +248,7 @@ function PartnershipsContent() {
           </motion.div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }
 

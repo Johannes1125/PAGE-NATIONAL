@@ -1,164 +1,100 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
+import { ChevronDown, Clock3 } from "lucide-react";
+import styles from "./ActivityHeatMap.module.css";
 
-type ActivityHeatMapProps = {
-  /** 7 rows (days, oldest first) × 24 columns (hours 0–23) */
-  data: number[][];
-};
+type Props = { data: number[][]; days: string[]; total: number };
 
-const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const HOUR_LABELS = [
-  "12a", "", "2a", "", "4a", "", "6a", "", "8a", "", "10a", "",
-  "12p", "", "2p", "", "4p", "", "6p", "", "8p", "", "10p", "",
-];
+const hours = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0"));
+const format = new Intl.NumberFormat("en-PH").format;
+const events = (count: number) => `${format(count)} ${count === 1 ? "event" : "events"}`;
+const interval = (hour: number) => `${hours[hour]}:00–${hours[(hour + 1) % 24]}:00`;
 
-export default function ActivityHeatMap({ data }: ActivityHeatMapProps) {
-  const [tooltip, setTooltip] = useState<{
-    day: number;
-    hour: number;
-    value: number;
-    x: number;
-    y: number;
-  } | null>(null);
-
-  // Find max for color scaling
-  const flatValues = data.flat();
-  const maxVal = Math.max(...flatValues, 1);
-
-  const getColor = (value: number) => {
-    if (value === 0) return "#f0f4f8";
-    const intensity = Math.min(value / maxVal, 1);
-    // Gradient from pale blue to deep navy
-    if (intensity < 0.25) return "#dbeafe";
-    if (intensity < 0.5) return "#93c5fd";
-    if (intensity < 0.75) return "#3b82f6";
-    return "#1e3a5f";
-  };
-
-  const cellSize = 18;
-  const gap = 3;
-  const labelPadLeft = 36;
-  const labelPadTop = 20;
-  const svgWidth = labelPadLeft + 24 * (cellSize + gap);
-  const svgHeight = labelPadTop + 7 * (cellSize + gap);
-
-  // Compute day labels based on today's day of week
-  const today = new Date();
-  const dayIndex = (today.getDay() + 6) % 7; // Monday = 0
-  const dayLabels = Array.from({ length: 7 }, (_, i) => {
-    const idx = (dayIndex - 6 + i + 7) % 7;
-    return DAY_LABELS[idx];
-  });
+export default function ActivityHeatMap({ data, days, total }: Props) {
+  const [expanded, setExpanded] = useState(false);
+  const dates = data.map((_, day) => days[day] ?? `Day ${day + 1}`);
+  const active = data.flatMap((row, day) =>
+    row.flatMap((count, hour) => count ? [{ day, hour, count }] : []),
+  );
+  const peak = Math.max(0, ...active.map(cell => cell.count));
+  const busiest = active.filter(cell => cell.count === peak);
+  const levels = Math.min(peak, 4);
 
   return (
-    <div className="activity-heatmap">
-      <div className="activity-heatmap__container">
-        <svg
-          width="100%"
-          viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-          className="activity-heatmap__svg"
-        >
-          {/* Hour labels */}
-          {HOUR_LABELS.map((label, h) =>
-            label ? (
-              <text
-                key={`h-${h}`}
-                x={labelPadLeft + h * (cellSize + gap) + cellSize / 2}
-                y={12}
-                textAnchor="middle"
-                style={{
-                  fontSize: "8px",
-                  fill: "#8b9fb8",
-                  fontFamily: "Poppins, sans-serif",
-                  fontWeight: 500,
-                }}
-              >
-                {label}
-              </text>
-            ) : null,
-          )}
-
-          {/* Day labels + cells */}
-          {data.map((row, d) => (
-            <g key={`row-${d}`}>
-              <text
-                x={0}
-                y={labelPadTop + d * (cellSize + gap) + cellSize / 2 + 3}
-                style={{
-                  fontSize: "9px",
-                  fill: "#8b9fb8",
-                  fontFamily: "Poppins, sans-serif",
-                  fontWeight: 600,
-                }}
-              >
-                {dayLabels[d]}
-              </text>
-              {row.map((val, h) => (
-                <rect
-                  key={`cell-${d}-${h}`}
-                  x={labelPadLeft + h * (cellSize + gap)}
-                  y={labelPadTop + d * (cellSize + gap)}
-                  width={cellSize}
-                  height={cellSize}
-                  rx={4}
-                  fill={getColor(val)}
-                  style={{
-                    transition: "fill 0.15s ease",
-                    cursor: "pointer",
-                  }}
-                  onMouseEnter={(e) => {
-                    const rect = (e.target as SVGRectElement).getBoundingClientRect();
-                    setTooltip({
-                      day: d,
-                      hour: h,
-                      value: val,
-                      x: rect.x + rect.width / 2,
-                      y: rect.y,
-                    });
-                  }}
-                  onMouseLeave={() => setTooltip(null)}
-                />
-              ))}
-            </g>
-          ))}
-        </svg>
-      </div>
-
-      {/* Tooltip */}
-      {tooltip && (
-        <div
-          className="activity-heatmap__tooltip"
-          style={{
-            position: "fixed",
-            left: tooltip.x,
-            top: tooltip.y - 36,
-            transform: "translateX(-50%)",
-            pointerEvents: "none",
-          }}
-        >
-          <strong>{tooltip.value}</strong> activities
-          <br />
-          <span>
-            {dayLabels[tooltip.day]} {tooltip.hour}:00
-          </span>
+    <div className={styles.chart}>
+      <div className={styles.header}>
+        <div>
+          <h3>Activity by hour</h3>
+          <p>{total ? events(total) : "No events recorded"} in 7 days · <span>Manila time (PHT)</span></p>
         </div>
-      )}
-
-      {/* Legend */}
-      <div className="activity-heatmap__legend">
-        <span className="activity-heatmap__legend-label">Less</span>
-        {["#f0f4f8", "#dbeafe", "#93c5fd", "#3b82f6", "#1e3a5f"].map(
-          (color, i) => (
-            <span
-              key={i}
-              className="activity-heatmap__legend-cell"
-              style={{ background: color }}
-            />
-          ),
+        {peak > 0 && (
+          <div className={styles.scale} aria-hidden="true">
+            <span>0</span>
+            {Array.from({ length: levels + 1 }, (_, index) => (
+              <i key={index} data-level={Math.ceil(index * 4 / levels)} />
+            ))}
+            <span>{events(peak)}</span>
+          </div>
         )}
-        <span className="activity-heatmap__legend-label">More</span>
       </div>
+      {peak > 0 && <>
+        <table className={styles.map}>
+          <caption className="sr-only">Hourly event counts in Manila time (PHT). Dots indicate zero events.</caption>
+          <thead>
+            <tr>
+              <th scope="col"><span className="sr-only">Date</span></th>
+              {hours.map(hour => (
+                <th scope="col" key={hour} aria-label={`${hour}:00`}>
+                  <span>{hour}</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((row, day) => (
+              <tr key={day}>
+                <th scope="row">{dates[day]}</th>
+                {row.map((count, hour) => (
+                  <td key={hour} title={`${dates[day]}, ${interval(hour)} · ${events(count)}`}>
+                    <span data-level={Math.ceil(count * 4 / peak)} data-large={count >= 100}>
+                      <span className={!count || count >= 1000 ? "sr-only" : undefined}>{format(count)}</span>
+                    </span>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className={styles.footer}>
+          <div className={styles.peak}>
+            <Clock3 size={16} aria-hidden />
+            {busiest.length === 1 ? (
+              <span>Busiest hour <strong>{dates[busiest[0].day]}, {interval(busiest[0].hour)}</strong> · {events(peak)}</span>
+            ) : (
+              <span><strong>{busiest.length} hours</strong> tied for busiest with {events(peak)} each</span>
+            )}
+          </div>
+          <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? "Hide" : "View"} active hours <ChevronDown size={16} aria-hidden />
+          </button>
+        </div>
+        {expanded && (
+          <table className={styles.list}>
+            <caption className="sr-only">Hours with recorded events in Manila time (PHT)</caption>
+            <thead>
+              <tr><th scope="col">Date</th><th scope="col">Hour (PHT)</th><th scope="col">Events</th></tr>
+            </thead>
+            <tbody>
+              {active.map(({ day, hour, count }) => (
+                <tr key={day * 24 + hour}>
+                  <th scope="row">{dates[day]}</th><td>{interval(hour)}</td><td>{format(count)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </>}
     </div>
   );
 }

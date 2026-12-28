@@ -20,10 +20,14 @@ import { ChaptersModule } from './chapters/chapters.module';
 import { ConventionsModule } from './conventions/conventions.module';
 import { MembershipApplicationsModule } from './membership-applications/membership-applications.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { DocumentsModule } from './documents/documents.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
+    }),
     PrismaModule,
     CloudinaryModule,
     SupabaseModule,
@@ -44,8 +48,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     ConventionsModule,
     MembershipApplicationsModule,
     NotificationsModule,
+    DocumentsModule,
   ],
 })
 export class AppModule {}
-
-

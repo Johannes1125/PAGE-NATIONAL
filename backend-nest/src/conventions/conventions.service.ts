@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { SupabaseService } from '../supabase/supabase.service';
@@ -27,7 +31,9 @@ export class ConventionsService {
     const start = this.toDateOnly(startDate);
     const end = this.toDateOnly(endDate);
     if (start > end) {
-      throw new BadRequestException('End date must be on or after the start date.');
+      throw new BadRequestException(
+        'End date must be on or after the start date.',
+      );
     }
   }
 
@@ -47,7 +53,9 @@ export class ConventionsService {
   }
 
   private async getConventionOrThrow(id: string) {
-    const convention = await this.prisma.convention.findUnique({ where: { id } });
+    const convention = await this.prisma.convention.findUnique({
+      where: { id },
+    });
     if (!convention) {
       throw new NotFoundException(`Convention with ID ${id} not found.`);
     }
@@ -57,7 +65,9 @@ export class ConventionsService {
   private validateImageFile(file: Express.Multer.File) {
     const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
     if (!allowedMimes.includes(file.mimetype)) {
-      throw new BadRequestException('Invalid file type. Only JPG, JPEG, PNG, and WEBP are allowed.');
+      throw new BadRequestException(
+        'Invalid file type. Only JPG, JPEG, PNG, and WEBP are allowed.',
+      );
     }
     if (file.size > 5 * 1024 * 1024) {
       throw new BadRequestException('Image size exceeds the 5MB limit.');
@@ -79,7 +89,10 @@ export class ConventionsService {
       const parts = url.split('/upload/');
       if (parts.length < 2) return null;
       const pathParts = parts[1].split('/');
-      if (pathParts[0].startsWith('v') && /^\d+$/.test(pathParts[0].substring(1))) {
+      if (
+        pathParts[0].startsWith('v') &&
+        /^\d+$/.test(pathParts[0].substring(1))
+      ) {
         pathParts.shift();
       }
       const pathWithoutVersion = pathParts.join('/');
@@ -126,7 +139,9 @@ export class ConventionsService {
     const record = await this.prisma.convention.findUnique({
       where: { id },
       include: {
-        schedules: { orderBy: [{ schedule_date: 'asc' }, { start_time: 'asc' }] },
+        schedules: {
+          orderBy: [{ schedule_date: 'asc' }, { start_time: 'asc' }],
+        },
         speakers: { orderBy: { created_at: 'asc' } },
         attachments: { orderBy: { created_at: 'asc' } },
       },
@@ -153,26 +168,31 @@ export class ConventionsService {
     const status = dto.status ?? 'draft';
     const publishedAt = status === 'published' ? new Date() : null;
 
-    const attachmentsData =
-      dto.attachments?.length
-        ? {
-            create: dto.attachments.map((a) => ({
-              file_url: a.file_url!,
-              file_name: a.file_name!,
-              file_type: a.file_type!,
-            })),
-          }
-        : undefined;
+    const attachmentsData = dto.attachments?.length
+      ? {
+          create: dto.attachments.map((a) => ({
+            file_url: a.file_url!,
+            file_name: a.file_name!,
+            file_type: a.file_type!,
+          })),
+        }
+      : undefined;
 
     if (dto.attachments?.length) {
       for (const attachment of dto.attachments) {
-        if (!attachment.file_url || !attachment.file_name || !attachment.file_type) {
+        if (
+          !attachment.file_url ||
+          !attachment.file_name ||
+          !attachment.file_type
+        ) {
           throw new BadRequestException(
             'Each attachment must include file_url, file_name, and file_type.',
           );
         }
         if (!['image', 'pdf'].includes(attachment.file_type)) {
-          throw new BadRequestException('Attachment file_type must be image or pdf.');
+          throw new BadRequestException(
+            'Attachment file_type must be image or pdf.',
+          );
         }
       }
     }
@@ -211,11 +231,12 @@ export class ConventionsService {
   ) {
     const existing = await this.getConventionOrThrow(id);
 
-    const startDate = dto.start_date ? new Date(dto.start_date) : existing.start_date;
+    const startDate = dto.start_date
+      ? new Date(dto.start_date)
+      : existing.start_date;
     const endDate = dto.end_date ? new Date(dto.end_date) : existing.end_date;
     this.validateDateRange(startDate, endDate);
 
-    const newStatus = dto.status ?? existing.status;
     let publishedAt = existing.published_at;
     if (dto.status === 'published' && existing.status !== 'published') {
       publishedAt = new Date();
@@ -232,9 +253,8 @@ export class ConventionsService {
         location: dto.location ?? existing.location,
         start_date: startDate,
         end_date: endDate,
-        status: newStatus,
+        ...(dto.status && { status: dto.status, published_at: publishedAt }),
         updated_by: user.id,
-        published_at: publishedAt,
       },
     });
 
@@ -304,7 +324,8 @@ export class ConventionsService {
         schedule_date: scheduleDate,
         title: dto.title ?? existing.title,
         event_type: dto.event_type ?? existing.event_type,
-        start_time: dto.start_time !== undefined ? dto.start_time : existing.start_time,
+        start_time:
+          dto.start_time !== undefined ? dto.start_time : existing.start_time,
         end_time: dto.end_time !== undefined ? dto.end_time : existing.end_time,
         location: dto.location ?? existing.location,
       },
@@ -394,7 +415,8 @@ export class ConventionsService {
         name: dto.name ?? existing.name,
         role_position: dto.role_position ?? existing.role_position,
         institution: dto.institution ?? existing.institution,
-        presentation_topic: dto.presentation_topic ?? existing.presentation_topic,
+        presentation_topic:
+          dto.presentation_topic ?? existing.presentation_topic,
       },
     });
 
@@ -446,10 +468,17 @@ export class ConventionsService {
     }
 
     const isPdf = file.mimetype.includes('pdf');
-    const isImage = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.mimetype);
+    const isImage = [
+      'image/jpeg',
+      'image/jpg',
+      'image/png',
+      'image/webp',
+    ].includes(file.mimetype);
 
     if (!isPdf && !isImage) {
-      throw new BadRequestException('Only image (JPG, PNG, WEBP) or PDF files are allowed.');
+      throw new BadRequestException(
+        'Only image (JPG, PNG, WEBP) or PDF files are allowed.',
+      );
     }
 
     let fileUrl: string | null = null;
@@ -499,10 +528,14 @@ export class ConventionsService {
       where: { id: attachmentId, convention_id: conventionId },
     });
     if (!existing) {
-      throw new NotFoundException(`Attachment with ID ${attachmentId} not found.`);
+      throw new NotFoundException(
+        `Attachment with ID ${attachmentId} not found.`,
+      );
     }
 
-    await this.prisma.conventionAttachment.delete({ where: { id: attachmentId } });
+    await this.prisma.conventionAttachment.delete({
+      where: { id: attachmentId },
+    });
 
     if (existing.file_type === 'image') {
       const publicId = this.getPublicIdFromUrl(existing.file_url);

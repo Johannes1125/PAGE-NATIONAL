@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import ImageUpload from "./ImageUpload";
 import { Loader2, Save, FileCheck, Receipt } from "lucide-react";
 
-interface BirCertificationFormValues {
+export interface BirCertificationFormValues {
   imageUrl?: string;
   receiptUrl?: string;
 }

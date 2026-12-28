@@ -1,37 +1,37 @@
-import { ApplicationFormState } from './membership-types';
+import type { ApplicationFormState, MembershipApplication } from './membership-types';
+
+type AcroformDraft = Omit<ApplicationFormState, 'documents' | 'membershipType'> & {
+  membershipType: string;
+  profileData?: never;
+  firstName?: string;
+  lastName?: string;
+  documents?: Record<string, string | { url?: string } | File | null>;
+};
+
+function isAcroformDraft(app: MembershipApplication | AcroformDraft): app is AcroformDraft {
+  return !app.profileData && typeof app.membershipType === 'string' && 'fullName' in app && app.fullName !== undefined;
+}
 
 /**
  * Programmatically populates and triggers download of fillable PDF Acroforms
  * for LIFE, REGULAR, ASSOCIATE, or INSTITUTIONAL member application details.
  */
-export async function generateAcroform(app: any): Promise<void> {
-  const isFormState = !app.profileData && typeof app.membershipType === 'string' && app.fullName !== undefined;
-
-  let profile: any = {};
-  let eduJob: any = {};
-  let exp: any = {};
-  let refs: any = {};
-  let membershipType = '';
+export async function generateAcroform(app: MembershipApplication | AcroformDraft): Promise<void> {
+  const isFormState = isAcroformDraft(app);
+  const profile = isFormState ? app : app.profileData || {};
+  const eduJob = isFormState ? app : app.educationJobData || {};
+  const exp = isFormState ? app : app.experienceData || {};
+  const refs = isFormState ? app : app.referencesData || {};
+  const membershipType = app.membershipType?.toLowerCase() || '';
   let photoUrl = '';
 
   if (isFormState) {
-    profile = app;
-    eduJob = app;
-    exp = app;
-    refs = app;
-    membershipType = app.membershipType?.toLowerCase() || '';
-    if (app.documents?.photo_1x1) {
-      photoUrl = typeof app.documents.photo_1x1 === 'string'
-        ? app.documents.photo_1x1
-        : (app.documents.photo_1x1.url || '');
+    const photo = app.documents?.photo_1x1;
+    if (photo) {
+      photoUrl = typeof photo === 'string' ? photo : ('url' in photo ? photo.url || '' : '');
     }
   } else {
-    profile = app.profileData || {};
-    eduJob = app.educationJobData || {};
-    exp = app.experienceData || {};
-    refs = app.referencesData || {};
-    membershipType = app.membershipType?.toLowerCase() || '';
-    const photoDoc = app.documents?.find((d: any) => d.documentType === 'photo_1x1');
+    const photoDoc = app.documents?.find((doc) => doc.documentType === 'photo_1x1');
     if (photoDoc) {
       photoUrl = photoDoc.fileUrl;
     }
@@ -53,16 +53,43 @@ export async function generateAcroform(app: any): Promise<void> {
   const pdfBytes = await response.arrayBuffer();
 
   // 2. Load PDF document
-  const { PDFDocument } = await import('pdf-lib');
+  const { PDFDocument, StandardFonts } = await import('pdf-lib');
   const pdfDoc = await PDFDocument.load(pdfBytes);
   const form = pdfDoc.getForm();
+  type Box = { x: number; y: number; width: number; height: number };
+  const endDates: (Box & { text: string })[] = [];
+  const regular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const characters = new Set(regular.getCharacterSet());
+  const needsFallback = (text: string) => Array.from(text).some(char => !characters.has(char.codePointAt(0)!));
+  const fallbackFields = new Map<string, string>();
+
+  // pdf-lib's built-in fonts only encode WinAnsi. Use browser font fallback
+  // for individual unsupported fields without sending applicant data elsewhere.
+  async function renderField(text: string, box: Box, bold = false) {
+    const canvas = document.createElement('canvas');
+    const scale = 4;
+    canvas.width = Math.ceil(box.width * scale);
+    canvas.height = Math.ceil(box.height * scale);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('The browser could not render this PDF field.');
+    ctx.scale(scale, scale);
+    ctx.font = `${bold ? 'bold' : 'normal'} ${Math.min(10, box.height * 0.8)}px sans-serif`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = bold ? 'center' : 'left';
+    ctx.fillText(text, bold ? box.width / 2 : 1, box.height / 2, box.width - 2);
+    return pdfDoc.embedPng(canvas.toDataURL('image/png'));
+  }
 
   // Helper to safely set text fields with font size adjustment to prevent overlap
-  const safeSet = (fieldName: string, value: any) => {
+  const safeSet = (fieldName: string, value: unknown) => {
     try {
       const field = form.getTextField(fieldName);
       if (field) {
-        const textVal = String(value ?? '');
+        const textVal = String(value ?? '').replace(/[\r\n\t]+/g, ' ');
+        if (needsFallback(textVal)) {
+          fallbackFields.set(fieldName, textVal);
+          return;
+        }
         try {
           if (textVal.length > 35) {
             field.setFontSize(6.8);
@@ -81,6 +108,23 @@ export async function generateAcroform(app: any): Promise<void> {
     }
   };
 
+  // Both bundled personal forms reuse one field for two rows. Setting its
+  // value would repeat the teaching year in the administrative row.
+  const setEndDates = (teaching: string, administrative: string) => {
+    if (form.getFieldMaybe('Administrative End Date')) {
+      safeSet('Teaching End Date', teaching);
+      safeSet('Administrative End Date', administrative);
+      return;
+    }
+    const field = form.getTextField('Teaching End Date');
+    field.setText('');
+    const rows = field.acroField.getWidgets().map(widget => widget.getRectangle())
+      .sort((a, b) => b.y - a.y);
+    for (const [index, text] of [teaching, administrative].entries()) {
+      if (text && rows[index]) endDates.push({ ...rows[index], text });
+    }
+  };
+
   // Helper to draw text on PDFSignature fields since they do not support field.setText()
   const drawSignatureText = async (fieldName: string, text: string) => {
     try {
@@ -95,10 +139,13 @@ export async function generateAcroform(app: any): Promise<void> {
       
       const page = pdfDoc.getPages()[0];
       
-      const { rgb, StandardFonts } = await import('pdf-lib');
+      if (needsFallback(text)) {
+        page.drawImage(await renderField(text, rect, true), rect);
+        return;
+      }
       const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
       
-      const fontSize = 10;
+      const fontSize = Math.min(10, rect.width / font.widthOfTextAtSize(text, 1));
       const textWidth = font.widthOfTextAtSize(text, fontSize);
       const textHeight = font.heightAtSize(fontSize);
       
@@ -107,7 +154,6 @@ export async function generateAcroform(app: any): Promise<void> {
         y: rect.y + (rect.height - textHeight) / 2 + 2,
         size: fontSize,
         font: font,
-        color: rgb(0, 0, 0),
       });
     } catch (e) {
       console.warn(`Could not draw text on signature field "${fieldName}":`, e);
@@ -115,11 +161,8 @@ export async function generateAcroform(app: any): Promise<void> {
   };
 
   // 3. Populate fields based on type
-  const todayStr = new Date().toLocaleDateString('en-US', {
-    month: '2-digit',
-    day: '2-digit',
-    year: 'numeric'
-  });
+  // The application records submission, but no signature timestamp.
+  // Leave Date Signed blank for the person signing the printed copy.
 
   if (membershipType === 'life' || membershipType === 'regular' || membershipType === 'associate') {
     const derivedName = profile.name || profile.fullName || [profile.firstName, profile.lastName].filter(Boolean).join(' ') || '';
@@ -143,11 +186,10 @@ export async function generateAcroform(app: any): Promise<void> {
       safeSet('Teaching Experience', exp.teachingExperience?.[0]?.role || '');
       safeSet('Teaching Institution', exp.teachingExperience?.[0]?.institution || '');
       safeSet('Teaching Start Date', exp.teachingExperience?.[0]?.fromYear || '');
-      safeSet('Teaching End Date', exp.teachingExperience?.[0]?.toYear || '');
+      setEndDates(exp.teachingExperience?.[0]?.toYear || '', exp.administrativeExperience?.[0]?.toYear || '');
       safeSet('Administrative Experience', exp.administrativeExperience?.[0]?.role || '');
       safeSet('Administrative Institution', exp.administrativeExperience?.[0]?.institution || '');
       safeSet('Administrative Start Date', exp.administrativeExperience?.[0]?.fromYear || '');
-      safeSet('Administrative End Date', exp.administrativeExperience?.[0]?.toYear || '');
 
       // Publications
       safeSet('Recent Articles, Researches, Books Written', exp.recentPublications?.[0] || '');
@@ -171,7 +213,7 @@ export async function generateAcroform(app: any): Promise<void> {
       safeSet('Teaching Experience', exp.teachingExp || '');
       safeSet('Teaching Institution', exp.teachingInst || '');
       safeSet('Teaching Start Date', exp.teachingFrom || '');
-      safeSet('Teaching End Date', exp.teachingTo || '');
+      setEndDates(exp.teachingTo || '', exp.adminTo || '');
 
       safeSet('Administrative Experience', exp.adminExp || '');
       safeSet('Administrative Institution', exp.adminInst || '');
@@ -207,7 +249,6 @@ export async function generateAcroform(app: any): Promise<void> {
       }
     }
 
-    safeSet('Date Signed', todayStr);
     await drawSignatureText('Printed Name of Applicant', derivedName);
 
   } else if (membershipType === 'institutional') {
@@ -249,7 +290,6 @@ export async function generateAcroform(app: any): Promise<void> {
     safeSet('2nd Reference Name', refs.characterReferences?.[1]?.name || '');
     safeSet('2nd Reference Address', refs.characterReferences?.[1]?.address || '');
 
-    safeSet('Date Signed', todayStr);
     await drawSignatureText('Printed Name of Applicant', profile.presidentName || profile.deanHeadGraduateSchool || '');
   }
 
@@ -281,11 +321,27 @@ export async function generateAcroform(app: any): Promise<void> {
   }
 
   // 5. Flatten form (makes it read-only so values cannot be edited easily in PDF reader)
+  for (const [name, text] of fallbackFields) {
+    const field = form.getTextField(name);
+    const rect = field.acroField.getWidgets()[0].getRectangle();
+    field.setImage(await renderField(text, rect));
+  }
   form.flatten();
+  if (endDates.length) {
+    const page = pdfDoc.getPage(0);
+    for (const { text, ...box } of endDates) {
+      if (needsFallback(text)) {
+        page.drawImage(await renderField(text, box), box);
+        continue;
+      }
+      const size = Math.min(9, (box.width - 2) / regular.widthOfTextAtSize(text, 1));
+      page.drawText(text, { x: box.x + 1, y: box.y + 2, font: regular, size });
+    }
+  }
 
   // 6. Save PDF and trigger browser download
   const filledPdfBytes = await pdfDoc.save();
-  const blob = new Blob([filledPdfBytes as any], { type: 'application/pdf' });
+  const blob = new Blob([new Uint8Array(filledPdfBytes)], { type: 'application/pdf' });
   const downloadUrl = URL.createObjectURL(blob);
   
   const link = document.createElement('a');

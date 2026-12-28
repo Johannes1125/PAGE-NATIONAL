@@ -19,7 +19,7 @@ export default function SecRegistrationPage() {
   const [description, setDescription] = useState(
     "PAGE is a duly registered non-stock, non-profit organization under the Securities and Exchange Commission (SEC) of the Philippines."
   );
-  const [documents, setDocuments] = useState<any[]>([]);
+  const [documents, setDocuments] = useState<{ id: string; file_url: string; file_name: string }[]>([]);
   const [secRecords, setSecRecords] = useState<SecRecord[]>([]);
 
   const formatDate = (dateStr: string) => {
@@ -29,7 +29,7 @@ export default function SecRegistrationPage() {
         day: "numeric",
         year: "numeric",
       });
-    } catch (e) {
+    } catch {
       return dateStr;
     }
   };
@@ -43,15 +43,15 @@ export default function SecRegistrationPage() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const secRes = await api.get<any>("/public/about-page/sections/sec_registration");
+        const secRes = await api.get("/public/about-page/sections/sec_registration");
         if (secRes.success && secRes.data) {
           setDescription(secRes.data.content);
         }
-        const docRes = await api.get<any>("/public/about-page/documents/sec_registration");
+        const docRes = await api.get<{ success: boolean; data: typeof documents }>("/public/about-page/documents/sec_registration");
         if (docRes.success && docRes.data) {
           setDocuments(docRes.data);
         }
-        const recordsRes = await api.get<any>("/sec-registrations?limit=10");
+        const recordsRes = await api.get<{ success: boolean; data: SecRecord[] }>("/sec-registrations?limit=10");
         if (recordsRes.success && recordsRes.data) {
           setSecRecords(recordsRes.data);
         }
@@ -211,6 +211,11 @@ export default function SecRegistrationPage() {
                 <div style={{ width: "100%", textAlign: "left", marginTop: "8px" }}>
                   <h4 style={{ color: "#081734", fontSize: "15px", fontWeight: 700, marginBottom: "12px" }}>Uploaded Certificates</h4>
                   <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                    {documents.map(doc => (
+                      <a key={doc.id} href={doc.file_url} target="_blank" rel="noopener noreferrer">
+                        <FileText size={18} /> {doc.file_name}
+                      </a>
+                    ))}
                     {secRecords.filter(r => r.imageUrl).map((record) => (
                       <a
                         key={`db-${record.id}`}

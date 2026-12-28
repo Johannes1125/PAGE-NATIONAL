@@ -1,216 +1,275 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import type {
+  messages,
+  message_attachments,
+  Prisma,
+  users,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { CreateMessageDto } from './dto/create-message.dto';
 
+export type MessageUser = Pick<users, 'id' | 'name' | 'role'>;
+
+const participantSelect = { id: true, name: true, role: true } as const;
+const participants = {
+  users_messages_sender_idTousers: { select: participantSelect },
+  users_messages_receiver_idTousers: { select: participantSelect },
+} as const;
+
+type MessageWithParticipants = Prisma.messagesGetPayload<{
+  include: typeof participants;
+}>;
+
+const newestFirst: Prisma.messagesOrderByWithRelationInput[] = [
+  { created_at: { sort: 'desc', nulls: 'last' } },
+  { id: 'desc' },
+];
+
+function conversationPartner(
+  message: MessageWithParticipants,
+  user: MessageUser,
+) {
+  const sender = message.users_messages_sender_idTousers;
+  const receiver = message.users_messages_receiver_idTousers;
+
+  if (sender.id === user.id) return receiver;
+  if (receiver?.id === user.id) return sender;
+  // Another admin's outgoing reply still belongs to the inquirer's category.
+  return sender.role === 'admin' && receiver && receiver.role !== 'admin'
+    ? receiver
+    : sender;
+}
+
+function formatMessage(
+  message: messages & { message_attachments: message_attachments[] },
+  sender: MessageUser,
+  viewer: MessageUser,
+) {
+  return {
+    id: message.id.toString(),
+    senderId: message.sender_id.toString(),
+    senderName: sender.name,
+    senderRole: sender.role,
+    isMine: message.sender_id === viewer.id,
+    subject: message.subject,
+    text: message.text,
+    status: message.status,
+    createdAt: message.created_at?.toISOString() ?? null,
+    timestamp: message.created_at
+      ? message.created_at.toLocaleString('en-US', {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+          timeZone: 'Asia/Manila',
+        })
+      : 'Date unavailable',
+    attachments: message.message_attachments.map((attachment) => ({
+      id: attachment.id.toString(),
+      filePath: attachment.file_path,
+      fileName: attachment.file_name,
+    })),
+  };
+}
+
 @Injectable()
 export class MessagesService {
+  private readonly logger = new Logger(MessagesService.name);
+
   constructor(
-    private prisma: PrismaService,
-    private cloudinary: CloudinaryService,
+    private readonly prisma: PrismaService,
+    private readonly cloudinary: CloudinaryService,
   ) {}
 
-  private diffForHumans(date: Date): string {
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffSec = Math.floor(diffMs / 1000);
-    const diffMin = Math.floor(diffSec / 60);
-    const diffHr = Math.floor(diffMin / 60);
-    const diffDays = Math.floor(diffHr / 24);
+  async index(user: MessageUser) {
+    const [latestMessages, unreadMessages] = await Promise.all([
+      this.prisma.messages.findMany({
+        where: user.role === 'admin' ? {} : this.participation(user),
+        distinct: ['conversation_id'],
+        orderBy: newestFirst,
+        include: participants,
+      }),
+      this.prisma.messages.findMany({
+        where: { receiver_id: user.id, status: 'sent' },
+        distinct: ['conversation_id'],
+        select: { conversation_id: true },
+      }),
+    ]);
+    const unread = new Set(
+      unreadMessages.map(({ conversation_id }) => conversation_id),
+    );
 
-    if (diffSec < 60) return 'just now';
-    if (diffMin < 60) return `${diffMin} minute${diffMin > 1 ? 's' : ''} ago`;
-    if (diffHr < 24) return `${diffHr} hour${diffHr > 1 ? 's' : ''} ago`;
-    if (diffDays < 30) return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
-    
-    return date.toLocaleDateString();
+    return {
+      success: true,
+      threads: latestMessages.map((message) => {
+        const partner = conversationPartner(message, user);
+        const role = partner?.role ?? 'user';
+        return {
+          conversationId: message.conversation_id,
+          name: partner?.name ?? 'General User',
+          role,
+          subject: message.subject?.trim() || null,
+          lastMessage: message.text,
+          timestamp: message.created_at?.toISOString() ?? null,
+          unread: unread.has(message.conversation_id),
+          tag: role === 'admin' || role === 'organization' ? role : 'users',
+        };
+      }),
+    };
   }
 
-  private formatDateTime(date: Date): string {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const m = months[date.getMonth()];
-    const d = String(date.getDate()).padStart(2, '0');
-    const y = date.getFullYear();
-    let hr = date.getHours();
-    const ampm = hr >= 12 ? 'PM' : 'AM';
-    hr = hr % 12;
-    hr = hr ? hr : 12;
-    const min = String(date.getMinutes()).padStart(2, '0');
-    
-    return `${m} ${d}, ${y} ${hr}:${min} ${ampm}`;
-  }
+  async show(conversationId: string, user: MessageUser) {
+    if (user.role !== 'admin')
+      await this.requireParticipation(conversationId, user);
 
-  async index(user: any) {
-    const whereClause: any = {};
-    if (user.role !== 'admin') {
-      whereClause.OR = [
-        { sender_id: user.id },
-        { receiver_id: user.id },
-      ];
+    const messages = await this.prisma.messages.findMany({
+      where: { conversation_id: conversationId },
+      include: {
+        users_messages_sender_idTousers: { select: participantSelect },
+        message_attachments: { orderBy: { id: 'asc' } },
+      },
+      orderBy: [{ created_at: { sort: 'asc', nulls: 'first' } }, { id: 'asc' }],
+    });
+
+    const incoming = messages.filter(
+      (message) => message.receiver_id === user.id && message.status === 'sent',
+    );
+    if (incoming.length) {
+      await this.prisma.messages.updateMany({
+        where: { id: { in: incoming.map(({ id }) => id) }, status: 'sent' },
+        data: { status: 'read' },
+      });
+      for (const message of incoming) message.status = 'read';
     }
 
-    const latestMessages = await this.prisma.messages.findMany({
-      where: whereClause,
-      distinct: ['conversation_id'],
-      orderBy: [{ conversation_id: 'asc' }, { created_at: 'desc' }],
-      include: {
-        users_messages_sender_idTousers: true,
-        users_messages_receiver_idTousers: true,
-      },
-    });
-
-    // Sort in-memory to get chronological order (descending by created_at)
-    latestMessages.sort((a, b) => {
-      const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
-      const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
-      return timeB - timeA;
-    });
-
-    const threads = latestMessages.map((msg) => {
-      const partner = msg.sender_id === user.id ? msg.users_messages_receiver_idTousers : msg.users_messages_sender_idTousers;
-      const partnerName = partner ? partner.name : 'General User';
-      const partnerRole = partner ? partner.role : 'user';
-
-      return {
-        conversationId: msg.conversation_id,
-        name: partnerName,
-        role: partnerRole,
-        subject: msg.subject || 'Inquiry',
-        lastMessage: msg.text,
-        timestamp: msg.created_at ? this.diffForHumans(msg.created_at) : 'some time ago',
-        unread: msg.status === 'sent' && msg.receiver_id === user.id,
-        tag: partnerRole === 'admin' ? 'admin' : partnerRole === 'organization' ? 'organization' : 'users',
-      };
-    });
-
     return {
       success: true,
-      threads,
+      messages: messages.map((message) =>
+        formatMessage(message, message.users_messages_sender_idTousers, user),
+      ),
     };
   }
 
-  async show(conversationId: string, user: any) {
-    const messages = await this.prisma.messages.findMany({
-      where: {
-        conversation_id: conversationId,
-      },
-      include: {
-        users_messages_sender_idTousers: true,
-        message_attachments: true,
-      },
-      orderBy: {
-        created_at: 'asc',
-      },
+  async store(
+    dto: CreateMessageDto,
+    file: Express.Multer.File | undefined,
+    user: MessageUser,
+  ) {
+    const conversationId = dto.conversation_id;
+    const text = dto.text?.trim() ?? '';
+    if (!conversationId.trim())
+      throw new BadRequestException('A conversation is required.');
+    if (!text && !file)
+      throw new BadRequestException('Enter a message or attach a file.');
+
+    const latest = await this.prisma.messages.findFirst({
+      where: { conversation_id: conversationId },
+      orderBy: newestFirst,
+      include: participants,
     });
+    if (latest && user.role !== 'admin') {
+      await this.requireParticipation(conversationId, user);
+    }
 
-    // Mark incoming messages as read
-    await this.prisma.messages.updateMany({
-      where: {
-        conversation_id: conversationId,
-        receiver_id: user.id,
-        status: 'sent',
-      },
-      data: {
-        status: 'read',
-      },
-    });
+    const partner = latest && conversationPartner(latest, user);
+    const requestedReceiver = dto.receiver_id ? BigInt(dto.receiver_id) : null;
+    if (requestedReceiver && requestedReceiver > 9223372036854775807n) {
+      throw new BadRequestException('Invalid receiver ID.');
+    }
+    if (
+      latest &&
+      user.role !== 'admin' &&
+      requestedReceiver &&
+      requestedReceiver !== partner?.id
+    ) {
+      throw new BadRequestException(
+        'The receiver does not match this conversation.',
+      );
+    }
+    const receiverId =
+      requestedReceiver ??
+      partner?.id ??
+      (
+        await this.prisma.users.findFirst({
+          where: { role: 'admin' },
+          orderBy: { id: 'asc' },
+          select: { id: true },
+        })
+      )?.id ??
+      null;
 
-    const formatted = messages.map((msg) => ({
-      id: msg.id,
-      senderId: msg.sender_id,
-      senderName: msg.users_messages_sender_idTousers ? msg.users_messages_sender_idTousers.name : 'System',
-      senderRole: msg.users_messages_sender_idTousers ? msg.users_messages_sender_idTousers.role : 'user',
-      text: msg.text,
-      status: msg.status,
-      timestamp: msg.created_at ? this.formatDateTime(msg.created_at) : '',
-      attachments: msg.message_attachments.map((att) => ({
-        id: att.id,
-        filePath: att.file_path,
-        fileName: att.file_name,
-      })),
-    }));
+    const asset = file
+      ? await this.cloudinary.uploadAsset(file, 'chat/attachments')
+      : null;
+    if (file && !asset) {
+      throw new ServiceUnavailableException(
+        'Unable to upload the attachment. Try again.',
+      );
+    }
 
-    return {
-      success: true,
-      messages: formatted,
-    };
-  }
-
-  async store(createMessageDto: CreateMessageDto, file: Express.Multer.File | undefined, user: any) {
-    const { conversation_id, text, subject } = createMessageDto;
-
-    let receiverId: bigint | null = null;
-    if (createMessageDto.receiver_id) {
-      receiverId = BigInt(createMessageDto.receiver_id);
-    } else {
-      // Find receiver from previous messages in the conversation thread
-      const otherMessage = await this.prisma.messages.findFirst({
-        where: {
-          conversation_id,
-          sender_id: { not: user.id },
+    const createdAt = new Date();
+    const message = await this.prisma.messages
+      .create({
+        data: {
+          conversation_id: conversationId,
+          sender_id: user.id,
+          receiver_id: receiverId,
+          subject: dto.subject?.trim() || null,
+          text,
+          status: 'sent',
+          created_at: createdAt,
+          ...(asset &&
+            file && {
+              message_attachments: {
+                create: {
+                  file_path: asset.url,
+                  file_name: file.originalname,
+                  created_at: createdAt,
+                },
+              },
+            }),
         },
+        include: { message_attachments: true },
+      })
+      .catch(async () => {
+        if (
+          asset &&
+          !(await this.cloudinary.delete(asset.publicId, asset.resourceType))
+        ) {
+          this.logger.warn(
+            'Could not clean up the attachment after a failed message write.',
+          );
+        }
+        this.logger.error('Message write failed.');
+        throw new ServiceUnavailableException(
+          'Unable to save the reply. Try again.',
+        );
       });
 
-      if (otherMessage) {
-        receiverId = otherMessage.sender_id;
-      } else {
-        // Fallback to first admin
-        const adminUser = await this.prisma.users.findFirst({
-          where: { role: 'admin' },
-        });
-        receiverId = adminUser ? adminUser.id : null;
-      }
-    }
-
-    const message = await this.prisma.messages.create({
-      data: {
-        conversation_id,
-        sender_id: user.id,
-        receiver_id: receiverId,
-        subject: subject || null,
-        text,
-        status: 'sent',
-      },
-    });
-
-    // Handle attachment
-    if (file) {
-      const url = await this.cloudinary.upload(file, 'chat/attachments');
-      if (url) {
-        await this.prisma.message_attachments.create({
-          data: {
-            message_id: message.id,
-            file_path: url,
-            file_name: file.originalname,
-          },
-        });
-      }
-    }
-
-    const completedMessage = await this.prisma.messages.findUnique({
-      where: { id: message.id },
-      include: { message_attachments: true },
-    });
-
-    const formatted = {
-      id: completedMessage!.id,
-      senderId: completedMessage!.sender_id,
-      senderName: user.name,
-      senderRole: user.role,
-      text: completedMessage!.text,
-      status: completedMessage!.status,
-      timestamp: completedMessage!.created_at ? this.formatDateTime(completedMessage!.created_at) : '',
-      attachments: completedMessage!.message_attachments.map((att) => ({
-        id: att.id,
-        filePath: att.file_path,
-        fileName: att.file_name,
-      })),
-    };
-
     return {
       success: true,
-      message: completedMessage,
-      formatted,
+      message,
+      formatted: formatMessage(message, user, user),
     };
+  }
+
+  private participation(user: MessageUser): Prisma.messagesWhereInput {
+    return { OR: [{ sender_id: user.id }, { receiver_id: user.id }] };
+  }
+
+  private async requireParticipation(
+    conversationId: string,
+    user: MessageUser,
+  ) {
+    const participating = await this.prisma.messages.findFirst({
+      where: { conversation_id: conversationId, ...this.participation(user) },
+      select: { id: true },
+    });
+    if (!participating) throw new NotFoundException('Conversation not found.');
   }
 }

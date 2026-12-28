@@ -1,7 +1,6 @@
 "use client";
 
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { motion } from "framer-motion";
 
 type ChapterPaginationProps = {
   currentPage: number;
@@ -39,26 +38,22 @@ export default function ChapterPagination({
   const pages = getPageNumbers();
 
   return (
-    <motion.footer
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22, ease: "easeOut" }}
+    <nav
       className="chapters-pagination"
       aria-label="Chapter list pagination"
     >
       <div className="chapters-pagination__info">
         <p className="text-[14px] text-slate-600 font-medium">
-          {totalItems === 0 ? "No chapters" : (
+          {start <= end && totalItems > 0 && (
             <>
-              Showing <strong>{start}</strong>-<strong>{end}</strong> of <strong>{totalItems}</strong> records
-              <span className="ml-2 text-slate-400 font-normal">(Page {currentPage} of {totalPages})</span>
+              <strong>{start}–{end}</strong> of <strong>{totalItems}</strong> chapters
             </>
           )}
         </p>
       </div>
 
 
-      <div className="chapters-pagination__controls">
+      {totalPages > 1 && <div className="chapters-pagination__controls">
         <button
           type="button"
           disabled={currentPage === 1}
@@ -97,7 +92,7 @@ export default function ChapterPagination({
 
         <button
           type="button"
-          disabled={currentPage === totalPages}
+          disabled={currentPage >= totalPages}
           onClick={() => onPageChange(currentPage + 1)}
           className="chapters-pagination__btn"
           aria-label="Next page"
@@ -106,7 +101,7 @@ export default function ChapterPagination({
           <span className="chapters-pagination__nav-label">Next</span>
           <ChevronRight size={18} strokeWidth={2.5} />
         </button>
-      </div>
+      </div>}
 
       <div className="chapters-pagination__per-page">
         <span aria-hidden="true">Per page:</span>
@@ -128,7 +123,7 @@ export default function ChapterPagination({
           <ChevronDown size={16} strokeWidth={2.5} className="chapters-toolbar__chevron" aria-hidden="true" />
         </div>
       </div>
-    </motion.footer>
+    </nav>
   );
 }
 

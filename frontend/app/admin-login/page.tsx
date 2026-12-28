@@ -1,51 +1,45 @@
-'use client';
+"use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
-import './admin-login.css';
-import { useRouter } from "next/navigation";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { gooeyToast } from "goey-toast";
-import "goey-toast/styles.css";
-import { ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
-
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
-  faEye,
-  faEyeSlash,
-  faSpinner,
-  faEnvelope,
-  faLock,
-  faArrowRight,
-  faArrowLeft,
-  faShieldAlt,
-  faUserShield,
-} from "@fortawesome/free-solid-svg-icons";
-import { api, AuthResponse } from "../lib/api-client";
+  ArrowLeft, ArrowRight, CircleAlert, Eye, EyeOff,
+  LoaderCircle, LockKeyhole, Mail, ShieldCheck,
+} from "lucide-react";
+import { gooeyToast } from "goey-toast";
+import { api, type AuthResponse } from "../lib/api-client";
+import { VERSION_UPDATES } from "../lib/version-updates";
 import VersionUpdatesModal from "../components/VersionUpdatesModal";
+import "./admin-login.css";
 
-const notifyError = (msg: string) => {
-  if (typeof gooeyToast !== "undefined" && gooeyToast.error) {
-    gooeyToast.error(msg);
-  } else {
-    toast.error(msg);
-  }
+const rememberedEmailKey = "page_admin_email";
+const currentVersion = VERSION_UPDATES.find((update) => update.isLatest)?.version;
+
+type SignInErrors = {
+  email?: string;
+  password?: string;
+  form?: string;
 };
 
-const notifySuccess = (msg: string) => {
-  if (typeof gooeyToast !== "undefined" && gooeyToast.success) {
-    gooeyToast.success(msg);
-  } else {
-    toast.success(msg);
+function signInError(error: unknown) {
+  if (error instanceof Error && "status" in error) {
+    if (error.status === 400 || error.status === 401) return "Check your email and password and try again.";
+    if (error.status === 403) return error.message;
+    if (error.status === 429) return "Too many sign-in attempts. Please try again later.";
+    return "PAGE couldn’t sign you in. Please try again later.";
   }
-};
+  return "We couldn’t connect to PAGE. Check your connection and try again.";
+}
 
 export default function AdminLogin() {
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const rememberRef = useRef<HTMLInputElement>(null);
+  const versionButtonRef = useRef<HTMLButtonElement>(null);
   const [showPassword, setShowPassword] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [rememberDevice, setRememberDevice] = useState(false);
+  const [errors, setErrors] = useState<SignInErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isVersionModalOpen, setIsVersionModalOpen] = useState(false);
   const router = useRouter();
@@ -53,206 +47,215 @@ export default function AdminLogin() {
   useEffect(() => {
     localStorage.removeItem("page_user_token");
     localStorage.removeItem("page_user_payload");
+
+    const savedEmail = localStorage.getItem(rememberedEmailKey);
+    if (savedEmail && emailRef.current && rememberRef.current) {
+      if (!emailRef.current.value) emailRef.current.value = savedEmail;
+      rememberRef.current.checked = emailRef.current.value === savedEmail;
+    }
   }, []);
 
-  const handleSignIn = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (isSubmitting) return;
+  useEffect(() => {
+    if (!isVersionModalOpen) return;
+    const trigger = versionButtonRef.current;
+    document.querySelector<HTMLButtonElement>('.al-page [role="dialog"] button')?.focus();
+    return () => trigger?.focus();
+  }, [isVersionModalOpen]);
 
-    if (!email.trim() || !password) {
-      notifyError("Please fill in all fields!");
+  function clearError(field: "email" | "password") {
+    if (errors[field] || errors.form) {
+      setErrors({ ...errors, [field]: undefined, form: undefined });
+    }
+  }
+
+  async function handleSignIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const emailField = emailRef.current;
+    const passwordField = passwordRef.current;
+    if (isSubmitting || !emailField || !passwordField) return;
+
+    const email = emailField.value.trim();
+    const password = passwordField.value;
+    const validation: SignInErrors = {};
+    if (!email) validation.email = "Enter your admin email.";
+    else if (emailField.validity.typeMismatch) validation.email = "Enter a valid email address.";
+    if (!password) validation.password = "Enter your password.";
+
+    setErrors(validation);
+    if (validation.email || validation.password) {
+      (validation.email ? emailField : passwordField).focus();
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const data = await api.post<AuthResponse>('/login', { email: email.trim(), password });
+      const data = await api.post<AuthResponse>("/login", { email, password });
 
-      if (data.user.role !== 'admin') {
-        notifyError("Access Denied: Not an administrator account.");
+      if (data.user.role !== "admin") {
+        setErrors({ form: "This account doesn’t have admin access. Sign in with an admin account." });
         setIsSubmitting(false);
         return;
       }
 
-      localStorage.setItem('page_user_token', data.token);
-      localStorage.setItem('page_user_payload', JSON.stringify(data.user));
+      localStorage.setItem("page_user_token", data.token);
+      localStorage.setItem("page_user_payload", JSON.stringify(data.user));
+      if (rememberRef.current?.checked) localStorage.setItem(rememberedEmailKey, email);
+      else localStorage.removeItem(rememberedEmailKey);
 
-      notifySuccess("Login successful!");
-      router.push('/admin-dashboard');
-    } catch (err: unknown) {
-      const errorObj = err as { message?: string };
-      notifyError(errorObj.message || "Authentication failed. Invalid email or password.");
+      gooeyToast.success("Login successful!");
+      router.push("/admin-dashboard");
+    } catch (error) {
+      setErrors({ form: signInError(error) });
       setIsSubmitting(false);
     }
-  };
+  }
 
   return (
-    <>
-      <ToastContainer position="top-right" autoClose={3000} />
-      <div className="al-page">
-        {/* Back to Home Button */}
+    <main className="al-page">
+      <header className="al-left" inert={isVersionModalOpen}>
         <Link href="/" className="al-back-btn">
-          <FontAwesomeIcon icon={faArrowLeft} className="al-back-icon" />
-          <span>Back to Home</span>
+          <ArrowLeft size={17} aria-hidden="true" />
+          Back to Home
         </Link>
 
-        {/* ── LEFT PANEL ── */}
-        <div className="al-left">
-        {/* Corner brackets */}
-        <span className="al-corner al-corner--tl" />
-        <span className="al-corner al-corner--br" />
-
-        {/* Watermark seal */}
-        <div className="al-watermark" aria-hidden="true">
+        <div className="al-brand">
           <Image
             src="/PAGE-favicon.png"
             alt=""
-            width={900}
-            height={900}
-            className="al-watermark-img"
+            width={200}
+            height={200}
+            className="al-logo"
+            loading="eager"
           />
+          <p className="al-org-name">PAGE</p>
+          <p className="al-org-full">
+            Philippine Association for<br />Graduate Education
+          </p>
+          <p className="al-portal">Admin Portal</p>
         </div>
+      </header>
 
-        <div className="al-left-inner">
-          {/* Logo + brand */}
-          <div className="al-brand">
-            <div className="al-logo-ring">
-              <Image
-                src="/PAGE-favicon.png"
-                alt="PAGE seal"
-                width={200}
-                height={200}
-                className="al-logo-img"
-              />
-            </div>
-            <h1 className="al-org-name">PAGE</h1>
-            <p className="al-org-full">
-              Philippine Association for<br />Graduate Education
-            </p>
-            <div className="al-gold-rule" />
-            <span className="al-portal-badge">ADMIN PORTAL</span>
-          </div>
-        </div>
-      </div>
-
-      {/* ── RIGHT PANEL ── */}
-      <div className="al-right">
-        {/* Card */}
-        <div className="al-card">
-
-          {/* Admin icon circle */}
-          <div className="al-card-icon-wrap">
-          <FontAwesomeIcon icon={faUserShield} className="al-card-icon" />
-          </div>
-
-          <h2 className="al-card-title">Admin Access</h2>
+      <div className="al-right" inert={isVersionModalOpen}>
+        <section className="al-card" aria-labelledby="admin-title">
+          <h1 id="admin-title" className="al-card-title">Admin Access</h1>
           <p className="al-card-sub">Sign in to manage the PAGE system</p>
 
-          <form onSubmit={handleSignIn} className="al-form" noValidate>
-
-            {/* Email */}
+          <form method="post" onSubmit={handleSignIn} noValidate>
             <div className="al-field">
-              <label htmlFor="adminEmail" className="al-label">ADMIN EMAIL</label>
+              <label htmlFor="adminEmail">Admin email</label>
               <div className="al-input-wrap">
-                <FontAwesomeIcon icon={faEnvelope} className="al-input-icon" />
+                <Mail size={18} className="al-input-icon" aria-hidden="true" />
                 <input
+                  ref={emailRef}
                   type="email"
                   id="adminEmail"
+                  name="email"
                   className="al-input"
                   placeholder="admin@domain.edu.ph"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  disabled={isSubmitting}
-                  autoComplete="email"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                  readOnly={isSubmitting}
+                  aria-invalid={!!errors.email}
+                  aria-describedby={errors.email ? "email-error" : undefined}
+                  onChange={() => clearError("email")}
                 />
               </div>
+              {errors.email && <p className="al-error" id="email-error" role="alert">
+                <CircleAlert size={16} aria-hidden="true" />{errors.email}
+              </p>}
             </div>
 
-            {/* Password */}
             <div className="al-field">
-              <label htmlFor="adminPassword" className="al-label">PASSWORD</label>
+              <label htmlFor="adminPassword">Password</label>
               <div className="al-input-wrap">
-                <FontAwesomeIcon icon={faLock} className="al-input-icon" />
+                <LockKeyhole size={18} className="al-input-icon" aria-hidden="true" />
                 <input
+                  ref={passwordRef}
                   type={showPassword ? "text" : "password"}
                   id="adminPassword"
+                  name="password"
                   className="al-input al-input--pw"
-                  placeholder="••••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={isSubmitting}
+                  placeholder="Enter your password"
                   autoComplete="current-password"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                  readOnly={isSubmitting}
+                  aria-invalid={!!errors.password}
+                  aria-describedby={errors.password ? "password-error" : undefined}
+                  onChange={() => clearError("password")}
                 />
                 <button
                   type="button"
                   className="al-eye-btn"
-                  onClick={() => !isSubmitting && setShowPassword(prev => !prev)}
+                  onClick={() => setShowPassword((shown) => !shown)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  tabIndex={-1}
+                  aria-controls="adminPassword"
+                  disabled={isSubmitting}
                 >
-                  <FontAwesomeIcon icon={showPassword ? faEyeSlash : faEye} />
+                  {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
                 </button>
               </div>
+              {errors.password && <p className="al-error" id="password-error" role="alert">
+                <CircleAlert size={16} aria-hidden="true" />{errors.password}
+              </p>}
             </div>
 
-            {/* Remember device */}
-            <div className="al-row">
-              <label className="al-remember">
-                <input
-                  type="checkbox"
-                  id="rememberDevice"
-                  className="al-checkbox"
-                  checked={rememberDevice}
-                  onChange={(e) => setRememberDevice(e.target.checked)}
-                  disabled={isSubmitting}
-                />
-                <span>Remember this device</span>
-              </label>
-            </div>
+            <label className="al-remember">
+              <input
+                ref={rememberRef}
+                type="checkbox"
+                disabled={isSubmitting}
+                onChange={(event) => {
+                  if (!event.target.checked) localStorage.removeItem(rememberedEmailKey);
+                }}
+              />
+              Remember my email
+            </label>
 
-            {/* Submit */}
-            <button
-              type="submit"
-              className="al-btn"
-              disabled={isSubmitting}
-            >
+            {errors.form && <p className="al-error al-form-error" role="alert">
+              <CircleAlert size={18} aria-hidden="true" />{errors.form}
+            </p>}
+
+            <button type="submit" className="al-btn" disabled={isSubmitting} aria-live="polite">
               {isSubmitting ? (
                 <>
-                  <FontAwesomeIcon icon={faSpinner} spin />
-                  Signing In...
+                  <LoaderCircle size={18} className="al-spinner" aria-hidden="true" />
+                  Signing in…
                 </>
               ) : (
                 <>
                   Sign In
-                  <FontAwesomeIcon icon={faArrowRight} />
+                  <ArrowRight size={18} aria-hidden="true" />
                 </>
               )}
             </button>
-
           </form>
-        </div>
+        </section>
 
-        {/* Security note and Version Updates */}
-        <div className="al-footer-meta">
-          <div className="al-security-note">
-            <FontAwesomeIcon icon={faShieldAlt} className="al-sec-icon" />
-            <span>Secure access. Trusted by PAGE administrators.</span>
-          </div>
+        <footer className="al-footer-meta">
+          <p className="al-security-note">
+            <ShieldCheck size={17} aria-hidden="true" />
+            Secure access. Trusted by PAGE administrators.
+          </p>
           <button
+            ref={versionButtonRef}
             type="button"
             className="al-version-btn"
+            aria-haspopup="dialog"
             onClick={() => setIsVersionModalOpen(true)}
           >
-            Version Updates (v0.3.0-dev)
+            Version Updates{currentVersion && ` (${currentVersion})`}
           </button>
-        </div>
-
-        <VersionUpdatesModal
-          isOpen={isVersionModalOpen}
-          onClose={() => setIsVersionModalOpen(false)}
-        />
+        </footer>
       </div>
-    </div>
-    </>
+
+      <VersionUpdatesModal
+        isOpen={isVersionModalOpen}
+        onClose={() => setIsVersionModalOpen(false)}
+      />
+    </main>
   );
 }

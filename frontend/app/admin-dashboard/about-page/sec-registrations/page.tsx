@@ -2,8 +2,9 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Loader2, ArrowLeft, AlertTriangle, FileText, Shield, Edit, Archive } from "lucide-react";
+import { Plus, Loader2, ArrowLeft, FileText, Shield, Edit, Archive } from "lucide-react";
 import AdminSidebarLayout from "../../components/AdminSidebarLayout";
+import AdminTypewriterLoader from "../../../lib/admin-loader/AdminTypewriterLoader";
 import { api } from "../../../lib/api-client";
 import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
@@ -13,6 +14,7 @@ import "../../admin-dashboard.css";
 
 import SecRegistrationModal from "./components/SecRegistrationModal";
 import SecRegistrationForm from "./components/SecRegistrationForm";
+import type { SecRegistrationFormValues } from "./components/SecRegistrationForm";
 
 interface SecRegistration {
   id: string;
@@ -73,7 +75,7 @@ export default function SecRegistrationsPage() {
         window.location.href = "/admin-login";
         return;
       }
-    } catch (e) {
+    } catch {
       window.location.href = "/admin-login";
       return;
     }
@@ -82,17 +84,6 @@ export default function SecRegistrationsPage() {
   }, [fetchRecord]);
 
   // Format date helper
-  const formatDate = (dateStr: string) => {
-    try {
-      return new Date(dateStr).toLocaleDateString("en-US", {
-        month: "long",
-        day: "numeric",
-        year: "numeric",
-      });
-    } catch (e) {
-      return dateStr;
-    }
-  };
 
   // Helper to determine if file is PDF
   const isPdf = (url: string | null | undefined): boolean => {
@@ -103,13 +94,13 @@ export default function SecRegistrationsPage() {
 
   // Handle Create or Update Submission
   const handleFormSubmit = async (
-    values: any,
+    values: SecRegistrationFormValues,
     imageFile: File | null,
     clearImage: boolean
   ) => {
     setIsSubmitting(true);
     try {
-      let finalImageUrl = values.imageUrl;
+      let finalImageUrl: string | null = values.imageUrl ?? null;
 
       // Handle Image Upload if selected
       if (imageFile) {
@@ -121,14 +112,14 @@ export default function SecRegistrationsPage() {
             "/sec-registrations/upload",
             formData
           );
-          if (uploadRes.success) {
+          if (uploadRes?.success && uploadRes.imageUrl) {
             finalImageUrl = uploadRes.imageUrl;
           } else {
             throw new Error("Upload failed");
           }
-        } catch (uploadErr: any) {
+        } catch (uploadErr) {
           console.error(uploadErr);
-          const errText = uploadErr.message || "";
+          const errText = uploadErr instanceof Error ? uploadErr.message : "";
           if (errText.includes("exceeds") || errText.includes("5MB")) {
             gooeyToast.error("File exceeds 5 MB");
           } else if (errText.includes("format") || errText.includes("only")) {
@@ -136,7 +127,6 @@ export default function SecRegistrationsPage() {
           } else {
             gooeyToast.error("Upload failed");
           }
-          setIsSubmitting(false);
           return;
         }
       } else if (clearImage) {
@@ -167,7 +157,7 @@ export default function SecRegistrationsPage() {
           gooeyToast.error("Failed to update record");
         }
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
       gooeyToast.error("Failed to save record");
     } finally {
@@ -185,6 +175,7 @@ export default function SecRegistrationsPage() {
         gooeyToast.success("SEC registration archived successfully");
         setShowArchiveModal(false);
         setRecord(null);
+        void fetchRecord();
       } else {
         gooeyToast.error("Failed to archive record");
       }
@@ -220,9 +211,7 @@ export default function SecRegistrationsPage() {
 
         {/* Content Display */}
         {isLoading ? (
-          <div className="about-editor-card" style={{ display: "flex", justifyContent: "center", alignItems: "center", padding: "60px 0" }}>
-            <Loader2 className="animate-spin" size={32} style={{ color: "var(--p-blue)" }} />
-          </div>
+          <AdminTypewriterLoader label="Loading SEC registration..." />
         ) : record ? (
           /* Active Record Card Display */
           <div className="about-editor-card" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "20px" }}>

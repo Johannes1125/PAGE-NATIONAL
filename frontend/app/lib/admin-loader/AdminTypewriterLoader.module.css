@@ -1,9 +1,18 @@
-.loaderShell {
-  min-height: calc(100vh - var(--admin-header-height, 0px));
+.loaderShell,
+.embedded {
   width: 100%;
   display: grid;
   place-items: center;
   padding: 24px;
+  text-align: center;
+}
+
+.embedded {
+  min-height: clamp(220px, 35dvh, 360px);
+}
+
+.loaderShell {
+  min-height: 100dvh;
   background:
     radial-gradient(circle at 12% 16%, rgba(30, 83, 142, 0.08), transparent 34%),
     radial-gradient(circle at 85% 82%, rgba(20, 49, 82, 0.08), transparent 36%),
@@ -156,6 +165,19 @@
   font-size: 0.95rem;
   font-weight: 600;
   letter-spacing: 0.02em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typewriter,
+  .slide,
+  .paper,
+  .keyboard::after {
+    animation: none;
+  }
+
+  .paper {
+    transform: translateY(0);
+  }
 }
 
 @keyframes bounce05 {

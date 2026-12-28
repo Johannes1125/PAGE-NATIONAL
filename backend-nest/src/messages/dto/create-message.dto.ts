@@ -1,18 +1,33 @@
-import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { Transform } from 'class-transformer';
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 
 export class CreateMessageDto {
   @IsNotEmpty({ message: 'conversation_id should not be empty' })
   @IsString({ message: 'conversation_id must be a string' })
+  @MaxLength(255)
   conversation_id: string;
 
   @IsOptional()
-  receiver_id?: string; // Can be string because of form-data parsing
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'number' && Number.isSafeInteger(value)
+      ? String(value)
+      : value,
+  )
+  @Matches(/^[1-9]\d{0,18}$/)
+  receiver_id?: string;
 
-  @IsNotEmpty({ message: 'text should not be empty' })
+  @IsOptional()
   @IsString({ message: 'text must be a string' })
-  text: string;
+  text?: string;
 
   @IsOptional()
   @IsString({ message: 'subject must be a string' })
+  @MaxLength(255)
   subject?: string;
 }

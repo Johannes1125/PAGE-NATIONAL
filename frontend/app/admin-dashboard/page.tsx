@@ -1,61 +1,21 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import {
-  Building2,
-  FileClock,
-  Newspaper,
-  Users,
-  Shield,
-  Activity,
-  BarChart3,
-  TrendingUp,
-  Globe,
-  AlertTriangle,
-  UserCheck,
-  Wifi,
-  type LucideIcon,
+  Activity, ArrowRight, Building2, ChevronRight, ClipboardList, FileText,
+  Newspaper, Plus, RefreshCw, ShieldCheck, Users, type LucideIcon,
 } from "lucide-react";
+import { api } from "../lib/api-client";
+import { adminDate, eventTimestamp } from "./admin-dates";
+import { getPostStatusLabel } from "./audit-log/post-directory";
 import AdminSidebarLayout from "./components/AdminSidebarLayout";
 import AdminTypewriterLoader from "../lib/admin-loader/AdminTypewriterLoader";
 import ChartCard from "./components/ChartCard";
-import AnalyticsSection from "./components/AnalyticsSection";
-import DonutChart from "./components/DonutChart";
-import SecurityGauge from "./components/SecurityGauge";
 import ActivityHeatMap from "./components/ActivityHeatMap";
-import MiniBarChart from "./components/MiniBarChart";
-import "./admin-dashboard.css";
-import { api } from "../lib/api-client";
-
-/* ── Types ─────────────────────────────────────────────────────────────────── */
-
-type Metric = {
-  label: string;
-  value: number;
-  meta: string;
-  tone: "blue" | "gold" | "red" | "green" | "cyan" | "violet";
-  icon: LucideIcon;
-};
-
-type ContentPoint = {
-  month: string;
-  posts: number;
-};
-
-type UserPoint = {
-  month: string;
-  users: number;
-};
+import styles from "./Overview.module.css";
 
 type PeriodFilter = "day" | "month" | "year";
-
-type Activity_ = {
-  title: string;
-  actor: string;
-  time: string;
-  state: "success" | "warning";
-  stateLabel: string;
-};
 
 type CategoryItem = { name: string; count: number };
 type StatusItem = { name: string; count: number };
@@ -75,825 +35,358 @@ type SecurityEvent = {
   time: string;
 };
 
-const periodOptions: PeriodFilter[] = ["day", "month", "year"];
-
-/* ── Donut Colors ──────────────────────────────────────────────────────────── */
-
-const CATEGORY_COLORS = [
-  "#1E538E", "#0ea5c9", "#10b981", "#f59e0b", "#f43f5e",
-  "#7c3aed", "#143152", "#64748b", "#06b6d4", "#8b5cf6",
-];
-
-const STATUS_COLORS: Record<string, string> = {
-  draft: "#64748b",
-  pending: "#f59e0b",
-  published: "#10b981",
-  rejected: "#f43f5e",
+type PeriodTrends = {
+  daily: { day: string; count: number }[];
+  monthly: { month: string; year: number; count: number }[];
+  yearly: { year: string; count: number }[];
 };
 
-const ROLE_COLORS: Record<string, string> = {
-  admin: "#7c3aed",
-  organization: "#0ea5c9",
-  member: "#1E538E",
+type MembershipStats = { refreshedAt: string; pending: number; approved: number; rejected: number; total: number };
+
+type DashboardMetricsResponse = {
+  success: boolean;
+  metrics: {
+    totalUsers: number;
+    totalOrgs: number;
+    totalAdmins: number;
+    totalMembers: number;
+    pendingPosts: number;
+    publishedPosts: number;
+  };
+  recentActivities?: { id: string; action: string; userName: string; role: string; rawDate: string | null; timestamp: string }[];
+  contentAnalytics: {
+    categoryBreakdown: CategoryItem[];
+    statusBreakdown: StatusItem[];
+    periodTrends: PeriodTrends;
+  };
+  userActivityAnalytics: {
+    activeSessions: number;
+    totalSessions: number;
+    heatMapData: number[][];
+    topActiveUsers: TopUser[];
+    totalActivitiesLast7Days: number;
+  };
+  userGrowthAnalytics: {
+    roleDistribution: RoleItem[];
+    membershipStats: MembershipStats | null;
+    totalNewUsersLast30Days: number;
+    periodTrends: PeriodTrends;
+  };
+  systemAnalytics: {
+    securityScore: number;
+    deactivatedUsers: number;
+    failedLoginsLast7Days: number;
+    uniqueIPsLast7Days: number;
+    recentSecurityEvents: SecurityEvent[];
+  };
 };
 
-const defaultHeatMap = Array.from({ length: 7 }, () => Array(24).fill(0));
+const periods = { day: "7 days", month: "6 months", year: "4 years" } as const;
+const number = new Intl.NumberFormat("en-PH");
+const format = (value: number) => number.format(value);
+const capitalize = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
 
-/* ── Component ─────────────────────────────────────────────────────────────── */
+function points(trends: PeriodTrends, period: PeriodFilter) {
+  if (period === "day") return trends.daily.map(d => ({ label: d.day, value: d.count }));
+  if (period === "year") return trends.yearly.map(y => ({ label: y.year, value: y.count }));
+  return trends.monthly.map(m => ({ label: m.month + " " + m.year, value: m.count }));
+}
 
-export default function AdminDashboardPage() {
-  const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("month");
-  const [isLoading, setIsLoading] = useState(true);
+function QueueLink({ href, title, description, count, icon: Icon }: {
+  href: string; title: string; description: string; count?: number; icon: LucideIcon;
+}) {
+  return (
+    <Link href={href} className={styles.queueRow}>
+      <span className={styles.queueIcon}><Icon aria-hidden size={22} /></span>
+      <span>
+        <strong>{title}</strong>
+        <small>{count === undefined ? "Count unavailable" : description}</small>
+      </span>
+      <b>{count === undefined ? "—" : format(count)}</b>
+      <ChevronRight size={20} aria-hidden />
+    </Link>
+  );
+}
 
-  // Core metrics
-  const [totalUsers, setTotalUsers] = useState(0);
-  const [totalOrgs, setTotalOrgs] = useState(0);
-  const [totalAdmins, setTotalAdmins] = useState(0);
-  const [totalMembers, setTotalMembers] = useState(0);
-  const [pendingPostsCount, setPendingPostsCount] = useState(0);
-  const [publishedPostsCount, setPublishedPostsCount] = useState(0);
-  const [activities, setActivities] = useState<Activity_[]>([]);
-
-  // Period trends from backend
-  const [contentTrendsData, setContentTrendsData] = useState<{
-    daily: { day: string; count: number }[];
-    monthly: { month: string; year: number; count: number }[];
-    yearly: { year: string; count: number }[];
-  }>({ daily: [], monthly: [], yearly: [] });
-
-  const [userGrowthData, setUserGrowthData] = useState<{
-    daily: { day: string; count: number }[];
-    monthly: { month: string; year: number; count: number }[];
-    yearly: { year: string; count: number }[];
-  }>({ daily: [], monthly: [], yearly: [] });
-
-  // Content analytics
-  const [categoryBreakdown, setCategoryBreakdown] = useState<CategoryItem[]>([]);
-  const [statusBreakdown, setStatusBreakdown] = useState<StatusItem[]>([]);
-
-  // User activity analytics
-  const [activeSessions, setActiveSessions] = useState(0);
-  const [totalSessions, setTotalSessions] = useState(0);
-  const [heatMapData, setHeatMapData] = useState<number[][]>(defaultHeatMap);
-  const [topActiveUsers, setTopActiveUsers] = useState<TopUser[]>([]);
-  const [totalActivitiesLast7Days, setTotalActivitiesLast7Days] = useState(0);
-
-  // User growth analytics
-  const [roleDistribution, setRoleDistribution] = useState<RoleItem[]>([]);
-  const [membershipStats, setMembershipStats] = useState({
-    pending: 0,
-    approved: 0,
-    rejected: 0,
-    total: 0,
+function Applications({ stats }: { stats: MembershipStats | null }) {
+  if (!stats) return (
+    <section className={styles.panel}>
+      <h2>Application status</h2>
+      <p role="status">Application counts are unavailable. Refresh the dashboard to try again.</p>
+    </section>
+  );
+  const segments = [
+    { label: "Pending", count: stats.pending, color: "#3268b0" },
+    { label: "Approved", count: stats.approved, color: "#199681" },
+    { label: "Rejected", count: stats.rejected, color: "#c85755" },
+  ];
+  let offset = 0;
+  const slices = segments.filter(s => s.count).map(segment => {
+    const start = offset;
+    offset += segment.count / stats.total * 100;
+    return `${segment.color} ${start}% ${offset}%`;
   });
-  const [newUsersLast30Days, setNewUsersLast30Days] = useState(0);
-
-  // System & Security
-  const [securityScore, setSecurityScore] = useState(95);
-  const [failedLogins, setFailedLogins] = useState(0);
-  const [uniqueIPs, setUniqueIPs] = useState(0);
-  const [securityEvents, setSecurityEvents] = useState<SecurityEvent[]>([]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    const fetchDashboardMetrics = async () => {
-      try {
-        const response = await api.get("/admin/metrics");
-        if (response && response.success && isMounted) {
-          const {
-            metrics,
-            recentActivities,
-            contentAnalytics,
-            userActivityAnalytics,
-            userGrowthAnalytics,
-            systemAnalytics,
-          } = response;
-
-          // Core metrics
-          if (metrics) {
-            setTotalUsers(metrics.totalUsers ?? 0);
-            setTotalOrgs(metrics.totalOrgs ?? 0);
-            setTotalAdmins(metrics.totalAdmins ?? 0);
-            setTotalMembers(metrics.totalMembers ?? 0);
-            setPendingPostsCount(metrics.pendingPosts ?? 0);
-            setPublishedPostsCount(metrics.publishedPosts ?? 0);
-          }
-
-          if (Array.isArray(recentActivities)) {
-            const newestActivities = [...recentActivities]
-              .sort((a: any, b: any) => {
-                const aTime = a?.timestamp ? new Date(a.timestamp).getTime() : 0;
-                const bTime = b?.timestamp ? new Date(b.timestamp).getTime() : 0;
-                return bTime - aTime;
-              })
-              .slice(0, 5);
-
-            setActivities(
-              newestActivities.map((act: any) => ({
-                title: act.action,
-                actor: `${act.userName} (${act.role})`,
-                time: act.timestamp,
-                state:
-                  act.role === "Admin" || act.role === "System"
-                    ? "success"
-                    : "warning",
-                stateLabel:
-                  act.role === "Admin" || act.role === "System"
-                    ? "System"
-                    : "Activity",
-              })),
-            );
-          }
-
-          // Content analytics
-          if (contentAnalytics) {
-            if (Array.isArray(contentAnalytics.categoryBreakdown)) {
-              setCategoryBreakdown(contentAnalytics.categoryBreakdown);
-            }
-            if (Array.isArray(contentAnalytics.statusBreakdown)) {
-              setStatusBreakdown(contentAnalytics.statusBreakdown);
-            }
-            if (contentAnalytics.periodTrends) {
-              setContentTrendsData(contentAnalytics.periodTrends);
-            }
-          }
-
-          // User activity analytics
-          if (userActivityAnalytics) {
-            setActiveSessions(userActivityAnalytics.activeSessions ?? 0);
-            setTotalSessions(userActivityAnalytics.totalSessions ?? 0);
-            if (userActivityAnalytics.heatMapData) {
-              setHeatMapData(userActivityAnalytics.heatMapData);
-            }
-            if (Array.isArray(userActivityAnalytics.topActiveUsers)) {
-              setTopActiveUsers(userActivityAnalytics.topActiveUsers);
-            }
-            setTotalActivitiesLast7Days(
-              userActivityAnalytics.totalActivitiesLast7Days ?? 0,
-            );
-          }
-
-          // User growth analytics
-          if (userGrowthAnalytics) {
-            if (Array.isArray(userGrowthAnalytics.roleDistribution)) {
-              setRoleDistribution(userGrowthAnalytics.roleDistribution);
-            }
-            if (userGrowthAnalytics.membershipStats) {
-              setMembershipStats(userGrowthAnalytics.membershipStats);
-            }
-            setNewUsersLast30Days(
-              userGrowthAnalytics.totalNewUsersLast30Days ?? 0,
-            );
-            if (userGrowthAnalytics.periodTrends) {
-              setUserGrowthData(userGrowthAnalytics.periodTrends);
-            }
-          }
-
-          // System & Security
-          if (systemAnalytics) {
-            setSecurityScore(systemAnalytics.securityScore ?? 95);
-            setFailedLogins(systemAnalytics.failedLoginsLast7Days ?? 0);
-            setUniqueIPs(systemAnalytics.uniqueIPsLast7Days ?? 0);
-            if (Array.isArray(systemAnalytics.recentSecurityEvents)) {
-              setSecurityEvents(systemAnalytics.recentSecurityEvents);
-            }
-          }
-        }
-      } catch (err) {
-        console.error("Failed to load live dashboard statistics", err);
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    fetchDashboardMetrics();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  /* ── Derived Metric Cards ────────────────────────────────────────────────── */
-
-  const metrics: Metric[] = useMemo(
-    () => [
-      {
-        label: "Total Users",
-        value: totalUsers,
-        meta: `${totalMembers} members · ${totalOrgs} orgs · ${totalAdmins} admins`,
-        tone: "blue" as const,
-        icon: Users,
-      },
-      {
-        label: "Organizations",
-        value: totalOrgs,
-        meta: "Verified institutional accounts",
-        tone: "green" as const,
-        icon: Building2,
-      },
-      {
-        label: "Pending Posts",
-        value: pendingPostsCount,
-        meta: "Awaiting moderation review",
-        tone: "gold" as const,
-        icon: FileClock,
-      },
-      {
-        label: "Published Content",
-        value: publishedPostsCount,
-        meta: "Live posts, journals, and updates",
-        tone: "red" as const,
-        icon: Newspaper,
-      },
-      {
-        label: "Active Sessions",
-        value: activeSessions,
-        meta: `${totalSessions} total user logins / sessions`,
-        tone: "cyan" as const,
-        icon: Wifi,
-      },
-      {
-        label: "Security Score",
-        value: securityScore,
-        meta:
-          securityScore >= 85
-            ? "Platform security is excellent"
-            : securityScore >= 70
-              ? "Platform security is good"
-              : "Security needs attention",
-        tone: "violet" as const,
-        icon: Shield,
-      },
-    ],
-    [
-      totalUsers,
-      totalOrgs,
-      totalAdmins,
-      totalMembers,
-      pendingPostsCount,
-      publishedPostsCount,
-      activeSessions,
-      totalSessions,
-      securityScore,
-    ],
+  return (
+    <section className={styles.panel}>
+      <h2>Application status</h2>
+      <p>All time, excluding drafts</p>
+      <div className={styles.applicationBody}>
+        <div className={styles.ring} style={{
+          background: slices.length ? `conic-gradient(${slices.join(", ")})` : "var(--line)",
+        }}>
+          <div><b data-large={stats.total >= 10000}>{format(stats.total)}</b>Total</div>
+        </div>
+        <dl className={styles.legend}>
+          {segments.map(({ label, count, color }) => (
+            <div key={label}>
+              <dt><i style={{ backgroundColor: color }} />{label}</dt>
+              <dd>{format(count)}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
   );
+}
 
-  const periodHint = useMemo(() => {
-    switch (periodFilter) {
-      case "day":
-        return "Daily";
-      case "year":
-        return "Yearly";
-      case "month":
-      default:
-        return "Monthly";
-    }
-  }, [periodFilter]);
-
-  /* ── Filtered Chart Data (Real Multi-Period Trends) ───────────────────────── */
-
-  const filteredContentTrend: ContentPoint[] = useMemo(() => {
-    if (periodFilter === "day") {
-      if (contentTrendsData.daily.length > 0) {
-        return contentTrendsData.daily.map((d) => ({
-          month: d.day,
-          posts: d.count,
-        }));
-      }
-    } else if (periodFilter === "year") {
-      if (contentTrendsData.yearly.length > 0) {
-        return contentTrendsData.yearly.map((y) => ({
-          month: y.year,
-          posts: y.count,
-        }));
-      }
-    } else {
-      if (contentTrendsData.monthly.length > 0) {
-        return contentTrendsData.monthly.map((m) => ({
-          month: m.month,
-          posts: m.count,
-        }));
-      }
-    }
-    return [];
-  }, [contentTrendsData, periodFilter]);
-
-  const filteredUserGrowth: UserPoint[] = useMemo(() => {
-    if (periodFilter === "day") {
-      if (userGrowthData.daily.length > 0) {
-        return userGrowthData.daily.map((d) => ({
-          month: d.day,
-          users: d.count,
-        }));
-      }
-    } else if (periodFilter === "year") {
-      if (userGrowthData.yearly.length > 0) {
-        return userGrowthData.yearly.map((y) => ({
-          month: y.year,
-          users: y.count,
-        }));
-      }
-    } else {
-      if (userGrowthData.monthly.length > 0) {
-        return userGrowthData.monthly.map((m) => ({
-          month: m.month,
-          users: m.count,
-        }));
-      }
-    }
-    return [];
-  }, [userGrowthData, periodFilter]);
-
-  const contentMax = useMemo(() => {
-    if (filteredContentTrend.length === 0) return 1;
-    return filteredContentTrend.reduce(
-      (max, point) => (point.posts > max ? point.posts : max),
-      1,
-    );
-  }, [filteredContentTrend]);
-
-  /* ── Donut Segments ──────────────────────────────────────────────────────── */
-
-  const categorySegments = useMemo(
-    () =>
-      categoryBreakdown.map((c, i) => ({
-        name: c.name.charAt(0).toUpperCase() + c.name.slice(1),
-        value: c.count,
-        color: CATEGORY_COLORS[i % CATEGORY_COLORS.length],
-      })),
-    [categoryBreakdown],
+function Breakdown({ title, items }: { title: string; items: { name: string; count: number }[] }) {
+  const total = items.reduce((sum, item) => sum + item.count, 0);
+  return (
+    <section>
+      <h3>{title}</h3>
+      {!total ? <p>No records yet.</p> : (
+        <ul className={styles.breakdown}>
+          {items.map(({ name, count }) => (
+            <li key={name}>
+              <span>{capitalize(name)}</span>
+              <b>{format(count)}</b>
+              <div aria-hidden className={styles.track}><span style={{width: count / total * 100 + "%"}} /></div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
+}
 
-  const statusSegments = useMemo(
-    () =>
-      statusBreakdown.map((s) => ({
-        name: s.name.charAt(0).toUpperCase() + s.name.slice(1),
-        value: s.count,
-        color: STATUS_COLORS[s.name] || "#64748b",
-      })),
-    [statusBreakdown],
-  );
-
-  const roleSegments = useMemo(
-    () =>
-      roleDistribution.map((r) => ({
-        name: r.role.charAt(0).toUpperCase() + r.role.slice(1),
-        value: r.count,
-        color: ROLE_COLORS[r.role] || "#64748b",
-      })),
-    [roleDistribution],
-  );
-
-  /* ── Loading state ───────────────────────────────────────────────────────── */
-
-  if (isLoading) {
-    return (
-      <AdminSidebarLayout
-        pageClassName="admin-dashboard"
-        mainClassName="admin-main"
-        title="Dashboard Overview"
-        subtitle="View platform metrics, monitor activity, and track approval workflow status in one place."
-      >
-        <AdminTypewriterLoader label="Loading Dashboard Overview..." />
-      </AdminSidebarLayout>
-    );
-  }
+function Overview({ data }: { data: DashboardMetricsResponse }) {
+  const [period, setPeriod] = useState<PeriodFilter>("month");
+  const { metrics, recentActivities, contentAnalytics: content, userGrowthAnalytics: growth,
+    userActivityAnalytics: activity, systemAnalytics: system } = data;
+  const apps = growth.membershipStats;
+  const pending = apps ? apps.pending + metrics.pendingPosts : null;
+  const totals = [
+    { label: "Registered users", value: metrics.totalUsers, icon: Users },
+    { label: "Organizations", value: metrics.totalOrgs, icon: Building2 },
+    { label: "Published posts", value: metrics.publishedPosts, icon: Newspaper },
+    { label: "Active users", scope: "30 min", value: activity.activeSessions, icon: Activity },
+    { label: "Security score", value: system.securityScore, icon: ShieldCheck, suffix: " / 100" },
+  ];
+  const roles = growth.roleDistribution.map(({ role, count }) => ({ name: role, count }));
+  const otherRoles = metrics.totalUsers - roles.reduce((sum, role) => sum + role.count, 0);
+  if (otherRoles > 0) roles.push({ name: "Other roles", count: otherRoles });
+  const periodHint = "Last " + periods[period];
 
   return (
-    <AdminSidebarLayout
-      pageClassName="admin-dashboard"
-      mainClassName="admin-main"
-      title="Dashboard Overview"
-      subtitle="View platform metrics, monitor activity, and track approval workflow status in one place."
-    >
-      <section className="admin-shell admin-shell--main">
-        {/* ═══════════════════════════════════════════════════════════════════
-            Section 1 — Hero Metric Cards (6 cards)
-            ═══════════════════════════════════════════════════════════════════ */}
-        <section className="admin-hero-metrics admin-summary-grid--6">
-          {metrics.map((metric) => (
-            <article
-              key={metric.label}
-              className={`admin-hero-card admin-hero-card--${metric.tone} admin-hero-card--animated`}
-            >
-              <div className="admin-hero-card__top">
-                <div className="admin-hero-card__icon" aria-hidden="true">
-                  <metric.icon size={16} strokeWidth={2} />
-                </div>
-                <p className="admin-hero-card__title">{metric.label}</p>
-              </div>
-              <p className="admin-hero-card__value">
-                {metric.value.toLocaleString()}
-                {metric.label === "Security Score" && (
-                  <span className="admin-hero-card__unit">/ 100</span>
-                )}
-              </p>
-              <p className="admin-hero-card__meta">{metric.meta}</p>
-            </article>
-          ))}
-        </section>
-
-        {/* ═══════════════════════════════════════════════════════════════════
-            Section 2 — Content Publishing Analytics
-            ═══════════════════════════════════════════════════════════════════ */}
-        <AnalyticsSection
-          title="Content Publishing Analytics"
-          subtitle="Monthly trends, category breakdown, and content status overview"
-          icon={BarChart3}
-          className="analytics-section--content"
-          actions={
-            <div
-              className="analytics-period-filter"
-              role="tablist"
-              aria-label="Analytics period filter"
-            >
-              {periodOptions.map((option) => {
-                const isActive = option === periodFilter;
-                return (
-                  <button
-                    key={option}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    className={`analytics-period-filter__button${
-                      isActive
-                        ? " analytics-period-filter__button--active"
-                        : ""
-                    }`}
-                    onClick={() => setPeriodFilter(option)}
-                  >
-                    {option.charAt(0).toUpperCase() + option.slice(1)}
-                  </button>
-                );
-              })}
-            </div>
-          }
-        >
-          <div className="analytics-content-grid">
-            {/* Bar chart — Content Trends */}
-            <div className="analytics-block analytics-block--chart">
-              <div className="admin-panel__head">
-                <div className="admin-panel__head-left">
-                  <span className="panel-icon" aria-hidden="true">
-                    <TrendingUp size={16} />
-                  </span>
-                  <h3 className="admin-panel__title">Publishing Trend</h3>
-                </div>
-                <p className="admin-panel__hint">
-                  {periodHint} submissions
-                </p>
-              </div>
-              <div className="trend-chart">
-                <div className="trend-bars">
-                  {filteredContentTrend.length === 0 ? (
-                    <div className="analytics-empty-state" style={{ width: "100%", padding: "20px 0" }}>
-                      <p>No trend data available for this period</p>
-                    </div>
-                  ) : (
-                    filteredContentTrend.map((point) => {
-                      const heightPercent =
-                        point.posts === 0
-                          ? 8
-                          : Math.max(18, Math.round((point.posts / contentMax) * 100));
-                      return (
-                        <div
-                          key={point.month}
-                          className="trend-bar"
-                          data-label={point.month}
-                          style={{ height: `${heightPercent}%` }}
-                          title={`${point.posts} posts`}
-                        />
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Donut — Category Breakdown */}
-            <div className="analytics-block analytics-block--donut">
-              {categorySegments.length > 0 ? (
-                <DonutChart
-                  segments={categorySegments}
-                  title="By Category"
-                  centerValue={categorySegments.reduce(
-                    (s, c) => s + c.value,
-                    0,
-                  )}
-                  centerLabel="Total"
-                  size={160}
-                  strokeWidth={24}
-                />
-              ) : (
-                <div className="analytics-empty-state">
-                  <Newspaper size={32} />
-                  <p>No category data yet</p>
-                </div>
-              )}
-            </div>
-
-            {/* Mini Bar — Status Breakdown */}
-            <div className="analytics-block analytics-block--status">
-              {statusSegments.length > 0 ? (
-                <MiniBarChart
-                  items={statusSegments.map((s) => ({
-                    label: s.name,
-                    value: s.value,
-                    color: s.color,
-                  }))}
-                  title="Content Status"
-                />
-              ) : (
-                <div className="analytics-empty-state">
-                  <FileClock size={32} />
-                  <p>No status data yet</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </AnalyticsSection>
-
-        {/* ═══════════════════════════════════════════════════════════════════
-            Section 3 — User Analytics (Growth + Activity)
-            ═══════════════════════════════════════════════════════════════════ */}
-        <AnalyticsSection
-          title="User Analytics"
-          subtitle="Growth trends, active users, and activity patterns"
-          icon={Users}
-          className="analytics-section--users"
-        >
-          <div className="analytics-user-grid">
-            {/* User Growth Chart */}
-            <div className="analytics-block analytics-block--growth">
-              <ChartCard
-                title="User Growth"
-                hint={`${periodHint} new accounts`}
-                data={filteredUserGrowth.map((p) => ({
-                  label: p.month,
-                  value: p.users,
-                }))}
-                color="#1E538E"
-              />
-            </div>
-
-            {/* Activity Heat Map */}
-            <div className="analytics-block analytics-block--heatmap">
-              <div className="admin-panel__head">
-                <div className="admin-panel__head-left">
-                  <span className="panel-icon panel-icon--cyan" aria-hidden="true">
-                    <Activity size={16} />
-                  </span>
-                  <h3 className="admin-panel__title">
-                    Activity Patterns{" "}
-                    <span className="admin-panel__badge">7 days</span>
-                  </h3>
-                </div>
-                <p className="admin-panel__hint">
-                  {totalActivitiesLast7Days.toLocaleString()} total activities
-                </p>
-              </div>
-              <ActivityHeatMap data={heatMapData} />
-            </div>
-
-            {/* Role Distribution Donut */}
-            <div className="analytics-block analytics-block--roles">
-              {roleSegments.length > 0 ? (
-                <DonutChart
-                  segments={roleSegments}
-                  title="User Roles"
-                  centerValue={totalUsers}
-                  centerLabel="Users"
-                  size={150}
-                  strokeWidth={22}
-                />
-              ) : (
-                <div className="analytics-empty-state">
-                  <Users size={32} />
-                  <p>No role data yet</p>
-                </div>
-              )}
-            </div>
-
-            {/* Top Active Users */}
-            <div className="analytics-block analytics-block--top-users">
-              <div className="admin-panel__head">
-                <div className="admin-panel__head-left">
-                  <span className="panel-icon panel-icon--emerald" aria-hidden="true">
-                    <UserCheck size={16} />
-                  </span>
-                  <h3 className="admin-panel__title">Most Active Users</h3>
-                </div>
-                <p className="admin-panel__hint">Last 30 days</p>
-              </div>
-              <div className="top-users-list">
-                {topActiveUsers.length === 0 ? (
-                  <p className="analytics-empty-text">
-                    No user activity recorded yet.
-                  </p>
-                ) : (
-                  topActiveUsers.map((user, i) => (
-                    <div key={user.userId} className="top-user-row">
-                      <span className="top-user-rank">#{i + 1}</span>
-                      <div className="top-user-info">
-                        <span className="top-user-name">{user.name}</span>
-                        <span className="top-user-role">
-                          {user.role.charAt(0).toUpperCase() +
-                            user.role.slice(1)}
-                        </span>
-                      </div>
-                      <span className="top-user-count">
-                        {user.activityCount}
-                        <small> actions</small>
-                      </span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* Quick Stats */}
-            <div className="analytics-block analytics-block--quick-stats">
-              <h4 className="quick-stats-title">Quick Stats</h4>
-              <div className="quick-stats-grid">
-                <div className="quick-stat">
-                  <span className="quick-stat__value">
-                    {newUsersLast30Days}
-                  </span>
-                  <span className="quick-stat__label">New Users (30d)</span>
-                </div>
-                <div className="quick-stat">
-                  <span className="quick-stat__value">
-                    {membershipStats.total}
-                  </span>
-                  <span className="quick-stat__label">
-                    Membership Apps
-                  </span>
-                </div>
-                <div className="quick-stat">
-                  <span className="quick-stat__value">
-                    {membershipStats.pending}
-                  </span>
-                  <span className="quick-stat__label">Pending Apps</span>
-                </div>
-                <div className="quick-stat">
-                  <span className="quick-stat__value">
-                    {membershipStats.approved}
-                  </span>
-                  <span className="quick-stat__label">Approved Apps</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </AnalyticsSection>
-
-        {/* ═══════════════════════════════════════════════════════════════════
-            Section 4 — System & Security Analytics
-            ═══════════════════════════════════════════════════════════════════ */}
-        <AnalyticsSection
-          title="System & Security"
-          subtitle="Monitor platform health, session activity, and security posture"
-          icon={Shield}
-          className="analytics-section--security"
-        >
-          <div className="analytics-security-grid">
-            {/* Security Gauge */}
-            <div className="analytics-block analytics-block--gauge">
-              <SecurityGauge score={securityScore} size={170} />
-            </div>
-
-            {/* Security Stats */}
-            <div className="analytics-block analytics-block--sec-stats">
-              <h4 className="mini-bar-chart__title">Security Overview</h4>
-              <div className="security-stats-grid">
-                <div className="security-stat">
-                  <div className="security-stat__icon security-stat__icon--green">
-                    <Wifi size={18} />
-                  </div>
-                  <div className="security-stat__info">
-                    <span className="security-stat__value">
-                      {activeSessions}
-                    </span>
-                    <span className="security-stat__label">
-                      Active Sessions
-                    </span>
-                  </div>
-                </div>
-                <div className="security-stat">
-                  <div className="security-stat__icon security-stat__icon--amber">
-                    <AlertTriangle size={18} />
-                  </div>
-                  <div className="security-stat__info">
-                    <span className="security-stat__value">
-                      {failedLogins}
-                    </span>
-                    <span className="security-stat__label">
-                      Failed Logins (7d)
-                    </span>
-                  </div>
-                </div>
-                <div className="security-stat">
-                  <div className="security-stat__icon security-stat__icon--blue">
-                    <Globe size={18} />
-                  </div>
-                  <div className="security-stat__info">
-                    <span className="security-stat__value">{uniqueIPs}</span>
-                    <span className="security-stat__label">
-                      Unique IPs (7d)
-                    </span>
-                  </div>
-                </div>
-                <div className="security-stat">
-                  <div className="security-stat__icon security-stat__icon--violet">
-                    <Shield size={18} />
-                  </div>
-                  <div className="security-stat__info">
-                    <span className="security-stat__value">
-                      {totalSessions}
-                    </span>
-                    <span className="security-stat__label">
-                      Total Sessions
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Security Events Feed */}
-            <div className="analytics-block analytics-block--events">
-              <div className="admin-panel__head">
-                <div className="admin-panel__head-left">
-                  <span className="panel-icon panel-icon--rose" aria-hidden="true">
-                    <AlertTriangle size={16} />
-                  </span>
-                  <h3 className="admin-panel__title">Security Events</h3>
-                </div>
-                <p className="admin-panel__hint">Last 7 days</p>
-              </div>
-              <div className="security-events-list">
-                {securityEvents.length === 0 ? (
-                  <div className="security-events-empty">
-                    <Shield size={28} />
-                    <p>No security incidents detected</p>
-                    <span>All systems operating normally</span>
-                  </div>
-                ) : (
-                  securityEvents.map((evt) => (
-                    <div key={evt.id} className="security-event-row">
-                      <div className="security-event-row__icon">
-                        <AlertTriangle size={14} />
-                      </div>
-                      <div className="security-event-row__info">
-                        <span className="security-event-row__action">
-                          {evt.action}
-                        </span>
-                        <span className="security-event-row__meta">
-                          {evt.user} · {evt.ip} · {evt.time}
-                        </span>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-        </AnalyticsSection>
-
-        {/* ═══════════════════════════════════════════════════════════════════
-            Section 5 — Recent Activity Feed
-            ═══════════════════════════════════════════════════════════════════ */}
-        <AnalyticsSection
-          title="Recent Activity"
-          subtitle="Registrations, submissions, and system events"
-          icon={FileClock}
-          className="analytics-section--activity"
-        >
-          <div className="activity-feed">
-            {activities.length === 0 ? (
-              <p className="analytics-empty-text">No recent activity logged.</p>
-            ) : (
-              activities.map((activity, index) => (
-                <article key={index} className="activity-item">
-                  <div className="activity-item__main">
-                    <p className="activity-item__title">{activity.title}</p>
-                    <p className="activity-item__actor">{activity.actor}</p>
-                  </div>
-                  <div className="activity-item__right">
-                    <span
-                      className={`activity-pill activity-pill--${activity.state}`}
-                    >
-                      {activity.stateLabel}
-                    </span>
-                    <span className="activity-item__time">{activity.time}</span>
-                  </div>
-                </article>
-              ))
+    <>
+      <div className={styles.grid}>
+        <section className={styles.queue}>
+          <div className={styles.heading}>
+            <h2>Review queue</h2>
+            {pending !== null && (
+              <span className={styles.pending} data-empty={pending === 0}>
+                {pending ? `${format(pending)} pending` : "All caught up"}
+              </span>
             )}
           </div>
-        </AnalyticsSection>
+          <QueueLink title="Membership applications" description="Submitted or under review"
+            count={apps?.pending} icon={ClipboardList} href="/admin-dashboard/membership-applications" />
+          <QueueLink title="Approve posts" description="Awaiting approval"
+            count={metrics.pendingPosts} icon={FileText} href="/admin-dashboard/approve-post" />
+        </section>
+
+        <Applications stats={apps} />
+
+        <section className={styles.panel}>
+          <div className={styles.heading}>
+            <h2>Recent activity</h2>
+            <Link className={styles.link} href="/admin-dashboard/recent-activity">View all <ArrowRight size={16} aria-hidden /></Link>
+          </div>
+          {!recentActivities?.length ? <p>No activity recorded yet.</p> : (
+            <ol className={styles.feed}>
+              {recentActivities.slice(0, 5).map(event => (
+                <li key={event.id}>
+                  <span className={styles.avatar} aria-hidden>{Array.from(event.userName.trim())[0]?.toUpperCase() || "?"}</span>
+                  <div>
+                    <strong>{event.action}</strong>
+                    <span>{event.userName} · {event.role}</span>
+                  </div>
+                  <time dateTime={event.rawDate ?? undefined} title={eventTimestamp(event.rawDate)}>
+                    {adminDate(event.rawDate, true)}
+                  </time>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+
+        <section className={styles.panel}>
+          <h2>Platform totals</h2>
+          <dl className={styles.totals}>
+            {totals.map(({ label, icon: Icon, value, scope, suffix }) => (
+              <div key={label}>
+                <dt><Icon size={18} aria-hidden />{label}{scope && <small>{scope}</small>}</dt>
+                <dd>{format(value)}{suffix && <small>{suffix}</small>}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className={styles.shortcuts}>
+            <Link className={styles.link} href="/admin-dashboard/manage-users">Manage users <ArrowRight size={16} aria-hidden /></Link>
+            <Link className={styles.link} href="/admin-dashboard/audit-log">Post directory <ArrowRight size={16} aria-hidden /></Link>
+          </div>
+        </section>
+      </div>
+
+      <section className={styles.group}>
+        <div className={styles.heading}>
+          <h2>Growth trends</h2>
+          <div className={styles.period} role="group" aria-label="Period for both charts">
+            {(Object.keys(periods) as PeriodFilter[]).map(key => (
+              <button key={key} type="button" aria-pressed={period === key} onClick={() => setPeriod(key)}>{periods[key]}</button>
+            ))}
+          </div>
+        </div>
+        <div className={styles.pair}>
+          <div className={styles.panel}>
+            <ChartCard title="Post creation" unit="posts created (all statuses)" period={periodHint}
+              data={points(content.periodTrends, period)} bars />
+          </div>
+          <div className={styles.panel}>
+            <ChartCard title="User growth" unit="new accounts" period={periodHint} data={points(growth.periodTrends, period)} />
+          </div>
+        </div>
+        <div className={styles.panel}>
+          <h2>Posts and accounts</h2>
+          <p>All time · {format(growth.totalNewUsersLast30Days)} new {growth.totalNewUsersLast30Days === 1 ? "account" : "accounts"} in the last 30 days</p>
+          <div className={styles.distributions}>
+            <Breakdown title="Post status" items={content.statusBreakdown.map(item => ({ ...item, name: getPostStatusLabel(item.name) }))} />
+            <Breakdown title="Post categories" items={content.categoryBreakdown} />
+            <Breakdown title="User roles" items={roles} />
+          </div>
+        </div>
       </section>
+
+      <section className={styles.group}>
+        <h2>Activity and security</h2>
+        <section className={styles.panel}>
+          <ActivityHeatMap data={activity.heatMapData} days={growth.periodTrends.daily.map(row => row.day)}
+            total={activity.totalActivitiesLast7Days} />
+        </section>
+        <div className={styles.pair}>
+          <section className={styles.panel}>
+            <h3>Most active users</h3>
+            <p>Actions in the last 30 days</p>
+            <ol className={styles.list}>
+              {activity.topActiveUsers.map(user => (
+                <li key={user.userId}>
+                  <div><strong>{user.name}</strong><span>{capitalize(user.role)}</span></div>
+                  <b>{format(user.activityCount)}</b>
+                </li>
+              ))}
+            </ol>
+            {!activity.topActiveUsers.length && <p>No activity recorded in this period.</p>}
+          </section>
+          <section className={styles.panel}>
+            <h3>Sign-ins and access</h3>
+            <p>Active users recorded activity in the last 30 minutes. Open sessions aren’t tracked.</p>
+            <dl className={styles.access}>
+              <div><dt>Successful logins · All time</dt><dd>{format(activity.totalSessions)}</dd></div>
+              <div><dt>Recorded failed logins · 7 days</dt><dd>{format(system.failedLoginsLast7Days)}</dd></div>
+              <div><dt>Unique IPs · 7 days</dt><dd>{format(system.uniqueIPsLast7Days)}</dd></div>
+              <div><dt>Security score</dt><dd>{system.securityScore} / 100</dd></div>
+            </dl>
+            <details className={styles.explanation}>
+              <summary>How the score works</summary>
+              <p>Start at 95. Each recorded failed login in the last 7 days costs 3 points, capped at 15.
+                For 11–20 failures the deduction is 20, and above 20 it is 30.</p>
+              <p>Each deactivated account costs 2 points, capped at 10. The current calculation includes {format(system.deactivatedUsers)}.
+                The minimum score is 50.
+                Only logged events count. Some failed attempts may be missing.</p>
+            </details>
+          </section>
+        </div>
+        <section className={styles.panel}>
+          <div className={styles.heading}><h3>Security events</h3><span>Last 7 days</span></div>
+          {!system.recentSecurityEvents.length ? <p>No matching events recorded.</p> : (
+            <ul className={styles.list}>
+              {system.recentSecurityEvents.map(event => (
+                <li key={event.id}>
+                  <div><strong>{event.action}</strong><span>{event.user} · {event.ip}</span></div>
+                  <span>{event.time}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </section>
+    </>
+  );
+}
+
+export default function AdminDashboardPage() {
+  const [snapshot, setSnapshot] = useState<{ data: DashboardMetricsResponse; updated: string } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+
+  useEffect(() => {
+    let active = true;
+    api.get<DashboardMetricsResponse>("/admin/metrics").then(data => {
+      if (!active) return;
+      if (!data?.success || !data.metrics || !data.systemAnalytics || !data.userActivityAnalytics ||
+        !data.userGrowthAnalytics || !data.contentAnalytics) {
+        throw new Error("Incomplete dashboard data");
+      }
+      setSnapshot({ data, updated: data.userGrowthAnalytics.membershipStats?.refreshedAt ?? new Date().toISOString() });
+      setState("ready");
+    }).catch(() => { if (active) setState("failed"); });
+    return () => { active = false; };
+  }, [attempt]);
+
+  function refresh() {
+    setState("loading");
+    setAttempt(current => current + 1);
+  }
+
+  const actions = useMemo(() => (
+    <div className={styles.actions}>
+      <button type="button" aria-label="Refresh dashboard" title="Refresh dashboard"
+        onClick={refresh} disabled={state === "loading"}>
+        <RefreshCw size={17} aria-hidden /><span>Refresh</span>
+      </button>
+      <Link href="/admin-dashboard/create-new-post"><Plus size={19} aria-hidden />Create post</Link>
+    </div>
+  ), [state]);
+
+  return (
+    <AdminSidebarLayout pageClassName="admin-dashboard" mainClassName={`admin-main overview-main ${styles.main}`}
+      title="Dashboard overview" headerActions={actions}
+      subtitle={snapshot ? `Updated ${adminDate(snapshot.updated, true)}` : "PAGE National administration"}>
+      {state === "loading" && !snapshot ? (
+        <AdminTypewriterLoader label="Loading dashboard overview..." />
+      ) : (
+        <div className={styles.overview}>
+          {state === "failed" && (
+            <div className={styles.error} role="alert">
+              <p>{snapshot ? "Refresh failed. Showing the last available data." : "Couldn’t load dashboard statistics."}</p>
+              <button type="button" onClick={refresh}>Try again</button>
+            </div>
+          )}
+          <span role="status" className="sr-only">
+            {snapshot && (state === "loading" ? "Refreshing dashboard…" : state === "ready" ? "Dashboard updated" : "")}
+          </span>
+          {snapshot && <Overview data={snapshot.data} />}
+        </div>
+      )}
     </AdminSidebarLayout>
   );
 }

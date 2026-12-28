@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsIn, IsOptional } from 'class-validator';
+import { IsString, IsIn, IsOptional } from 'class-validator';
 
 export class CreateAttachmentDto {
   @IsString()

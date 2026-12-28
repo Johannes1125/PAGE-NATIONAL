@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Save, Globe, Upload, Trash, Eye, Plus, Archive } from "lucide-react";
+import { ArrowLeft, Globe, Upload, Eye, Plus, Archive } from "lucide-react";
 import AdminSidebarLayout from "../../components/AdminSidebarLayout";
-import { api, PaginatedResponse, PaginationMeta } from "../../../lib/api-client";
-import Pagination from "../components/Pagination";
+import AdminTypewriterLoader from "../../../lib/admin-loader/AdminTypewriterLoader";
+import { api } from "../../../lib/api-client";
 import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
 import "../about-page.css";
@@ -29,6 +30,9 @@ type Section = {
   updated_at: string;
 };
 
+type LogoSymbol = { element: string; meaning: string };
+type LogoColor = { color_name: string; hex: string; significance: string };
+
 export default function LogoDescriptionManagement() {
   const router = useRouter();
 
@@ -43,8 +47,8 @@ export default function LogoDescriptionManagement() {
   const [designPhilosophy, setDesignPhilosophy] = useState("");
 
   // Dynamic Elements state
-  const [symbolBreakdown, setSymbolBreakdown] = useState<any[]>([]);
-  const [colorPalette, setColorPalette] = useState<any[]>([]);
+  const [symbolBreakdown, setSymbolBreakdown] = useState<LogoSymbol[]>([]);
+  const [colorPalette, setColorPalette] = useState<LogoColor[]>([]);
 
   // Symbol Modal handlers state
   const [isSymbolFormOpen, setIsSymbolFormOpen] = useState(false);
@@ -67,8 +71,8 @@ export default function LogoDescriptionManagement() {
     if (!section) return false;
     let initialDescription = "";
     let initialPhilosophy = "";
-    let initialSymbols: any[] = [];
-    let initialColors: any[] = [];
+    let initialSymbols: LogoSymbol[] = [];
+    let initialColors: LogoColor[] = [];
 
     try {
       const parsed = JSON.parse(section.content);
@@ -81,7 +85,7 @@ export default function LogoDescriptionManagement() {
         initialDescription = section.content || "";
         initialPhilosophy = "";
       }
-    } catch (e) {
+    } catch {
       initialDescription = section.content || "";
       initialPhilosophy = "";
     }
@@ -110,7 +114,7 @@ export default function LogoDescriptionManagement() {
         window.location.href = "/admin-login";
         return;
       }
-    } catch (e) {
+    } catch {
       window.location.href = "/admin-login";
       return;
     }
@@ -140,7 +144,7 @@ export default function LogoDescriptionManagement() {
               setSymbolBreakdown([]);
               setColorPalette([]);
             }
-          } catch (e) {
+          } catch {
             setDescription(secRes.data.content);
             setDesignPhilosophy("");
             setSymbolBreakdown([]);
@@ -342,9 +346,7 @@ export default function LogoDescriptionManagement() {
         eyebrow="Content Manager"
         seniorFriendlyHeader={true}
       >
-        <div style={{ display: "flex", justifyContent: "center", padding: "80px" }}>
-          <Loader2 className="animate-spin" size={32} />
-        </div>
+        <AdminTypewriterLoader label="Loading logo and description..." />
       </AdminSidebarLayout>
     );
   }
@@ -478,7 +480,7 @@ export default function LogoDescriptionManagement() {
                 ))}
                 {symbolBreakdown.length === 0 && (
                   <p style={{ fontSize: "14px", color: "var(--r-text-muted)", margin: 0, textAlign: "center", padding: "16px 0" }}>
-                    No symbol breakdown items configured. Click 'Add Symbol' to register one.
+                    No symbol breakdown items configured. Click &apos;Add Symbol&apos; to register one.
                   </p>
                 )}
               </div>
@@ -550,7 +552,7 @@ export default function LogoDescriptionManagement() {
                 ))}
                 {colorPalette.length === 0 && (
                   <p style={{ fontSize: "14px", color: "var(--r-text-muted)", margin: 0, textAlign: "center", padding: "16px 0" }}>
-                    No color palette items configured. Click 'Add Color' to register one.
+                    No color palette items configured. Click &apos;Add Color&apos; to register one.
                   </p>
                 )}
               </div>
@@ -577,7 +579,7 @@ export default function LogoDescriptionManagement() {
                   overflow: "hidden",
                 }}
               >
-                <img
+                <Image width={150} height={150} unoptimized
                   src={latestLogoUrl}
                   alt="Official PAGE Logo"
                   style={{

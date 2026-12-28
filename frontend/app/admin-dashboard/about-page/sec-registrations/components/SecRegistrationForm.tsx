@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import ImageUpload from "./ImageUpload";
 import { Loader2, Save, FileCheck } from "lucide-react";
 
-interface SecRegistrationFormValues {
+export interface SecRegistrationFormValues {
   imageUrl?: string;
 }
 

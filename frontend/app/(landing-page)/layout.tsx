@@ -15,7 +15,7 @@ const poppins = Poppins({
 function LayoutContent({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <Navbar scrolled={false} />
+      <Navbar />
       <main className="landing-content">
         {children}
       </main>

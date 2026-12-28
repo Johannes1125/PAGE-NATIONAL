@@ -8,10 +8,11 @@ import { toast } from "react-toastify";
 import "goey-toast/styles.css";
 
 import AdminSidebarLayout from "../../../components/AdminSidebarLayout";
+import AdminTypewriterLoader from "../../../../lib/admin-loader/AdminTypewriterLoader";
 import ConventionWizard from "../../components/ConventionWizard";
 import "../../components/ConventionWizard.css";
 import type { ConventionFull } from "../../types";
-import { conventionsApi } from "../../../../lib/api-client";
+import { conventionsApi } from "../../../../lib/conventions-api";
 import "../../conventions.css";
 
 function useAdminAuth(router: ReturnType<typeof useRouter>) {
@@ -111,19 +112,7 @@ export default function EditConventionPage() {
       premiumHeader={true}
     >
       {isLoading ? (
-        <div className="wizard-auth-gate">
-          <div
-            className="wizard-spinner"
-            style={{
-              width: 40,
-              height: 40,
-              borderWidth: 4,
-              borderColor: "rgba(30,58,95,0.2)",
-              borderTopColor: "#1e3a5f",
-            }}
-          />
-          <p style={{ fontSize: 20, color: "#64748b" }}>Loading convention data…</p>
-        </div>
+        <AdminTypewriterLoader label="Loading convention..." />
       ) : error ? (
         <div className="wizard-auth-gate">
           <p style={{ fontSize: 20, color: "#dc2626" }}>{error}</p>

@@ -236,15 +236,10 @@ body {
   border: 1px solid var(--rule);
 }
 
-.ch-hero__img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
 .ch-hero__badge {
-  position: absolute;
-  top: 14px; left: 14px;
+  display: inline-block;
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
   background: var(--accent);
   color: var(--white);
   font-size: 9px;
@@ -711,6 +706,8 @@ body {
   cursor: pointer;
 }
 
+.ch-gallery-item--unavailable { cursor: default; }
+
 .ch-gallery-img {
   width: 100%;
   height: 100%;
@@ -718,7 +715,7 @@ body {
   transition: transform 0.4s var(--ease-out);
 }
 
-.ch-gallery-item:hover .ch-gallery-img {
+.ch-gallery-item:not(.ch-gallery-item--unavailable):hover .ch-gallery-img {
   transform: scale(1.06);
 }
 

@@ -19,6 +19,7 @@ import { ChaptersService } from './chapters.service';
 import { CreateChapterDto } from './dto/create-chapter.dto';
 import { UpdateChapterDto } from './dto/update-chapter.dto';
 import { ChapterStatusDto } from './dto/chapter-status.dto';
+import { OptionalTokenAuthGuard } from '../auth/optional-token-auth.guard';
 import { TokenAuthGuard } from '../auth/token-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -32,8 +33,10 @@ export class ChaptersController {
   // ── PUBLIC ENDPOINTS ───────────────────────────────────────────────────────
 
   /** GET /chapters — dashboard list with search/filter/sort/pagination */
+  @UseGuards(OptionalTokenAuthGuard)
   @Get()
   findAll(
+    @GetUser('role') role: string | undefined,
     @Query('search') search?: string,
     @Query('island_group') island_group?: string,
     @Query('region') region?: string,
@@ -42,19 +45,28 @@ export class ChaptersController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.service.findAll({ search, island_group, region, status, sort, page, limit });
+    return this.service.findAll(
+      { search, island_group, region, status, sort, page, limit },
+      role === 'admin',
+    );
   }
 
   /** GET /chapters/stats — total / luzon / visayas / mindanao counts */
+  @UseGuards(OptionalTokenAuthGuard)
   @Get('stats')
-  getStats() {
-    return this.service.getStats();
+  getStats(@GetUser('role') role: string | undefined) {
+    return this.service.getStats(role === 'admin');
   }
 
   /** GET /chapters/:id — single chapter with all relations */
+  @UseGuards(OptionalTokenAuthGuard)
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.service.findOne(id);
+  findOne(
+    @Param('id') id: string,
+    @GetUser('role') role: string | undefined,
+    @Query('status') status?: string,
+  ) {
+    return this.service.findOne(id, role === 'admin' && status !== 'published');
   }
 
   // ── ADMIN-ONLY ENDPOINTS ───────────────────────────────────────────────────
@@ -86,7 +98,7 @@ export class ChaptersController {
   @HttpCode(HttpStatus.CREATED)
   create(
     @Body() dto: CreateChapterDto,
-    @GetUser() user: any,
+    @GetUser() user: { id: bigint },
     @Req() req: Request,
   ) {
     return this.service.create(dto, user, req.ip || '127.0.0.1');
@@ -99,7 +111,7 @@ export class ChaptersController {
   updateStatus(
     @Param('id') id: string,
     @Body() dto: ChapterStatusDto,
-    @GetUser() user: any,
+    @GetUser() user: { id: bigint },
     @Req() req: Request,
   ) {
     return this.service.updateStatus(id, dto, user, req.ip || '127.0.0.1');
@@ -112,7 +124,7 @@ export class ChaptersController {
   update(
     @Param('id') id: string,
     @Body() dto: UpdateChapterDto,
-    @GetUser() user: any,
+    @GetUser() user: { id: bigint },
     @Req() req: Request,
   ) {
     return this.service.update(id, dto, user, req.ip || '127.0.0.1');
@@ -124,7 +136,7 @@ export class ChaptersController {
   @Delete(':id')
   remove(
     @Param('id') id: string,
-    @GetUser() user: any,
+    @GetUser() user: { id: bigint },
     @Req() req: Request,
   ) {
     return this.service.remove(id, user, req.ip || '127.0.0.1');

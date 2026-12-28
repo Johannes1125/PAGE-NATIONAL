@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -12,14 +13,13 @@ import {
   ChevronDown,
   X,
   Upload,
-  Camera,
   User,
-  Image as ImageIcon,
 } from "lucide-react";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
+import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
 import { api } from "../../lib/api-client";
 import { gooeyToast } from "goey-toast";
-import { NationalOfficer } from "./types";
+import type { NationalOfficer } from "./types";
 
 import "goey-toast/styles.css";
 import "./national-officers.css";
@@ -89,7 +89,7 @@ export default function NationalOfficersManagement() {
         window.location.href = "/admin-login";
         return;
       }
-    } catch (e) {
+    } catch {
       window.location.href = "/admin-login";
       return;
     }
@@ -100,7 +100,7 @@ export default function NationalOfficersManagement() {
   const fetchOfficers = async () => {
     try {
       setIsLoading(true);
-      const res = await api.get("/national-officers");
+      const res = await api.get<{ success: boolean; data: NationalOfficer[] }>("/national-officers");
       if (res.success) {
         setOfficers(res.data);
       }
@@ -128,7 +128,12 @@ export default function NationalOfficersManagement() {
     formData.append("image", file);
 
     try {
-      const res = await api.postMultipart("/national-officers/upload", formData);
+      const res = await api.postMultipart<{
+        success: boolean;
+        imageUrl?: string;
+        data?: { url?: string; imageUrl?: string };
+        message?: string;
+      }>("/national-officers/upload", formData);
       const uploadedUrl = res.imageUrl || res.data?.url || (res.data?.imageUrl);
       if (res.success && uploadedUrl) {
         setImageUrl(uploadedUrl);
@@ -136,9 +141,9 @@ export default function NationalOfficersManagement() {
       } else {
         gooeyToast.error(res.message || "Failed to upload officer photo.");
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error("Photo upload failed:", err);
-      gooeyToast.error(err.message || "Failed to upload officer photo.");
+      gooeyToast.error((err instanceof Error && err.message) || "Failed to upload officer photo.");
     } finally {
       setIsUploadingImage(false);
       e.target.value = "";
@@ -190,7 +195,7 @@ export default function NationalOfficersManagement() {
     try {
       if (editingId) {
         // Update mode
-        const res = await api.patch(`/national-officers/${editingId}`, payload);
+        const res = await api.patch<{ success: boolean }>(`/national-officers/${editingId}`, payload);
         if (res.success) {
           gooeyToast.success("Officer updated successfully.");
           resetForm();
@@ -201,7 +206,7 @@ export default function NationalOfficersManagement() {
         }
       } else {
         // Create mode
-        const res = await api.post("/national-officers", payload);
+        const res = await api.post<{ success: boolean }>("/national-officers", payload);
         if (res.success) {
           gooeyToast.success("Officer created successfully.");
           resetForm();
@@ -239,7 +244,7 @@ export default function NationalOfficersManagement() {
     setIsDeleting(true);
 
     try {
-      const res = await api.delete(`/national-officers/${deletingRecord.id}`);
+      const res = await api.delete<{ success: boolean }>(`/national-officers/${deletingRecord.id}`);
       if (res.success) {
         setOfficers((prev) => prev.filter((o) => o.id !== deletingRecord.id));
         gooeyToast.success("Officer deleted successfully.");
@@ -297,9 +302,7 @@ export default function NationalOfficersManagement() {
         eyebrow="Content Manager"
         seniorFriendlyHeader={true}
       >
-        <div style={{ display: "flex", justifyContent: "center", padding: "100px" }}>
-          <Loader2 className="animate-spin" size={48} color="var(--p-blue)" />
-        </div>
+        <AdminTypewriterLoader label="Loading national officers..." />
       </AdminSidebarLayout>
     );
   }
@@ -390,9 +393,13 @@ export default function NationalOfficersManagement() {
                         <div className="name-cell-inner">
                           <div className="avatar-circle">
                             {off.imageUrl ? (
-                              <img
+                              <Image
                                 src={off.imageUrl}
                                 alt={off.memberName}
+                                width={44}
+                                height={44}
+                                loading="eager"
+                                unoptimized
                                 className="avatar-circle-img"
                               />
                             ) : (
@@ -494,9 +501,13 @@ export default function NationalOfficersManagement() {
                 <div className="officer-photo-upload-container">
                   <div className="officer-photo-preview-wrap">
                     {imageUrl ? (
-                      <img
+                      <Image
                         src={imageUrl}
                         alt="Officer preview"
+                        width={80}
+                        height={80}
+                        loading="eager"
+                        unoptimized
                         className="officer-photo-preview-img"
                       />
                     ) : memberName ? (

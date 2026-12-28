@@ -23,7 +23,7 @@ export default function BirCertificationPage() {
   const [description, setDescription] = useState(
     "Official Tax Identification Number (TIN) registration and Certificate of Tax Exemption issued by the Bureau of Internal Revenue (BIR)."
   );
-  const [documents, setDocuments] = useState<any[]>([]);
+  const [documents, setDocuments] = useState<{ id: string; file_url: string; file_name: string }[]>([]);
   const [birRecords, setBirRecords] = useState<BirCertification[]>([]);
 
   const formatDate = (dateStr: string) => {
@@ -33,7 +33,7 @@ export default function BirCertificationPage() {
         day: "numeric",
         year: "numeric",
       });
-    } catch (e) {
+    } catch {
       return dateStr;
     }
   };
@@ -47,15 +47,15 @@ export default function BirCertificationPage() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const birRes = await api.get<any>("/public/about-page/sections/bir_certification");
+        const birRes = await api.get("/public/about-page/sections/bir_certification");
         if (birRes.success && birRes.data) {
           setDescription(birRes.data.content);
         }
-        const docRes = await api.get<any>("/public/about-page/documents/bir_certification");
+        const docRes = await api.get<{ success: boolean; data: typeof documents }>("/public/about-page/documents/bir_certification");
         if (docRes.success && docRes.data) {
           setDocuments(docRes.data);
         }
-        const recordsRes = await api.get<any>("/bir-certifications");
+        const recordsRes = await api.get<{ success: boolean; data: BirCertification[] }>("/bir-certifications");
         if (recordsRes.success && recordsRes.data) {
           setBirRecords(recordsRes.data);
         }
@@ -229,6 +229,11 @@ export default function BirCertificationPage() {
                 <div style={{ width: "100%", textAlign: "left", marginTop: "8px" }}>
                   <h4 style={{ color: "#081734", fontSize: "15px", fontWeight: 700, marginBottom: "12px" }}>Uploaded Certificates</h4>
                   <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                    {documents.map(doc => (
+                      <a key={doc.id} href={doc.file_url} target="_blank" rel="noopener noreferrer">
+                        <FileText size={18} /> {doc.file_name}
+                      </a>
+                    ))}
                     {birRecords.filter(r => r.imageUrl).map((record) => (
                       <a
                         key={`db-${record.id}`}

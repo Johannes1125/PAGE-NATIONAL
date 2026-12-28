@@ -1,7 +1,7 @@
 import { api } from './api-client';
-import { ApplicationFormState, MembershipApplication } from './membership-types';
+import type { MembershipApplication, MembershipApplicationDocument } from './membership-types';
 
-export interface MembershipApiResponse<T = any> {
+export interface MembershipApiResponse<T> {
   success: boolean;
   data?: T;
   message?: string;
@@ -27,7 +27,7 @@ export async function createMembershipDraft(membershipType: string): Promise<Mem
 export async function saveMembershipStep(
   id: string,
   stepName: string,
-  data: Record<string, any>,
+  data: Record<string, unknown>,
   currentStep?: number
 ): Promise<MembershipApplication> {
   const res = await api.patch<MembershipApiResponse<MembershipApplication>>(
@@ -47,12 +47,12 @@ export async function uploadMembershipDocument(
   id: string,
   file: File,
   documentType: string
-): Promise<any> {
+): Promise<MembershipApplicationDocument> {
   const formData = new FormData();
   formData.append('file', file);
   formData.append('documentType', documentType);
 
-  const res = await api.postMultipart<MembershipApiResponse>(
+  const res = await api.postMultipart<MembershipApiResponse<MembershipApplicationDocument>>(
     `/membership-applications/${id}/documents`,
     formData
   );

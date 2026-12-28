@@ -2,6 +2,14 @@ import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class UpdateUserDto {
   @IsOptional()
+  @IsString()
+  expectedRole?: string;
+
+  @IsOptional()
+  @IsIn(['active', 'inactive'])
+  expectedStatus?: string;
+
+  @IsOptional()
   @IsIn(['admin', 'organization', 'member', 'reviewer'], {
     message: 'role must be either admin, organization, member, or reviewer',
   })

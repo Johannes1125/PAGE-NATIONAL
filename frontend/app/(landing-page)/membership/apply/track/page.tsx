@@ -5,15 +5,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import {
-  FileText,
   Clock,
-  CheckCircle2,
-  Calendar,
-  ChevronRight,
   Home,
-  Download
+  Download,
 } from "lucide-react";
-import Navbar from "../../../components/Navbar";
 import { ApplicationStatus, ApplicationFormState } from "../../../../lib/membership-types";
 import "./track.css";
 import "../apply.css";
@@ -24,7 +19,6 @@ function PrintableForm({ state }: { state: ApplicationFormState }) {
   const isLifeOrRegular = state.membershipType === "life" || state.membershipType === "regular";
   
   const displayName = isLifeOrRegular ? state.name : state.fullName;
-  const displayPhone = isLifeOrRegular ? state.telMobileNo : state.phone;
   const displayEmail = isLifeOrRegular ? state.emailAddress : state.email;
   const displayWhereEmployed = isLifeOrRegular ? state.whereEmployed : (state.whereEmployed || state.institution);
   const displayBusinessAddress = isLifeOrRegular ? state.businessAddress : (state.businessAddress || state.address);
@@ -227,61 +221,16 @@ const categoryLabels: Record<string, string> = {
   regular: "Regular Member"
 };
 
-const getMockStatus = (id: string): ApplicationStatus => {
-  const today = new Date();
-  const formattedToday = today.toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric"
-  });
-
-  return {
-    id: id || "MOCK-2025-0042",
-    submittedAt: formattedToday,
-    membershipType: "Life Member",
-    currentStage: 1, 
-    stages: [
-      {
-        label: "Submitted",
-        description: "Your application has been received and is successfully queued in our system.",
-        timestamp: `${formattedToday}, 09:30 AM`
-      },
-      {
-        label: "Under Review",
-        description: "Our academic board is reviewing your submitted credentials and qualifications.",
-        timestamp: `${formattedToday}, 02:15 PM`
-      },
-      {
-        label: "Documents Verified",
-        description: "Uploaded document attachments are validated for completeness and authenticity.",
-        timestamp: null
-      },
-      {
-        label: "Approved / Rejected",
-        description: "Final evaluation is released. Approved members will receive billing details via email.",
-        timestamp: null
-      }
-    ]
-  };
-};
-
 // ── Tracking Content Component ──────────────────────────────────────────────
 
 function TrackContent() {
   const searchParams = useSearchParams();
-  const [scrolled, setScrolled] = useState(false);
   const [formData, setFormData] = useState<ApplicationFormState | null>(null);
   const [rawApp, setRawApp] = useState<any | null>(null);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   
   const applicationId = searchParams.get("id") || "";
   const [status, setStatus] = useState<ApplicationStatus | null>(null);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 30);
-    window.addEventListener("scroll", onScroll);
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
 
   useEffect(() => {
     async function fetchApp() {
@@ -430,9 +379,8 @@ function TrackContent() {
 
   return (
     <div className="track-page">
-      <Navbar scrolled={scrolled} />
 
-      <main className="track-container">
+      <div className="track-container">
         <motion.h1
           className="track-title"
           initial={{ opacity: 0, y: -15 }}
@@ -535,7 +483,7 @@ function TrackContent() {
             </Link>
           </div>
         </motion.div>
-      </main>
+      </div>
 
       {/* Hidden printable form content loaded from storage */}
       {formData && <PrintableForm state={formData} />}

@@ -79,7 +79,7 @@ export default function VersionUpdatesModal({
         {/* Content Body */}
         <div className="vum-body">
           <div className="vum-timeline">
-            {updates.map((item, index) => (
+            {updates.map((item) => (
               <div
                 key={item.version}
                 className={`vum-card ${item.isLatest ? 'vum-card--latest' : ''}`}

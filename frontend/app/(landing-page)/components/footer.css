@@ -76,7 +76,7 @@
 }
 
 .footer-badge {
-  font-size: 12px;
+  font-size: var(--public-label-size);
   font-weight: 700;
   color: #d4a053;
   letter-spacing: 0.5px;
@@ -110,6 +110,7 @@
 .footer-social-link:hover {
   background: #d4a053;
   border-color: #d4a053;
+  color: #081734;
   transform: translateY(-3px);
   box-shadow: 0 6px 20px rgba(212, 160, 83, 0.3);
 }
@@ -120,7 +121,7 @@
 }
 
 .footer-heading {
-  font-size: 13px;
+  font-size: var(--public-label-size);
   font-weight: 700;
   letter-spacing: 1.8px;
   text-transform: uppercase;
@@ -150,11 +151,13 @@
 }
 
 .footer-links a {
-  font-size: 14px;
+  font-size: var(--public-label-size);
   color: rgba(255, 255, 255, 0.75);
   text-decoration: none;
   transition: all 0.2s ease;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
   position: relative;
   padding-left: 0;
 }

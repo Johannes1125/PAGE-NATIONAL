@@ -1,30 +1,31 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Download, Building2, EyeOff, Globe, Trash2 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
 import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
 
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
-import ChapterStats from "./components/ChapterStats";
+import ChapterIslandFilters from "./components/ChapterIslandFilters";
 import ChapterToolbar from "./components/ChapterToolbar";
 import ChapterCard from "./components/ChapterCard";
 import ChapterTable from "./components/ChapterTable";
 import ViewToggle from "./components/ViewToggle";
 import EmptyState from "./components/EmptyState";
-import LoadingSkeleton from "./components/LoadingSkeleton";
+import AdminTypewriterLoader from "../../lib/admin-loader/AdminTypewriterLoader";
 import ChapterPagination from "./components/ChapterPagination";
 import ConfirmDialog from "../conventions/components/ConfirmDialog";
 import OfficerModal from "./components/OfficerModal";
 import { Chapter, ChapterStatsData, mapApiChapterToChapter } from "./types";
-import { chaptersApi } from "../../lib/api-client";
+import { chapterDirectoryCsv } from "./utils/chapter-export";
+import { chaptersApi } from "../../lib/chapters-api";
 import "../admin-dashboard.css";
 import "../conventions/conventions.css";
 import "./chapters.css";
 
 const ITEMS_PER_PAGE = 10;
+const SEARCH_DELAY_MS = 180;
 
 export default function ChaptersPage() {
   const router = useRouter();
@@ -36,6 +37,10 @@ export default function ChaptersPage() {
   const [deleteTarget, setDeleteTarget] = useState<Chapter | null>(null);
   const [publishTarget, setPublishTarget] = useState<Chapter | null>(null);
   const [viewOfficersTarget, setViewOfficersTarget] = useState<Chapter | null>(null);
+  const [isMutating, setIsMutating] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [directoryError, setDirectoryError] = useState("");
+  const [revision, setRevision] = useState(0);
 
   // ── Filter / sort state (mirrors toolbar props) ─────────────────────────────
   const [searchQuery, setSearchQuery] = useState("");
@@ -54,33 +59,58 @@ export default function ChaptersPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // ── Fetch chapters from API ─────────────────────────────────────────────────
-  const fetchChapters = useCallback(async (showSkeleton = false) => {
-    if (showSkeleton) setIsLoading(true);
-    else setIsRefreshing(true);
+  const lastRequestedSearch = useRef("");
+  const normalizedSearch = searchQuery.trim();
 
-    try {
-      const res = await chaptersApi.list({
-        search: searchQuery.trim() || undefined,
-        island_group: selectedIslandGroup !== "All" ? selectedIslandGroup : undefined,
-        region: selectedRegion !== "All" ? selectedRegion : undefined,
-        status: selectedStatus !== "All" ? selectedStatus : undefined,
-        sort: sortBy,
-        page: currentPage,
-        limit: itemsPerPage,
-      });
+  useEffect(() => {
+    let cancelled = false;
+    const delay = normalizedSearch && normalizedSearch !== lastRequestedSearch.current
+      ? SEARCH_DELAY_MS
+      : 0;
 
-      if (res?.success && Array.isArray(res.data)) {
+    const timer = window.setTimeout(async () => {
+      lastRequestedSearch.current = normalizedSearch;
+      setIsRefreshing(true);
+      setDirectoryError("");
+      try {
+        const res = await chaptersApi.list({
+          search: normalizedSearch || undefined,
+          island_group: selectedIslandGroup !== "All" ? selectedIslandGroup : undefined,
+          region: selectedRegion !== "All" ? selectedRegion : undefined,
+          status: selectedStatus !== "All" ? selectedStatus : undefined,
+          sort: sortBy,
+          page: currentPage,
+          limit: itemsPerPage,
+        });
+
+        if (cancelled) return;
+        if (!res?.success || !Array.isArray(res.data)) throw new Error(res?.message || "Failed to load chapters.");
+        const total = res.meta?.total ?? res.data.length;
+        const lastPage = Math.max(1, Math.ceil(total / itemsPerPage));
+        if (currentPage > lastPage) {
+          setCurrentPage(lastPage);
+          return;
+        }
         setChapters(res.data.map(mapApiChapterToChapter));
-        setTotalItems(res.meta?.total ?? res.data.length);
+        setTotalItems(total);
+      } catch (err: unknown) {
+        if (!cancelled) {
+          const message = err instanceof Error ? err.message : "Failed to load chapters.";
+          setDirectoryError(message);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+          setIsRefreshing(false);
+        }
       }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to load chapters.";
-      gooeyToast.error(msg);
-    } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
-    }
-  }, [searchQuery, selectedIslandGroup, selectedRegion, selectedStatus, sortBy, currentPage, itemsPerPage]);
+    }, delay);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [normalizedSearch, selectedIslandGroup, selectedRegion, selectedStatus, sortBy, currentPage, itemsPerPage, revision]);
 
   // ── Fetch stats from API ────────────────────────────────────────────────────
   const fetchStats = useCallback(async () => {
@@ -92,23 +122,9 @@ export default function ChaptersPage() {
     }
   }, []);
 
-  // ── Initial load ────────────────────────────────────────────────────────────
   useEffect(() => {
-    fetchChapters(true);
     fetchStats();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // ── Re-fetch when filters / pagination change ───────────────────────────────
-  useEffect(() => {
-    fetchChapters(false);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, selectedIslandGroup, selectedRegion, selectedStatus, sortBy, currentPage, itemsPerPage]);
-
-  // ── Reset to page 1 when filters change ────────────────────────────────────
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, selectedIslandGroup, selectedRegion, selectedStatus, sortBy]);
+  }, [fetchStats]);
 
   // ── Actions ─────────────────────────────────────────────────────────────────
 
@@ -116,8 +132,28 @@ export default function ChaptersPage() {
     router.push("/admin-dashboard/chapters/create");
   };
 
-  const handleExportAll = () => {
-    gooeyToast.success(`Exported all ${totalItems} chapters to Excel.`);
+  const handleExportAll = async () => {
+    setIsExporting(true);
+    try {
+      const chapters: Chapter[] = [];
+      const limit = 100;
+      for (let page = 1; ; page++) {
+        const result = await chaptersApi.list({ page, limit, sort: "name-asc" });
+        if (!result?.success || !Array.isArray(result.data)) throw new Error(result?.message || "Failed to export chapters.");
+        chapters.push(...result.data.map(mapApiChapterToChapter));
+        if (!result.data.length || page * limit >= (result.meta?.total ?? result.data.length)) break;
+      }
+      const url = URL.createObjectURL(new Blob(["\ufeff", chapterDirectoryCsv(chapters)], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "regional-chapters.csv";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (err) {
+      gooeyToast.error(err instanceof Error ? err.message : "Failed to export chapters.");
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleEdit = (chapter: Chapter) => {
@@ -131,22 +167,21 @@ export default function ChaptersPage() {
   const handlePublishConfirm = async () => {
     if (!publishTarget) return;
     const nextStatus = publishTarget.status === "published" ? "draft" : "published";
+    setIsMutating(true);
     try {
-      await chaptersApi.updateStatus(publishTarget.id, nextStatus);
+      const result = await chaptersApi.updateStatus(publishTarget.id, nextStatus);
+      if (!result?.success) throw new Error(result?.message || "Failed to update status.");
       gooeyToast.success(
         `"${publishTarget.name}" is now ${nextStatus === "published" ? "Published ✓" : "set to Draft"}.`
       );
-      setChapters((prev) =>
-        prev.map((c) =>
-          c.id === publishTarget.id ? { ...c, status: nextStatus, updatedAt: new Date().toISOString() } : c
-        )
-      );
+      setPublishTarget(null);
+      setRevision((value) => value + 1);
       fetchStats();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to update status.";
       gooeyToast.error(msg);
     } finally {
-      setPublishTarget(null);
+      setIsMutating(false);
     }
   };
 
@@ -156,17 +191,19 @@ export default function ChaptersPage() {
 
   const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
+    setIsMutating(true);
     try {
-      await chaptersApi.delete(deleteTarget.id);
+      const result = await chaptersApi.delete(deleteTarget.id);
+      if (!result?.success) throw new Error(result?.message || "Failed to delete chapter.");
       gooeyToast.success(`"${deleteTarget.name}" deleted successfully.`);
-      setChapters((prev) => prev.filter((c) => c.id !== deleteTarget.id));
-      setTotalItems((t) => Math.max(0, t - 1));
+      setDeleteTarget(null);
+      setRevision((value) => value + 1);
       fetchStats();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to delete chapter.";
       gooeyToast.error(msg);
     } finally {
-      setDeleteTarget(null);
+      setIsMutating(false);
     }
   };
 
@@ -176,6 +213,7 @@ export default function ChaptersPage() {
 
 
   const handleClearFilters = () => {
+    setCurrentPage(1);
     setSearchQuery("");
     setSelectedIslandGroup("All");
     setSelectedRegion("All");
@@ -183,28 +221,39 @@ export default function ChaptersPage() {
     setSortBy("updated-desc");
   };
 
+  const hasFilters =
+    Boolean(normalizedSearch) ||
+    selectedIslandGroup !== "All" ||
+    selectedRegion !== "All" ||
+    selectedStatus !== "All";
+  const chapterCount = `${totalItems.toLocaleString()} ${totalItems === 1 ? "chapter" : "chapters"}`;
+
+  function changeFilter(setFilter: (value: string) => void, value: string) {
+    setCurrentPage(1);
+    setFilter(value);
+  }
+
   // ── Header actions ─────────────────────────────────────────────────────────
   const headerActionsBlock = (
-    <div className="flex items-center gap-3 flex-wrap">
+    <div className="chapters-header-actions">
       <button
         type="button"
         onClick={handleExportAll}
+        disabled={isExporting}
         className="chapters-btn chapters-btn--secondary"
-        style={{ minHeight: "52px", fontSize: "18px", padding: "0 28px" }}
         aria-label="Export chapters metadata"
       >
-        <Download size={22} strokeWidth={2.5} aria-hidden="true" />
-        <span>Export</span>
+        <Download size={18} aria-hidden="true" />
+        <span>{isExporting ? "Exporting…" : "Export CSV"}</span>
       </button>
 
       <button
         type="button"
         onClick={handleCreateChapter}
         className="chapters-btn chapters-btn--primary"
-        style={{ minHeight: "52px", fontSize: "18px", padding: "0 28px" }}
         aria-label="Create new regional chapter"
       >
-        <Plus size={24} strokeWidth={3} aria-hidden="true" />
+        <Plus size={20} aria-hidden="true" />
         <span>Create Chapter</span>
       </button>
     </div>
@@ -213,95 +262,77 @@ export default function ChaptersPage() {
   return (
     <>
       <AdminSidebarLayout
-        pageClassName="chapters-management-page"
+        pageClassName="chapters-management-page chapters-index-page"
         mainClassName="admin-main-content"
         eyebrow="CHAPTER MANAGEMENT"
         title="All Chapters"
-        subtitle="Manage all PAGE regional chapters — review profiles, update officer rosters, toggle publication status, and create new chapters."
+        subtitle="Manage regional chapter profiles, officer rosters, and publication status."
         seniorFriendlyHeader={true}
         headerActions={headerActionsBlock}
         titleIcon={<Building2 size={28} strokeWidth={2.2} aria-hidden="true" />}
         premiumHeader={true}
       >
-        <motion.div
-          className="chapters-container pb-12"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.25, ease: "easeOut" }}
-        >
-          {/* Top KPI stats cards */}
-          <section className="mb-8" aria-label="Chapter Statistics">
-            {isLoading ? (
-              <LoadingSkeleton type="stats" />
-            ) : (
-              <ChapterStats chapters={chapters} stats={stats} />
-            )}
-          </section>
-
-          {/* Search, Filter, & Sort Controls */}
-          <section className="mb-6" aria-label="Controls and filters">
-            {isLoading ? (
-              <LoadingSkeleton type="toolbar" />
-            ) : (
-              <ChapterToolbar
-                searchQuery={searchQuery}
-                setSearchQuery={setSearchQuery}
-                selectedIslandGroup={selectedIslandGroup}
-                setSelectedIslandGroup={setSelectedIslandGroup}
-                selectedRegion={selectedRegion}
-                setSelectedRegion={setSelectedRegion}
-                selectedStatus={selectedStatus}
-                setSelectedStatus={setSelectedStatus}
-                sortBy={sortBy}
-                setSortBy={setSortBy}
-                onClearFilters={handleClearFilters}
-              />
-            )}
-          </section>
-
-          {/* Main Content Area */}
-          {isLoading ? (
-            <LoadingSkeleton type={viewMode === "card" ? "cards" : "table"} />
-          ) : chapters.length === 0 ? (
-            <EmptyState
-              onCreateChapter={handleCreateChapter}
-              isSearchActive={
-                Boolean(searchQuery) ||
-                selectedIslandGroup !== "All" ||
-                selectedRegion !== "All" ||
-                selectedStatus !== "All"
-              }
-              onClearFilters={handleClearFilters}
-            />
-          ) : (
-            <section className="chapters-section" aria-label="Chapters list">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <h2 className="chapters-section__label">All Chapters</h2>
-                  <span className="chapters-count-chip">
-                    {totalItems} {totalItems === 1 ? "chapter" : "chapters"}
-                  </span>
-                  {isRefreshing && (
-                    <span className="text-slate-400 text-[15px] font-normal animate-pulse flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-blue-500 animate-ping inline-block" />
-                      Updating…
-                    </span>
-                  )}
-                </div>
-                <ViewToggle viewMode={viewMode} onChange={setViewMode} />
+        <div className="chapters-container">
+          <section className="chapters-section chapters-directory" aria-labelledby="chapter-directory-title">
+            <div className="chapters-directory__heading">
+              <div>
+                <h2 id="chapter-directory-title" className="chapters-section__label">Chapter Directory</h2>
+                <p className="chapters-directory__count" role="status">
+                  {isLoading ? "Loading chapters…" : isRefreshing ? "Updating chapters…" : directoryError ? "Chapter count unavailable" : hasFilters ? `${chapterCount} found` : chapterCount}
+                </p>
               </div>
+              <ViewToggle viewMode={viewMode} onChange={setViewMode} />
+            </div>
 
-              <AnimatePresence mode="wait">
-                {viewMode === "card" ? (
-                  <motion.div
-                    key="card-view"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.18, ease: "easeOut" }}
-                    className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 min-w-0"
+            <div className="chapters-directory__panel">
+              <fieldset className="min-w-0" disabled={isLoading}>
+                <ChapterToolbar
+                  searchQuery={searchQuery}
+                  setSearchQuery={(value) => {
+                    if (value.trim() !== normalizedSearch) setCurrentPage(1);
+                    setSearchQuery(value);
+                  }}
+                  selectedIslandGroup={selectedIslandGroup}
+                  selectedRegion={selectedRegion}
+                  setSelectedRegion={(value) => changeFilter(setSelectedRegion, value)}
+                  selectedStatus={selectedStatus}
+                  setSelectedStatus={(value) => changeFilter(setSelectedStatus, value)}
+                  sortBy={sortBy}
+                  setSortBy={(value) => changeFilter(setSortBy, value)}
+                  hasResettableControls={hasFilters || sortBy !== "updated-desc"}
+                  onClearFilters={handleClearFilters}
+                >
+                  <ChapterIslandFilters
+                    stats={stats}
+                    selected={selectedIslandGroup}
+                    onChange={(group) => {
+                      changeFilter(setSelectedIslandGroup, group);
+                      setSelectedRegion("All");
+                    }}
+                  />
+                </ChapterToolbar>
+              </fieldset>
 
-                  >
+              <div aria-busy={isLoading || isRefreshing}>
+                {isLoading ? (
+                  <AdminTypewriterLoader label="Loading chapters..." />
+                ) : directoryError ? (
+                  <div role="alert">
+                    <p>{directoryError}</p>
+                    <button type="button" className="chapters-btn chapters-btn--secondary" onClick={() => setRevision((value) => value + 1)}>Try again</button>
+                  </div>
+                ) : chapters.length === 0 ? (
+                  <EmptyState
+                    onCreateChapter={handleCreateChapter}
+                    hasFilters={hasFilters}
+                    hasResultsOnOtherPages={totalItems > 0}
+                    onClearFilters={() => {
+                      handleClearFilters();
+                      document.getElementById("search-chapters")?.focus();
+                    }}
+                  />
+                ) : viewMode === "card" ? (
+                  <div className="chapters-grid">
                     {chapters.map((chapter) => (
                       <ChapterCard
                         key={chapter.id}
@@ -312,47 +343,38 @@ export default function ChaptersPage() {
                         onDelete={handleDeleteRequest}
                       />
                     ))}
-                  </motion.div>
+                  </div>
                 ) : (
-                  <motion.div
-                    key="list-view"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.18, ease: "easeOut" }}
-                  >
-                    <ChapterTable
-                      chapters={chapters}
-                      onEdit={handleEdit}
-                      onTogglePublish={handleTogglePublishRequest}
-                      onDelete={handleDeleteRequest}
-                      onViewOfficers={handleViewAllOfficers}
-                    />
-                  </motion.div>
+                  <ChapterTable
+                    chapters={chapters}
+                    onEdit={handleEdit}
+                    onTogglePublish={handleTogglePublishRequest}
+                    onDelete={handleDeleteRequest}
+                    onViewOfficers={handleViewAllOfficers}
+                  />
                 )}
-              </AnimatePresence>
-            </section>
-          )}
+              </div>
 
-        {!isLoading && totalItems > 0 && (
-          <div className="mt-4">
-            <ChapterPagination
-              currentPage={currentPage}
-              itemsPerPage={itemsPerPage}
-              totalItems={totalItems}
-              onPageChange={setCurrentPage}
-              onItemsPerPageChange={(count) => {
-                setItemsPerPage(count);
-                setCurrentPage(1);
-              }}
-            />
-          </div>
-        )}
-      </motion.div>
-    </AdminSidebarLayout>
+              {!isLoading && !directoryError && totalItems > 0 && (
+                <ChapterPagination
+                  currentPage={currentPage}
+                  itemsPerPage={itemsPerPage}
+                  totalItems={totalItems}
+                  onPageChange={setCurrentPage}
+                  onItemsPerPageChange={(count) => {
+                    setItemsPerPage(count);
+                    setCurrentPage(1);
+                  }}
+                />
+              )}
+            </div>
+          </section>
+        </div>
+      </AdminSidebarLayout>
 
     {/* Officers Registry Modal */}
     <OfficerModal
+      key={viewOfficersTarget?.id}
       open={Boolean(viewOfficersTarget)}
       chapter={viewOfficersTarget}
       onClose={() => setViewOfficersTarget(null)}
@@ -372,6 +394,7 @@ export default function ChaptersPage() {
       variant={publishTarget?.status === "published" ? "danger" : "primary"}
       icon={publishTarget?.status === "published" ? <EyeOff size={28} strokeWidth={2} /> : <Globe size={28} strokeWidth={2} />}
       onConfirm={handlePublishConfirm}
+      busy={isMutating}
       onCancel={() => setPublishTarget(null)}
     />
 
@@ -385,6 +408,7 @@ export default function ChaptersPage() {
       variant="danger"
       icon={<Trash2 size={28} strokeWidth={2} />}
       onConfirm={handleDeleteConfirm}
+      busy={isMutating}
       onCancel={() => setDeleteTarget(null)}
     />
     </>

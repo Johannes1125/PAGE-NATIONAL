@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { ArrowLeft, Building2 } from "lucide-react";
 import AdminSidebarLayout from "../../../components/AdminSidebarLayout";
+import AdminTypewriterLoader from "../../../../lib/admin-loader/AdminTypewriterLoader";
 import ChapterWizard from "../../components/ChapterWizard";
 import { ChapterFull } from "../../types";
-import { chaptersApi } from "../../../../lib/api-client";
+import { chaptersApi } from "../../../../lib/chapters-api";
 import { gooeyToast } from "goey-toast";
 import "goey-toast/styles.css";
 import "../../chapters.css";
@@ -87,17 +88,14 @@ export default function EditChapterPage() {
       mainClassName="admin-main-content"
       eyebrow="CHAPTER MANAGEMENT"
       title={isLoading ? "Loading Chapter…" : chapterData ? `Edit: ${chapterData.title}` : "Chapter Not Found"}
-      subtitle="Use the 5-step wizard to update chapter information, officers, and documents."
+      subtitle="Choose a section to edit, then review and save your changes."
       seniorFriendlyHeader={true}
       titleIcon={<Building2 size={28} strokeWidth={2.2} aria-hidden="true" />}
       premiumHeader={true}
-      headerActions={backButton}
+      headerActions={chapterData && !isLoading && !error ? undefined : backButton}
     >
       {isLoading ? (
-        <div className="wizard-auth-gate">
-          <div className="wizard-spinner" style={{ width: 40, height: 40, borderWidth: 4, borderColor: "rgba(30,58,95,0.2)", borderTopColor: "#1e3a5f" }} />
-          <p style={{ fontSize: 20, color: "#64748b" }}>Loading chapter data…</p>
-        </div>
+        <AdminTypewriterLoader label="Loading chapter..." />
       ) : error ? (
         <div className="wizard-auth-gate">
           <p style={{ fontSize: 20, color: "#dc2626" }}>{error}</p>
@@ -111,8 +109,8 @@ export default function EditChapterPage() {
         </div>
       ) : chapterData ? (
         <ChapterWizard
+          key={chapterData.id}
           mode="edit"
-          chapterId={id}
           initialData={chapterData}
         />
       ) : null}

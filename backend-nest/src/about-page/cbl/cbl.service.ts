@@ -1,10 +1,18 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import type { Prisma } from '@prisma/client';
 import { SupabaseService } from '../../supabase/supabase.service';
 import { CreateCblArticleDto } from './dto/create-cbl-article.dto';
 import { UpdateCblArticleDto } from './dto/update-cbl-article.dto';
 import { CreateGovernanceDocumentDto } from './dto/create-governance-document.dto';
 import { UpdateGovernanceDocumentDto } from './dto/update-governance-document.dto';
+
+export type CblUser = { id: bigint; name?: string | null; email: string };
 
 @Injectable()
 export class CblService {
@@ -15,7 +23,11 @@ export class CblService {
 
   // ── ARTICLES METHODS ──────────────────────────────────────────────────────
 
-  async getArticles(pageStr?: string, limitStr?: string, includeArchived = false) {
+  async getArticles(
+    pageStr?: string,
+    limitStr?: string,
+    includeArchived = false,
+  ) {
     const where = includeArchived ? {} : { status: { not: 'archived' } };
 
     if (pageStr || limitStr) {
@@ -84,7 +96,12 @@ export class CblService {
       return {
         success: true,
         data: articles,
-        meta: { page, limit, totalPages: Math.ceil(totalItems / limit) || 1, totalItems },
+        meta: {
+          page,
+          limit,
+          totalPages: Math.ceil(totalItems / limit) || 1,
+          totalItems,
+        },
         message: 'Archived articles retrieved successfully.',
       };
     }
@@ -96,7 +113,12 @@ export class CblService {
     return {
       success: true,
       data: articles,
-      meta: { page: 1, limit: articles.length || 10, totalPages: 1, totalItems: articles.length },
+      meta: {
+        page: 1,
+        limit: articles.length || 10,
+        totalPages: 1,
+        totalItems: articles.length,
+      },
       message: 'Archived articles retrieved successfully.',
     };
   }
@@ -108,18 +130,30 @@ export class CblService {
     if (!article) {
       throw new NotFoundException(`CBL Article with ID ${id} not found.`);
     }
-    return { success: true, data: article, message: 'Article retrieved successfully.' };
+    return {
+      success: true,
+      data: article,
+      message: 'Article retrieved successfully.',
+    };
   }
 
-  async createArticle(dto: CreateCblArticleDto, user: any, ipAddress: string) {
-    const count = await this.prisma.cbl_articles.count({ where: { status: { not: 'archived' } } });
-    
+  async createArticle(
+    dto: CreateCblArticleDto,
+    user: CblUser,
+    ipAddress: string,
+  ) {
+    const count = await this.prisma.cbl_articles.count({
+      where: { status: { not: 'archived' } },
+    });
+
     // Check if article_number already exists to prevent duplicate entries
     const existing = await this.prisma.cbl_articles.findFirst({
-      where: { article_number: dto.article_number }
+      where: { article_number: dto.article_number },
     });
     if (existing) {
-      throw new BadRequestException(`Article number "${dto.article_number}" already exists.`);
+      throw new BadRequestException(
+        `Article number "${dto.article_number}" already exists.`,
+      );
     }
 
     const article = await this.prisma.cbl_articles.create({
@@ -127,7 +161,7 @@ export class CblService {
         article_number: dto.article_number,
         article_name: dto.article_name,
         article_description: dto.article_description,
-        sort_order: dto.sort_order ?? (count + 1),
+        sort_order: dto.sort_order ?? count + 1,
         status: 'active',
       },
     });
@@ -135,10 +169,19 @@ export class CblService {
     await this.logActivity(user.id, `Created CBL Article`, ipAddress);
     await this.syncToCblSection();
 
-    return { success: true, data: article, message: 'Article created successfully.' };
+    return {
+      success: true,
+      data: article,
+      message: 'Article created successfully.',
+    };
   }
 
-  async updateArticle(id: string, dto: UpdateCblArticleDto, user: any, ipAddress: string) {
+  async updateArticle(
+    id: string,
+    dto: UpdateCblArticleDto,
+    user: CblUser,
+    ipAddress: string,
+  ) {
     const existing = await this.prisma.cbl_articles.findUnique({
       where: { id },
     });
@@ -148,10 +191,12 @@ export class CblService {
 
     if (dto.article_number && dto.article_number !== existing.article_number) {
       const duplicate = await this.prisma.cbl_articles.findFirst({
-        where: { article_number: dto.article_number }
+        where: { article_number: dto.article_number },
       });
       if (duplicate) {
-        throw new BadRequestException(`Article number "${dto.article_number}" already exists.`);
+        throw new BadRequestException(
+          `Article number "${dto.article_number}" already exists.`,
+        );
       }
     }
 
@@ -160,19 +205,30 @@ export class CblService {
       data: {
         article_number: dto.article_number ?? existing.article_number,
         article_name: dto.article_name ?? existing.article_name,
-        article_description: dto.article_description ?? existing.article_description,
+        article_description:
+          dto.article_description ?? existing.article_description,
         sort_order: dto.sort_order ?? existing.sort_order,
       },
     });
 
-    await this.logActivity(user.id, `Updated CBL ${article.article_number}`, ipAddress);
+    await this.logActivity(
+      user.id,
+      `Updated CBL ${article.article_number}`,
+      ipAddress,
+    );
     await this.syncToCblSection();
 
-    return { success: true, data: article, message: 'Article updated successfully.' };
+    return {
+      success: true,
+      data: article,
+      message: 'Article updated successfully.',
+    };
   }
 
-  async archiveArticle(id: string, user: any, ipAddress: string) {
-    const existing = await this.prisma.cbl_articles.findUnique({ where: { id } });
+  async archiveArticle(id: string, user: CblUser, ipAddress: string) {
+    const existing = await this.prisma.cbl_articles.findUnique({
+      where: { id },
+    });
     if (!existing) {
       throw new NotFoundException(`CBL Article with ID ${id} not found.`);
     }
@@ -185,14 +241,24 @@ export class CblService {
       data: { status: 'archived' },
     });
 
-    await this.logActivity(user.id, `archived_cbl_article: ${existing.article_number}`, ipAddress);
+    await this.logActivity(
+      user.id,
+      `archived_cbl_article: ${existing.article_number}`,
+      ipAddress,
+    );
     await this.syncToCblSection();
 
-    return { success: true, data: article, message: 'Article archived successfully.' };
+    return {
+      success: true,
+      data: article,
+      message: 'Article archived successfully.',
+    };
   }
 
-  async unarchiveArticle(id: string, user: any, ipAddress: string) {
-    const existing = await this.prisma.cbl_articles.findUnique({ where: { id } });
+  async unarchiveArticle(id: string, user: CblUser, ipAddress: string) {
+    const existing = await this.prisma.cbl_articles.findUnique({
+      where: { id },
+    });
     if (!existing) {
       throw new NotFoundException(`CBL Article with ID ${id} not found.`);
     }
@@ -205,10 +271,18 @@ export class CblService {
       data: { status: 'active' },
     });
 
-    await this.logActivity(user.id, `unarchived_cbl_article: ${existing.article_number}`, ipAddress);
+    await this.logActivity(
+      user.id,
+      `unarchived_cbl_article: ${existing.article_number}`,
+      ipAddress,
+    );
     await this.syncToCblSection();
 
-    return { success: true, data: article, message: 'Article unarchived successfully.' };
+    return {
+      success: true,
+      data: article,
+      message: 'Article unarchived successfully.',
+    };
   }
 
   // ── GOVERNANCE DOCUMENT METHODS ───────────────────────────────────────────
@@ -218,7 +292,11 @@ export class CblService {
       where: { status: { not: 'archived' } },
       orderBy: { created_at: 'desc' },
     });
-    return { success: true, data: document, message: 'Governance document retrieved successfully.' };
+    return {
+      success: true,
+      data: document,
+      message: 'Governance document retrieved successfully.',
+    };
   }
 
   async getArchivedGovernance() {
@@ -229,7 +307,12 @@ export class CblService {
     return {
       success: true,
       data: documents,
-      meta: { page: 1, limit: documents.length || 10, totalPages: 1, totalItems: documents.length },
+      meta: {
+        page: 1,
+        limit: documents.length || 10,
+        totalPages: 1,
+        totalItems: documents.length,
+      },
       message: 'Archived governance documents retrieved successfully.',
     };
   }
@@ -237,7 +320,7 @@ export class CblService {
   async createGovernance(
     dto: CreateGovernanceDocumentDto,
     file: Express.Multer.File | undefined,
-    user: any,
+    user: CblUser,
     ipAddress: string,
   ) {
     let fileUrl: string | undefined;
@@ -272,26 +355,34 @@ export class CblService {
 
     await this.logActivity(
       user.id,
-      file ? 'Uploaded Governance Document' : 'Created Governance Document Info',
+      file
+        ? 'Uploaded Governance Document'
+        : 'Created Governance Document Info',
       ipAddress,
     );
     await this.syncToCblSection();
 
-    return { success: true, data: document, message: 'Governance document created successfully.' };
+    return {
+      success: true,
+      data: document,
+      message: 'Governance document created successfully.',
+    };
   }
 
   async updateGovernance(
     id: string,
     dto: UpdateGovernanceDocumentDto,
     file: Express.Multer.File | undefined,
-    user: any,
+    user: CblUser,
     ipAddress: string,
   ) {
     const existing = await this.prisma.cbl_governance_documents.findUnique({
       where: { id },
     });
     if (!existing) {
-      throw new NotFoundException(`Governance document with ID ${id} not found.`);
+      throw new NotFoundException(
+        `Governance document with ID ${id} not found.`,
+      );
     }
 
     let fileUrl = existing.file_url;
@@ -323,7 +414,8 @@ export class CblService {
       where: { id },
       data: {
         title: dto.title ?? existing.title,
-        general_description: dto.general_description ?? existing.general_description,
+        general_description:
+          dto.general_description ?? existing.general_description,
         file_name: fileName,
         file_url: fileUrl,
         file_size: fileSize,
@@ -338,13 +430,21 @@ export class CblService {
     );
     await this.syncToCblSection();
 
-    return { success: true, data: document, message: 'Governance document updated successfully.' };
+    return {
+      success: true,
+      data: document,
+      message: 'Governance document updated successfully.',
+    };
   }
 
-  async archiveGovernance(id: string, user: any, ipAddress: string) {
-    const existing = await this.prisma.cbl_governance_documents.findUnique({ where: { id } });
+  async archiveGovernance(id: string, user: CblUser, ipAddress: string) {
+    const existing = await this.prisma.cbl_governance_documents.findUnique({
+      where: { id },
+    });
     if (!existing) {
-      throw new NotFoundException(`Governance document with ID ${id} not found.`);
+      throw new NotFoundException(
+        `Governance document with ID ${id} not found.`,
+      );
     }
     if (existing.status === 'archived') {
       throw new ConflictException('Governance document is already archived.');
@@ -355,16 +455,28 @@ export class CblService {
       data: { status: 'archived' },
     });
 
-    await this.logActivity(user.id, `archived_cbl_governance_document: ${existing.title}`, ipAddress);
+    await this.logActivity(
+      user.id,
+      `archived_cbl_governance_document: ${existing.title}`,
+      ipAddress,
+    );
     await this.syncToCblSection();
 
-    return { success: true, data: document, message: 'Governance document archived successfully.' };
+    return {
+      success: true,
+      data: document,
+      message: 'Governance document archived successfully.',
+    };
   }
 
-  async unarchiveGovernance(id: string, user: any, ipAddress: string) {
-    const existing = await this.prisma.cbl_governance_documents.findUnique({ where: { id } });
+  async unarchiveGovernance(id: string, user: CblUser, ipAddress: string) {
+    const existing = await this.prisma.cbl_governance_documents.findUnique({
+      where: { id },
+    });
     if (!existing) {
-      throw new NotFoundException(`Governance document with ID ${id} not found.`);
+      throw new NotFoundException(
+        `Governance document with ID ${id} not found.`,
+      );
     }
     if (existing.status !== 'archived') {
       throw new ConflictException('Governance document is not archived.');
@@ -375,15 +487,23 @@ export class CblService {
       data: { status: 'active' },
     });
 
-    await this.logActivity(user.id, `unarchived_cbl_governance_document: ${existing.title}`, ipAddress);
+    await this.logActivity(
+      user.id,
+      `unarchived_cbl_governance_document: ${existing.title}`,
+      ipAddress,
+    );
     await this.syncToCblSection();
 
-    return { success: true, data: document, message: 'Governance document unarchived successfully.' };
+    return {
+      success: true,
+      data: document,
+      message: 'Governance document unarchived successfully.',
+    };
   }
 
   // ── HELPER METHODS ────────────────────────────────────────────────────────
 
-  private async logActivity(userId: any, action: string, ipAddress: string) {
+  private async logActivity(userId: bigint, action: string, ipAddress: string) {
     try {
       await this.prisma.user_activities.create({
         data: {
@@ -397,27 +517,53 @@ export class CblService {
     }
   }
 
-  private async syncToCblSection() {
+  async publish(userId: bigint, ipAddress: string) {
+    const data = await this.syncToCblSection({ userId, ipAddress });
+    return { success: true, data };
+  }
+
+  private syncToCblSection(publish?: { userId: bigint; ipAddress: string }) {
+    return this.prisma.$transaction(async (tx) => {
+      // Serialize snapshot rebuilds even when the first section has yet to be created.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('cbl_information'))`;
+      const section = await this.buildSection(tx, Boolean(publish));
+      if (publish) {
+        await tx.user_activities.create({
+          data: {
+            user_id: publish.userId,
+            action: 'Published Constitution and By-Laws',
+            ip_address: publish.ipAddress,
+          },
+        });
+      }
+      return section;
+    });
+  }
+
+  private async buildSection(tx: Prisma.TransactionClient, publish: boolean) {
     // Exclude archived articles from the sync
-    const articleRecords = await this.prisma.cbl_articles.findMany({
+    const articleRecords = await tx.cbl_articles.findMany({
       where: { status: { not: 'archived' } },
       orderBy: { sort_order: 'asc' },
     });
 
-    const govDoc = await this.prisma.cbl_governance_documents.findFirst({
+    const govDoc = await tx.cbl_governance_documents.findFirst({
       where: { status: { not: 'archived' } },
       orderBy: { created_at: 'desc' },
     });
 
-    const section = await this.prisma.about_page_sections.findUnique({
+    const section = await tx.about_page_sections.findUnique({
       where: { section_key: 'cbl_information' },
     });
 
-    let currentContent: any = {};
+    let currentContent: Record<string, unknown> = {};
     if (section && section.content) {
       try {
-        currentContent = JSON.parse(section.content);
-      } catch (e) {
+        const parsed: unknown = JSON.parse(section.content);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          currentContent = { ...parsed };
+        }
+      } catch {
         currentContent = {};
       }
     }
@@ -438,14 +584,32 @@ export class CblService {
         .filter((s) => s.length > 0);
     };
 
-    const sanitizedGovTitle = govDoc?.title && govDoc.title.trim().toLowerCase() !== 'csa' ? govDoc.title : null;
-    const sanitizedCurrentTitle = currentContent.title && currentContent.title.trim().toLowerCase() !== 'csa' ? currentContent.title : null;
+    const sanitizedGovTitle =
+      govDoc?.title && govDoc.title.trim().toLowerCase() !== 'csa'
+        ? govDoc.title
+        : null;
+    const sanitizedCurrentTitle =
+      typeof currentContent.title === 'string' &&
+      currentContent.title.trim().toLowerCase() !== 'csa'
+        ? currentContent.title
+        : null;
 
+    const legacyOnly =
+      !govDoc && (await tx.cbl_governance_documents.count()) === 0;
     const updatedContent = {
       ...currentContent,
-      title: sanitizedGovTitle || sanitizedCurrentTitle || 'Constitution and By-Laws',
-      introduction: govDoc?.general_description || currentContent.introduction || '',
-      pdfUrl: govDoc?.file_url || currentContent.pdfUrl || '',
+      title:
+        sanitizedGovTitle ||
+        sanitizedCurrentTitle ||
+        'Constitution and By-Laws',
+      introduction:
+        (legacyOnly && typeof currentContent.introduction === 'string'
+          ? currentContent.introduction
+          : govDoc?.general_description) ?? '',
+      pdfUrl:
+        (legacyOnly && typeof currentContent.pdfUrl === 'string'
+          ? currentContent.pdfUrl
+          : govDoc?.file_url) ?? '',
       articles: articleRecords.map((art) => ({
         id: art.id,
         articleNumber: art.article_number,
@@ -454,15 +618,20 @@ export class CblService {
       })),
     };
 
-    await this.prisma.about_page_sections.upsert({
+    const publication = publish
+      ? { status: 'published', published_at: new Date() }
+      : {};
+    return tx.about_page_sections.upsert({
       where: { section_key: 'cbl_information' },
       create: {
         section_key: 'cbl_information',
         title: 'Constitution and By-Laws',
         content: JSON.stringify(updatedContent),
         status: 'draft',
+        ...publication,
       },
       update: {
+        ...publication,
         title: 'Constitution and By-Laws',
         content: JSON.stringify(updatedContent),
       },

@@ -24,9 +24,10 @@ type AdminNotificationsProps = {
 /**
  * Calculates a friendly relative time string from a raw ISO timestamp.
  */
-function formatRelativeTime(isoString?: string): string {
-  if (!isoString) return "just now";
+function formatRelativeTime(isoString: string | null): string {
+  if (!isoString) return "Date not recorded";
   const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "Invalid date";
   const now = new Date();
   const diffMs = now.getTime() - date.getTime();
   if (diffMs < 0) return "just now";
@@ -41,7 +42,8 @@ function formatRelativeTime(isoString?: string): string {
   if (diffHr < 24) return `${diffHr} hour${diffHr > 1 ? "s" : ""} ago`;
   if (diffDays < 30) return `${diffDays} day${diffDays > 1 ? "s" : ""} ago`;
 
-  return date.toLocaleDateString("en-US", {
+  return date.toLocaleDateString("en-PH", {
+    timeZone: "Asia/Manila",
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -71,6 +73,7 @@ export default function AdminNotifications({
 }: AdminNotificationsProps) {
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<AdminNotificationItem[]>([]);
@@ -79,10 +82,11 @@ export default function AdminNotifications({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [mountedPanel, setMountedPanel] = useState(false);
-  const [isClosing, setIsClosing] = useState(false);
-  const closeTimerRef = useRef<number | null>(null);
+  const [animatePanel, setAnimatePanel] = useState(false);
   const prevCloseSignalRef = useRef(closeSignal);
-  const closePanelRef = useRef<() => void>(() => undefined);
+  const mutationRef = useRef(false);
+  const loadVersion = useRef(0);
+  const [isMutating, setIsMutating] = useState(false);
 
   // Check admin session on mount
   useEffect(() => {
@@ -113,16 +117,24 @@ export default function AdminNotifications({
   }, []);
 
   const loadNotifications = useCallback(async () => {
+    if (mutationRef.current) return;
+    const version = ++loadVersion.current;
     setIsLoading(true);
     setErrorMessage(null);
     try {
       const response = await fetchAllAdminNotifications();
+      if (version !== loadVersion.current) return;
       setItems(response);
-    } catch (err: any) {
+      const ids = new Set(response.filter((item) => !item.isDeleted).map((item) => item.id));
+      setSelectedIds((current) => current.filter((id) => ids.has(id)));
+      setExpandedIds((current) => current.filter((id) => ids.has(id)));
+    } catch (err) {
       console.error("Failed to load notifications:", err);
-      setErrorMessage(err?.message || "Failed to load live notifications.");
+      if (version === loadVersion.current) {
+        setErrorMessage(err instanceof Error && err.message ? err.message : "Failed to load live notifications.");
+      }
     } finally {
-      setIsLoading(false);
+      if (version === loadVersion.current) setIsLoading(false);
     }
   }, []);
 
@@ -139,29 +151,20 @@ export default function AdminNotifications({
     }
   }, [isAdmin, loadNotifications]);
 
-  const closePanel = useCallback(() => {
-    if (!mountedPanel) return;
+  const closePanel = useCallback((animate = false) => {
+    if (!open) return;
 
+    setAnimatePanel(animate);
     setOpen(false);
-    setIsClosing(true);
     onOpenChange?.(false);
-
-    if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
-    closeTimerRef.current = window.setTimeout(() => {
-      setIsClosing(false);
-      setMountedPanel(false);
-      closeTimerRef.current = null;
-    }, 180);
-  }, [mountedPanel, onOpenChange]);
-
-  closePanelRef.current = closePanel;
+  }, [open, onOpenChange]);
 
   useEffect(() => {
     if (closeSignal === prevCloseSignalRef.current) return;
 
     prevCloseSignalRef.current = closeSignal;
-    closePanelRef.current();
-  }, [closeSignal]);
+    closePanel();
+  }, [closePanel, closeSignal]);
 
   useEffect(() => {
     const onClickOutside = (event: MouseEvent) => {
@@ -171,20 +174,12 @@ export default function AdminNotifications({
       if (!(target instanceof Node)) return;
       if (containerRef.current.contains(target)) return;
 
-      if (mountedPanel && open) {
-        closePanel();
-      }
+      closePanel(true);
     };
 
     document.addEventListener("mousedown", onClickOutside);
     return () => document.removeEventListener("mousedown", onClickOutside);
-  }, [closePanel, mountedPanel, open]);
-
-  useEffect(() => {
-    return () => {
-      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
-    };
-  }, []);
+  }, [closePanel]);
 
   // Derived visible items and unread count from real server data
   const visibleItems = useMemo(() => items.filter((item) => !item.isDeleted), [items]);
@@ -193,19 +188,36 @@ export default function AdminNotifications({
   const selectedCount = selectedIds.length;
   const allSelected = visibleItems.length > 0 && selectedCount === visibleItems.length;
 
+  async function updateNotifications(action: () => Promise<void>) {
+    if (mutationRef.current) return;
+    mutationRef.current = true;
+    loadVersion.current++;
+    setIsLoading(false);
+    setIsMutating(true);
+    try {
+      await action();
+    } finally {
+      mutationRef.current = false;
+      setIsMutating(false);
+      void loadNotifications();
+    }
+  }
+
+  function markRead(ids: string[]) {
+    const readIds = new Set(ids);
+    setItems((current) => current.map((item) => readIds.has(item.id) ? { ...item, isRead: true } : item));
+  }
+
   const handleMarkAllRead = async () => {
     const unreadItems = visibleItems.filter((i) => !i.isRead);
     if (unreadItems.length === 0) return;
 
-    // Optimistically update UI
-    setItems((prev) => prev.map((item) => ({ ...item, isRead: true })));
-
-    try {
-      await Promise.all(unreadItems.map((item) => markNotificationAsRead(item.id)));
-      showSuccessToast("All notifications marked as read");
-    } catch {
-      showErrorToast("Could not mark all notifications as read");
-    }
+    await updateNotifications(async () => {
+      const results = await Promise.all(unreadItems.map((item) => markNotificationAsRead(item.id)));
+      markRead(unreadItems.filter((_, index) => results[index]).map((item) => item.id));
+      if (results.every(Boolean)) showSuccessToast("All notifications marked as read");
+      else showErrorToast("Some notifications could not be marked as read");
+    });
   };
 
   const handleToggleItemSelection = (notificationId: string) => {
@@ -220,12 +232,11 @@ export default function AdminNotifications({
       current.includes(item.id) ? current.filter((id) => id !== item.id) : [...current, item.id],
     );
 
-    // If expanding an unread item, mark it as read on the backend
     if (willExpand && !item.isRead) {
-      setItems((prev) =>
-        prev.map((i) => (i.id === item.id ? { ...i, isRead: true } : i)),
-      );
-      await markNotificationAsRead(item.id);
+      await updateNotifications(async () => {
+        if (await markNotificationAsRead(item.id)) markRead([item.id]);
+        else showErrorToast("Could not mark notification as read");
+      });
     }
   };
 
@@ -233,39 +244,34 @@ export default function AdminNotifications({
     if (selectedIds.length === 0) return;
 
     const idsToDelete = [...selectedIds];
-    const previousItems = [...items];
-
-    // Optimistically update UI
-    setItems((prev) => prev.filter((item) => !idsToDelete.includes(item.id)));
-    setSelectedIds([]);
-    setExpandedIds((prev) => prev.filter((id) => !idsToDelete.includes(id)));
-
-    const success = await batchDeleteNotifications(idsToDelete);
-    if (success) {
-      showSuccessToast(`${idsToDelete.length} notification${idsToDelete.length > 1 ? "s" : ""} deleted`);
-    } else {
-      setItems(previousItems);
-      showErrorToast("Failed to delete selected notifications");
-    }
+    await updateNotifications(async () => {
+      if (await batchDeleteNotifications(idsToDelete)) {
+        dismissItems(idsToDelete);
+        showSuccessToast(`${idsToDelete.length} notification${idsToDelete.length > 1 ? "s" : ""} deleted`);
+      } else {
+        showErrorToast("Could not delete all selected notifications");
+      }
+    });
   };
+
+  function dismissItems(ids: string[]) {
+    const dismissed = new Set(ids);
+    setItems((current) => current.filter((item) => !dismissed.has(item.id)));
+    setSelectedIds((current) => current.filter((id) => !dismissed.has(id)));
+    setExpandedIds((current) => current.filter((id) => !dismissed.has(id)));
+  }
 
   const handleDeleteSingle = async (notificationId: string, event?: React.MouseEvent) => {
     if (event) event.stopPropagation();
 
-    const previousItems = [...items];
-
-    // Optimistically update UI
-    setItems((prev) => prev.filter((item) => item.id !== notificationId));
-    setSelectedIds((current) => current.filter((id) => id !== notificationId));
-    setExpandedIds((current) => current.filter((id) => id !== notificationId));
-
-    const success = await deleteNotificationItem(notificationId);
-    if (success) {
-      showSuccessToast("Notification dismissed");
-    } else {
-      setItems(previousItems);
-      showErrorToast("Failed to delete notification");
-    }
+    await updateNotifications(async () => {
+      if (await deleteNotificationItem(notificationId)) {
+        dismissItems([notificationId]);
+        showSuccessToast("Notification dismissed");
+      } else {
+        showErrorToast("Failed to delete notification");
+      }
+    });
   };
 
   const handleToggleSelectAll = () => {
@@ -279,10 +285,10 @@ export default function AdminNotifications({
 
   const handleOpenItem = async (item: AdminNotificationItem) => {
     if (!item.isRead) {
-      setItems((prev) =>
-        prev.map((i) => (i.id === item.id ? { ...i, isRead: true } : i)),
-      );
-      await markNotificationAsRead(item.id);
+      await updateNotifications(async () => {
+        if (await markNotificationAsRead(item.id)) markRead([item.id]);
+        else showErrorToast("Could not mark notification as read");
+      });
     }
     closePanel();
     if (item.href) {
@@ -290,10 +296,10 @@ export default function AdminNotifications({
     }
   };
 
-  const openPanel = () => {
+  const openPanel = (animate: boolean) => {
     loadNotifications();
-    if (!mountedPanel) setMountedPanel(true);
-    setIsClosing(false);
+    setMountedPanel(true);
+    setAnimatePanel(animate);
     setOpen(true);
     onOpenChange?.(true);
   };
@@ -301,8 +307,8 @@ export default function AdminNotifications({
   function formatSourceLabel(src?: string) {
     if (!src) return "Activity / Articles";
     const map: Record<string, string> = {
-      "approve-post": "Post Moderation",
-      "create-post": "Post Creation",
+      "approve-post": "Approve posts",
+      "create-post": "Create post",
       "manage-users": "Membership & Users",
       "messages": "Inquiries",
       "overview": "Activity / Articles",
@@ -333,29 +339,34 @@ export default function AdminNotifications({
   }
 
   return (
-    <div className={styles.wrap} ref={containerRef} data-admin-notifications>
+    <div
+      className={styles.wrap}
+      ref={containerRef}
+      data-admin-notifications
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          event.preventDefault();
+          closePanel();
+          triggerRef.current?.focus();
+        }
+      }}
+    >
       <button
         type="button"
+        ref={triggerRef}
         className={`${styles.button} ${compact ? styles.buttonCompact : ""} ${open ? styles.buttonOpen : ""}`}
-        onMouseDown={(event) => event.stopPropagation()}
-        onClick={() => {
-          if (!mountedPanel) {
-            openPanel();
-            return;
-          }
-          if (open) {
-            closePanel();
-            return;
-          }
-          openPanel();
+        onClick={(event) => {
+          const animate = event.detail > 0;
+          if (open) closePanel(animate);
+          else openPanel(animate);
         }}
         aria-label={
           unreadCount > 0
-            ? `Open admin notifications, ${unreadCount} unread`
-            : "Open admin notifications"
+            ? `Admin notifications, ${unreadCount} unread`
+            : "Admin notifications"
         }
         aria-expanded={open}
-        aria-haspopup="dialog"
+        aria-controls={mountedPanel ? "admin-notifications-panel" : undefined}
       >
         <span className={styles.buttonIcon} aria-hidden="true">
           <Bell size={18} strokeWidth={2} />
@@ -365,8 +376,10 @@ export default function AdminNotifications({
 
       {mountedPanel && (
         <section
-          className={`${styles.panel} ${isClosing ? styles.panelClosing || "" : ""}`}
-          aria-label="Admin notifications menu"
+          className={`${styles.panel} ${open ? styles.panelOpen : ""} ${animatePanel ? styles.panelAnimated : ""}`}
+          id="admin-notifications-panel"
+          aria-label="Admin notifications"
+          inert={!open}
         >
           <header className={styles.head}>
             <div>
@@ -378,12 +391,13 @@ export default function AdminNotifications({
                 type="button"
                 className={styles.refreshButton}
                 onClick={loadNotifications}
+                disabled={isMutating || isLoading}
                 title="Refresh notifications"
                 aria-label="Refresh notifications"
               >
                 <RefreshCw size={13} className={isLoading ? styles.spinning : ""} />
               </button>
-              <button type="button" className={styles.markRead} onClick={handleMarkAllRead}>
+              <button type="button" className={styles.markRead} onClick={handleMarkAllRead} disabled={isMutating || unreadCount === 0}>
                 Mark all read
               </button>
             </div>
@@ -403,7 +417,7 @@ export default function AdminNotifications({
                 styles["toolbarButton--danger"] || ""
               }`}
               onClick={handleDeleteSelected}
-              disabled={selectedCount === 0}
+              disabled={isMutating || selectedCount === 0}
               aria-label={selectedCount === 0 ? "Delete selected (disabled)" : `Delete ${selectedCount} selected`}
             >
               <span className={styles.toolbarIcon} aria-hidden="true">
@@ -453,6 +467,7 @@ export default function AdminNotifications({
                       className={styles.itemMain}
                       onClick={() => handleToggleExpand(item)}
                       aria-expanded={isExpanded}
+                      disabled={isMutating && !item.isRead && !isExpanded}
                     >
                       <div className={styles.itemTitleRow}>
                         <p className={styles.itemTitle}>{item.title}</p>
@@ -467,6 +482,7 @@ export default function AdminNotifications({
                       type="button"
                       className={styles.itemDeleteBtn}
                       onClick={(e) => handleDeleteSingle(item.id, e)}
+                      disabled={isMutating}
                       title="Dismiss notification"
                       aria-label={`Dismiss notification ${item.title}`}
                     >
@@ -491,8 +507,11 @@ export default function AdminNotifications({
                             type="button"
                             className={styles.actionButton}
                             onClick={() => handleOpenItem(item)}
+                            disabled={isMutating}
                           >
-                            <span>Go to details</span>
+                            <span>{item.source === "approve-post" || item.source === "create-post"
+                              ? `Go to ${formatSourceLabel(item.source)}`
+                              : "Go to details"}</span>
                             <span className={styles.actionIcon} aria-hidden="true">
                               <ArrowRight size={12} />
                             </span>
@@ -504,6 +523,7 @@ export default function AdminNotifications({
                           type="button"
                           className={styles.deleteItemTextBtn}
                           onClick={(e) => handleDeleteSingle(item.id, e)}
+                          disabled={isMutating}
                         >
                           <Trash2 size={12} />
                           <span>Delete</span>

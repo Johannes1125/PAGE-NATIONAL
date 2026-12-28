@@ -1,5 +1,17 @@
-import { Injectable } from '@nestjs/common';
+import {
+  applicationStats,
+  awaitingReview,
+} from '../membership-applications/application-queue';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+
+const dayMs = 86_400_000;
+const manilaOffset = 8 * 3_600_000;
+
+// Read UTC fields on this shifted value to group events by Manila calendar day.
+function manilaCalendar(date: Date) {
+  return new Date(date.getTime() + manilaOffset);
+}
 
 @Injectable()
 export class DashboardService {
@@ -13,141 +25,100 @@ export class DashboardService {
     const diffHr = Math.floor(diffMin / 60);
     const diffDays = Math.floor(diffHr / 24);
 
+    if (diffSec < 0) return 'Future timestamp';
     if (diffSec < 60) return 'just now';
     if (diffMin < 60) return `${diffMin} minute${diffMin > 1 ? 's' : ''} ago`;
     if (diffHr < 24) return `${diffHr} hour${diffHr > 1 ? 's' : ''} ago`;
     if (diffDays < 30) return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
-    
+
     return date.toLocaleDateString();
   }
 
-  private formatMonth(date: Date): string {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return months[date.getMonth()];
-  }
-
-  private groupCountByMonth(records: { created_at: Date | null }[]) {
-    const counts: { [key: string]: { date: Date; count: number } } = {};
-    
-    records.forEach((r) => {
-      if (!r.created_at) return;
-      const date = new Date(r.created_at);
-      const key = `${date.getFullYear()}-${date.getMonth()}`;
-      if (!counts[key]) {
-        counts[key] = { date, count: 0 };
-      }
-      counts[key].count++;
+  private calculatePeriodTrends(
+    records: { created_at: Date | null }[],
+    now: Date,
+  ) {
+    const today = manilaCalendar(now);
+    const year = today.getUTCFullYear();
+    const month = today.getUTCMonth();
+    const daily = Array.from({ length: 7 }, (_, i) => {
+      const date = new Date(today.getTime() - (6 - i) * dayMs);
+      return {
+        day: date.toLocaleDateString('en-PH', {
+          timeZone: 'UTC',
+          month: 'short',
+          day: 'numeric',
+        }),
+        count: 0,
+      };
     });
-
-    return Object.values(counts)
-      .sort((a, b) => a.date.getTime() - b.date.getTime())
-      .map((item) => ({
-        month: this.formatMonth(item.date),
-        total: item.count,
-      }));
-  }
-
-  private getRollingMonths(count = 6) {
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const now = new Date();
-    const result: { key: string; month: string; year: number; date: Date }[] = [];
-
-    for (let i = count - 1; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      result.push({
-        key: `${d.getFullYear()}-${d.getMonth()}`,
-        month: months[d.getMonth()],
-        year: d.getFullYear(),
-        date: d,
-      });
+    const monthly = Array.from({ length: 6 }, (_, i) => {
+      const date = new Date(Date.UTC(year, month - 5 + i, 1));
+      return {
+        month: date.toLocaleDateString('en-PH', {
+          timeZone: 'UTC',
+          month: 'short',
+        }),
+        year: date.getUTCFullYear(),
+        count: 0,
+      };
+    });
+    const yearly = Array.from({ length: 4 }, (_, i) => ({
+      year: String(year - 3 + i),
+      count: 0,
+    }));
+    for (const { created_at } of records) {
+      if (!created_at || created_at > now) continue;
+      const date = manilaCalendar(created_at);
+      const yearsAgo = year - date.getUTCFullYear();
+      const monthsAgo = yearsAgo * 12 + month - date.getUTCMonth();
+      const daysAgo =
+        Math.floor(today.getTime() / dayMs) -
+        Math.floor(date.getTime() / dayMs);
+      if (daysAgo < 7) daily[6 - daysAgo].count++;
+      if (monthsAgo < 6) monthly[5 - monthsAgo].count++;
+      if (yearsAgo < 4) yearly[3 - yearsAgo].count++;
     }
-    return result;
+    return { daily, monthly, yearly };
   }
 
-  private getRollingDays(count = 7) {
-    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const now = new Date();
-    const result: { key: string; label: string; date: Date }[] = [];
-
-    for (let i = count - 1; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-      result.push({
-        key,
-        label: dayNames[d.getDay()],
-        date: d,
-      });
+  async activity(date?: string, limit = 500) {
+    let range: { gte: Date; lt: Date } | undefined;
+    if (date !== undefined) {
+      const midnight = Date.parse(date + 'T00:00:00Z');
+      if (
+        typeof date !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        !Number.isFinite(midnight) ||
+        new Date(midnight).toISOString().slice(0, 10) !== date
+      ) {
+        throw new BadRequestException('Choose a valid calendar date.');
+      }
+      const start = midnight - manilaOffset;
+      range = { gte: new Date(start), lt: new Date(start + dayMs) };
     }
-    return result;
-  }
-
-  private getRollingYears(count = 4) {
-    const currentYear = new Date().getFullYear();
-    const result: { year: number; label: string }[] = [];
-    for (let i = count - 1; i >= 0; i--) {
-      const year = currentYear - i;
-      result.push({ year, label: year.toString() });
-    }
-    return result;
-  }
-
-  private calculatePeriodTrends(records: { created_at: Date | null }[]) {
-    // 1. Monthly (last 6 months)
-    const rollingMonths = this.getRollingMonths(6);
-    const monthCounts: Record<string, number> = {};
-    rollingMonths.forEach((m) => {
-      monthCounts[m.key] = 0;
+    const rows = await this.prisma.user_activities.findMany({
+      where: { created_at: range },
+      include: { users: { select: { name: true, role: true } } },
+      orderBy: [
+        { created_at: { sort: 'desc', nulls: 'last' } },
+        { id: 'desc' },
+      ],
+      take: limit + 1,
     });
-
-    // 2. Daily (last 7 days)
-    const rollingDays = this.getRollingDays(7);
-    const dayCounts: Record<string, number> = {};
-    rollingDays.forEach((d) => {
-      dayCounts[d.key] = 0;
-    });
-
-    // 3. Yearly (last 4 years)
-    const rollingYears = this.getRollingYears(4);
-    const yearCounts: Record<number, number> = {};
-    rollingYears.forEach((y) => {
-      yearCounts[y.year] = 0;
-    });
-
-    records.forEach((r) => {
-      if (!r.created_at) return;
-      const date = new Date(r.created_at);
-
-      const mKey = `${date.getFullYear()}-${date.getMonth()}`;
-      if (monthCounts[mKey] !== undefined) {
-        monthCounts[mKey]++;
-      }
-
-      const dKey = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-      if (dayCounts[dKey] !== undefined) {
-        dayCounts[dKey]++;
-      }
-
-      const yr = date.getFullYear();
-      if (yearCounts[yr] !== undefined) {
-        yearCounts[yr]++;
-      }
-    });
-
-    return {
-      monthly: rollingMonths.map((m) => ({
-        month: m.month,
-        year: m.year,
-        count: monthCounts[m.key] || 0,
-      })),
-      daily: rollingDays.map((d) => ({
-        day: d.label,
-        count: dayCounts[d.key] || 0,
-      })),
-      yearly: rollingYears.map((y) => ({
-        year: y.label,
-        count: yearCounts[y.year] || 0,
-      })),
-    };
+    const recentActivities = rows.slice(0, limit).map((act) => ({
+      id: act.id.toString(),
+      userName: act.users?.name ?? 'System',
+      role: act.users
+        ? act.users.role.charAt(0).toUpperCase() + act.users.role.slice(1)
+        : 'System',
+      action: act.action,
+      timestamp: act.created_at
+        ? this.diffForHumans(act.created_at)
+        : 'Not recorded',
+      rawDate: act.created_at?.toISOString() ?? null,
+    }));
+    return { success: true, recentActivities, truncated: rows.length > limit };
   }
 
   async adminMetrics() {
@@ -175,31 +146,14 @@ export class DashboardService {
       where: { status: 'rejected' },
     });
 
-    // Recent Activity Feed (Limit 10)
-    const recentActivitiesRaw = await this.prisma.user_activities.findMany({
-      include: {
-        users: true,
-      },
-      orderBy: {
-        created_at: 'desc',
-      },
-      take: 10,
-    });
-
-    const recentActivities = recentActivitiesRaw.map((act) => ({
-      id: act.id.toString(),
-      userName: act.users ? act.users.name : 'System',
-      role: act.users ? act.users.role.charAt(0).toUpperCase() + act.users.role.slice(1) : 'System',
-      action: act.action,
-      timestamp: act.created_at ? this.diffForHumans(act.created_at) : 'just now',
-      rawDate: act.created_at,
-    }));
+    const { recentActivities } = await this.activity(undefined, 10);
+    const now = new Date();
 
     // Post Trends
-    const posts = await this.prisma.posts.findMany({
-      select: { created_at: true },
+    const allPosts = await this.prisma.posts.findMany({
+      select: { category: true, created_at: true },
     });
-    const postPeriodTrends = this.calculatePeriodTrends(posts);
+    const postPeriodTrends = this.calculatePeriodTrends(allPosts, now);
     const trends = postPeriodTrends.monthly.map((row) => ({
       month: row.month,
       submissions: row.count,
@@ -209,17 +163,13 @@ export class DashboardService {
     const users = await this.prisma.users.findMany({
       select: { created_at: true },
     });
-    const userPeriodTrends = this.calculatePeriodTrends(users);
+    const userPeriodTrends = this.calculatePeriodTrends(users, now);
     const growth = userPeriodTrends.monthly.map((row) => ({
       month: row.month,
       users: row.count,
     }));
 
     // ─── Content Publishing Analytics ─────────────────────────────────────
-    const allPosts = await this.prisma.posts.findMany({
-      select: { category: true, status: true, published_at: true, created_at: true },
-    });
-
     // Category breakdown
     const categoryMap: Record<string, number> = {};
     allPosts.forEach((p) => {
@@ -232,12 +182,6 @@ export class DashboardService {
       .sort((a, b) => b.count - a.count);
 
     // Status breakdown
-    const statusMap: Record<string, number> = {
-      draft: draftPosts,
-      pending: pendingPosts,
-      published: publishedPosts,
-      rejected: rejectedPosts,
-    };
     const statusBreakdown = [
       { name: 'published', count: publishedPosts },
       { name: 'pending', count: pendingPosts },
@@ -256,61 +200,34 @@ export class DashboardService {
     };
 
     // ─── User Activity Analytics ──────────────────────────────────────────
-    const now = new Date();
     const thirtyMinAgo = new Date(now.getTime() - 30 * 60 * 1000);
+    const activeUsers = await this.prisma.user_activities.findMany({
+      where: { created_at: { gte: thirtyMinAgo, lte: now } },
+      select: { user_id: true },
+      distinct: ['user_id'],
+    });
+    // These legacy response keys describe activity, not open browser sessions.
+    const activeSessions = activeUsers.length;
+    const totalSessions = await this.prisma.user_activities.count({
+      where: { action: 'Logged in successfully.' },
+    });
 
-    // Active sessions (distinct active users in last 30 min, fallback minimum 1 for current admin)
-    let activeSessions = 0;
-    try {
-      const activeUsersRaw = await this.prisma.user_activities.findMany({
-        where: {
-          created_at: { gte: thirtyMinAgo },
-        },
-        select: { user_id: true },
-        distinct: ['user_id'],
-      });
-      activeSessions = Math.max(1, activeUsersRaw.length);
-    } catch {
-      activeSessions = 1;
-    }
-
-    // Total sessions (all login actions recorded or all distinct sessions)
-    let totalSessions = 0;
-    try {
-      const loginCount = await this.prisma.user_activities.count({
-        where: {
-          action: { contains: 'Logged in' },
-        },
-      });
-      const totalActivitiesCount = await this.prisma.user_activities.count();
-      totalSessions = Math.max(activeSessions, loginCount > 0 ? loginCount : totalActivitiesCount);
-    } catch {
-      totalSessions = activeSessions;
-    }
-
-    // Activity timeline — count activities per hour for the last 7 days
-    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const sevenDaysAgo = new Date(now.getTime() - 7 * dayMs);
+    const today = Math.floor(manilaCalendar(now).getTime() / dayMs);
+    const firstDay = new Date((today - 6) * dayMs - manilaOffset);
     const recentUserActivities = await this.prisma.user_activities.findMany({
-      where: {
-        created_at: { gte: sevenDaysAgo },
-      },
+      where: { created_at: { gte: firstDay, lte: now } },
       select: { created_at: true },
     });
-
-    // Build 7×24 grid (day × hour)
     const heatMapData: number[][] = Array.from({ length: 7 }, () =>
-      Array(24).fill(0),
+      Array<number>(24).fill(0),
     );
-    recentUserActivities.forEach((act) => {
-      if (!act.created_at) return;
-      const d = new Date(act.created_at);
-      const dayIndex = Math.floor(
-        (now.getTime() - d.getTime()) / (24 * 60 * 60 * 1000),
-      );
-      if (dayIndex >= 0 && dayIndex < 7) {
-        heatMapData[6 - dayIndex][d.getHours()]++;
-      }
-    });
+    for (const { created_at } of recentUserActivities) {
+      if (!created_at) continue;
+      const date = manilaCalendar(created_at);
+      const row = Math.floor(date.getTime() / dayMs) - today + 6;
+      if (heatMapData[row]) heatMapData[row][date.getUTCHours()]++;
+    }
 
     // Top 5 most active users (by activity count in last 30 days)
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
@@ -325,12 +242,13 @@ export class DashboardService {
     });
 
     const topUserIds = activityCounts.map((a) => a.user_id);
-    const topUsersRaw = topUserIds.length > 0
-      ? await this.prisma.users.findMany({
-          where: { id: { in: topUserIds } },
-          select: { id: true, name: true, role: true, email: true },
-        })
-      : [];
+    const topUsersRaw =
+      topUserIds.length > 0
+        ? await this.prisma.users.findMany({
+            where: { id: { in: topUserIds } },
+            select: { id: true, name: true, role: true, email: true },
+          })
+        : [];
 
     const topActiveUsers = activityCounts.map((ac) => {
       const user = topUsersRaw.find((u) => u.id === ac.user_id);
@@ -353,40 +271,18 @@ export class DashboardService {
 
     // ─── User Growth Analytics ────────────────────────────────────────────
     // Role distribution
-    const allUsers = await this.prisma.users.findMany({
-      select: { role: true },
-    });
-    const roleMap: Record<string, number> = {
-      admin: totalAdmins,
-      organization: totalOrgs,
-      member: totalMembers,
-    };
     const roleDistribution = [
       { role: 'admin', count: totalAdmins },
       { role: 'organization', count: totalOrgs },
       { role: 'member', count: totalMembers },
     ].filter((r) => r.count > 0 || totalUsers === 0);
 
-    // Membership application stats
-    let membershipStats = { pending: 0, approved: 0, rejected: 0, total: 0 };
-    try {
-      const membershipApps = await this.prisma.membershipApplication.findMany({
-        select: { status: true },
-      });
-      membershipApps.forEach((app) => {
-        membershipStats.total++;
-        const st = (app.status || '').toLowerCase();
-        if (st === 'pending' || st === 'under_review' || st === 'submitted') {
-          membershipStats.pending++;
-        } else if (st === 'approved') {
-          membershipStats.approved++;
-        } else if (st === 'rejected') {
-          membershipStats.rejected++;
-        }
-      });
-    } catch {
-      // MembershipApplication table may not exist
-    }
+    const membershipStats = await applicationStats(this.prisma).catch(
+      (error) => {
+        console.error('Could not load membership application counts', error);
+        return null;
+      },
+    );
 
     // Count new users in last 30 days
     let newUsersLast30Days = 0;
@@ -406,64 +302,50 @@ export class DashboardService {
     };
 
     // ─── System & Security Metrics ────────────────────────────────────────
-    let failedLogins = 0;
-    let recentSecurityEvents: any[] = [];
-    try {
-      const failedLoginActivities = await this.prisma.user_activities.findMany({
-        where: {
-          action: { contains: 'failed' },
-          created_at: { gte: sevenDaysAgo },
-        },
-        include: { users: { select: { name: true, email: true } } },
-        orderBy: { created_at: 'desc' },
-        take: 10,
-      });
-      failedLogins = failedLoginActivities.length;
+    const failedLogins = await this.prisma.user_activities.count({
+      where: {
+        AND: [
+          { action: { contains: 'failed', mode: 'insensitive' } },
+          { action: { contains: 'login', mode: 'insensitive' } },
+        ],
+        created_at: { gte: sevenDaysAgo, lte: now },
+      },
+    });
 
-      // Also get any security/audit activities
-      const auditActivities = await this.prisma.user_activities.findMany({
-        where: {
-          OR: [
-            { action: { contains: 'failed' } },
-            { action: { contains: 'password' } },
-            { action: { contains: 'deactivated' } },
-            { action: { contains: 'role' } },
-          ],
-          created_at: { gte: sevenDaysAgo },
-        },
-        include: { users: { select: { name: true, email: true } } },
-        orderBy: { created_at: 'desc' },
-        take: 8,
-      });
+    // Also get any security/audit activities
+    const auditActivities = await this.prisma.user_activities.findMany({
+      where: {
+        OR: [
+          { action: { contains: 'failed' } },
+          { action: { contains: 'password' } },
+          { action: { contains: 'deactivated' } },
+          { action: { contains: 'role' } },
+        ],
+        created_at: { gte: sevenDaysAgo },
+      },
+      include: { users: { select: { name: true, email: true } } },
+      orderBy: { created_at: 'desc' },
+      take: 8,
+    });
 
-      recentSecurityEvents = auditActivities.map((e) => ({
-        id: e.id.toString(),
-        action: e.action,
-        ip: e.ip_address || '127.0.0.1',
-        user: e.users?.name || 'System / Guest',
-        time: e.created_at ? this.diffForHumans(e.created_at) : 'just now',
-      }));
-    } catch {
-      failedLogins = 0;
-    }
+    const recentSecurityEvents = auditActivities.map((e) => ({
+      id: e.id.toString(),
+      action: e.action,
+      ip: e.ip_address || 'IP not recorded',
+      user: e.users?.name || 'System / Guest',
+      time: e.created_at ? this.diffForHumans(e.created_at) : 'just now',
+    }));
 
-    // Unique IPs in last 7 days
-    let uniqueIPs = 1;
-    try {
-      const ipActivities = await this.prisma.user_activities.findMany({
-        where: {
-          created_at: { gte: sevenDaysAgo },
-          ip_address: { not: null },
-        },
-        select: { ip_address: true },
-        distinct: ['ip_address'],
-      });
-      uniqueIPs = Math.max(1, ipActivities.length);
-    } catch {
-      uniqueIPs = 1;
-    }
+    const ipActivities = await this.prisma.user_activities.findMany({
+      where: {
+        created_at: { gte: sevenDaysAgo },
+        ip_address: { not: null },
+      },
+      select: { ip_address: true },
+      distinct: ['ip_address'],
+    });
+    const uniqueIPs = ipActivities.length;
 
-    // Dynamic accurate security score (0-100)
     let securityScore = 95;
     if (failedLogins > 20) securityScore -= 30;
     else if (failedLogins > 10) securityScore -= 20;
@@ -473,7 +355,8 @@ export class DashboardService {
     const deactivatedUsers = await this.prisma.users.count({
       where: { status: 'deactivated' },
     });
-    if (deactivatedUsers > 0) securityScore -= Math.min(10, deactivatedUsers * 2);
+    if (deactivatedUsers > 0)
+      securityScore -= Math.min(10, deactivatedUsers * 2);
 
     securityScore = Math.max(50, Math.min(100, securityScore));
 
@@ -483,6 +366,7 @@ export class DashboardService {
       failedLoginsLast7Days: failedLogins,
       uniqueIPsLast7Days: uniqueIPs,
       securityScore,
+      deactivatedUsers,
       recentSecurityEvents,
       totalActivities: recentUserActivities.length,
     };
@@ -514,10 +398,16 @@ export class DashboardService {
       id: string;
       title: string;
       description: string;
-      source: 'overview' | 'create-post' | 'approve-post' | 'manage-users' | 'messages';
+      source:
+        | 'overview'
+        | 'create-post'
+        | 'approve-post'
+        | 'manage-users'
+        | 'messages'
+        | 'applications';
       timeLabel: string;
       href: string;
-      rawDate: string;
+      rawDate: string | null;
     };
 
     const notifications: NotificationItem[] = [];
@@ -527,31 +417,34 @@ export class DashboardService {
       const pendingPosts = await this.prisma.posts.findMany({
         where: { status: 'pending' },
         include: { users: true },
-        orderBy: { created_at: 'desc' },
+        orderBy: { created_at: { sort: 'desc', nulls: 'last' } },
         take: 10,
       });
 
       for (const post of pendingPosts) {
         notifications.push({
           id: `pending-post-${post.id.toString()}`,
-          title: `Post Pending Approval: "${post.title.length > 42 ? post.title.slice(0, 40) + '...' : post.title}"`,
-          description: `Submitted by ${post.author || post.users?.name || 'Author'} in ${post.category}. Moderation review required.`,
+          title: `Review post “${post.title.length > 42 ? post.title.slice(0, 40) + '...' : post.title}”`,
+          description: `Submitted by ${post.author || post.users?.name || 'Author'} in ${post.category}.`,
           source: 'approve-post',
-          timeLabel: post.created_at ? this.diffForHumans(post.created_at) : 'Active',
+          timeLabel: post.created_at
+            ? this.diffForHumans(post.created_at)
+            : 'Date not recorded',
           href: '/admin-dashboard/approve-post',
-          rawDate: post.created_at ? post.created_at.toISOString() : new Date().toISOString(),
+          rawDate: post.created_at?.toISOString() ?? null,
         });
       }
     } catch (err) {
-      console.error('Error fetching pending posts for admin notifications:', err);
+      console.error(
+        'Error fetching pending posts for admin notifications:',
+        err,
+      );
     }
 
     // 2. Pending Membership Applications
     try {
       const pendingApps = await this.prisma.membershipApplication.findMany({
-        where: {
-          status: { in: ['submitted', 'under_review', 'draft'] },
-        },
+        where: awaitingReview,
         include: { applicant: true },
         orderBy: { createdAt: 'desc' },
         take: 10,
@@ -559,31 +452,39 @@ export class DashboardService {
 
       for (const app of pendingApps) {
         let applicantName = app.applicant?.name;
-        if (!applicantName && app.profileData && typeof app.profileData === 'object') {
-          const pd: any = app.profileData;
-          applicantName = [pd.firstName, pd.lastName].filter(Boolean).join(' ');
+        if (
+          !applicantName &&
+          app.profileData &&
+          typeof app.profileData === 'object' &&
+          !Array.isArray(app.profileData)
+        ) {
+          const pd = app.profileData;
+          applicantName = [pd.firstName, pd.lastName]
+            .filter((name): name is string => typeof name === 'string')
+            .join(' ');
         }
         applicantName = applicantName || 'Applicant';
 
         const statusLabel =
-          app.status === 'submitted'
-            ? 'Submitted'
-            : app.status === 'under_review'
-            ? 'Under Review'
-            : 'Draft Incomplete';
+          app.status === 'submitted' ? 'Submitted' : 'Under Review';
 
         notifications.push({
           id: `membership-app-${app.id}`,
           title: `Membership Application: ${applicantName}`,
           description: `${app.membershipType} membership application (${statusLabel}) awaiting review.`,
-          source: 'manage-users',
-          timeLabel: app.submittedAt ? this.diffForHumans(app.submittedAt) : this.diffForHumans(app.createdAt),
+          source: 'applications',
+          timeLabel: app.submittedAt
+            ? this.diffForHumans(app.submittedAt)
+            : this.diffForHumans(app.createdAt),
           href: '/admin-dashboard/membership-applications',
           rawDate: (app.submittedAt || app.createdAt).toISOString(),
         });
       }
     } catch (err) {
-      console.error('Error fetching membership applications for admin notifications:', err);
+      console.error(
+        'Error fetching membership applications for admin notifications:',
+        err,
+      );
     }
 
     // 3. Inbound Messages & Inquiries
@@ -602,7 +503,8 @@ export class DashboardService {
       });
 
       for (const msg of recentMessages) {
-        const senderName = msg.users_messages_sender_idTousers?.name || 'Inquirer';
+        const senderName =
+          msg.users_messages_sender_idTousers?.name || 'Inquirer';
         notifications.push({
           id: `msg-${msg.id.toString()}`,
           title: `New Message from ${senderName}`,
@@ -610,9 +512,13 @@ export class DashboardService {
             msg.text.length > 55 ? msg.text.slice(0, 52) + '...' : msg.text
           }`,
           source: 'messages',
-          timeLabel: msg.created_at ? this.diffForHumans(msg.created_at) : 'recently',
+          timeLabel: msg.created_at
+            ? this.diffForHumans(msg.created_at)
+            : 'recently',
           href: '/admin-dashboard/view-messages',
-          rawDate: msg.created_at ? msg.created_at.toISOString() : new Date().toISOString(),
+          rawDate: msg.created_at
+            ? msg.created_at.toISOString()
+            : new Date().toISOString(),
         });
       }
     } catch (err) {
@@ -633,20 +539,27 @@ export class DashboardService {
           title: `Article Submission: "${art.title.length > 42 ? art.title.slice(0, 40) + '...' : art.title}"`,
           description: `Author: ${art.author} • Status: ${art.status}.`,
           source: 'overview',
-          timeLabel: art.created_at ? this.diffForHumans(art.created_at) : 'recently',
+          timeLabel: art.created_at
+            ? this.diffForHumans(art.created_at)
+            : 'recently',
           href: '/admin-dashboard',
-          rawDate: art.created_at ? art.created_at.toISOString() : new Date().toISOString(),
+          rawDate: art.created_at
+            ? art.created_at.toISOString()
+            : new Date().toISOString(),
         });
       }
     } catch (err) {
-      console.error('Error fetching article submissions for admin notifications:', err);
+      console.error(
+        'Error fetching article submissions for admin notifications:',
+        err,
+      );
     }
 
     // 5. Recent User Registrations
     try {
       const recentUsers = await this.prisma.users.findMany({
         where: { role: { in: ['member', 'organization'] } },
-        orderBy: { created_at: 'desc' },
+        orderBy: { created_at: { sort: 'desc', nulls: 'last' } },
         take: 8,
       });
 
@@ -658,13 +571,18 @@ export class DashboardService {
             u.university || u.email
           }`,
           source: 'manage-users',
-          timeLabel: u.created_at ? this.diffForHumans(u.created_at) : 'recently',
+          timeLabel: u.created_at
+            ? this.diffForHumans(u.created_at)
+            : 'Date not recorded',
           href: '/admin-dashboard/manage-users',
-          rawDate: u.created_at ? u.created_at.toISOString() : new Date().toISOString(),
+          rawDate: u.created_at?.toISOString() ?? null,
         });
       }
     } catch (err) {
-      console.error('Error fetching recent users for admin notifications:', err);
+      console.error(
+        'Error fetching recent users for admin notifications:',
+        err,
+      );
     }
 
     // 6. Recent User Activities (System Audit Events)
@@ -677,15 +595,26 @@ export class DashboardService {
 
       for (const act of recentActivities) {
         const actorName = act.users?.name || 'System';
-        const time = act.created_at ? this.diffForHumans(act.created_at) : 'recently';
-        let source: 'overview' | 'create-post' | 'approve-post' | 'manage-users' | 'messages' = 'overview';
+        const time = act.created_at
+          ? this.diffForHumans(act.created_at)
+          : 'recently';
+        let source:
+          | 'overview'
+          | 'create-post'
+          | 'approve-post'
+          | 'manage-users'
+          | 'messages' = 'overview';
         let href = '/admin-dashboard';
 
         const actionLower = act.action.toLowerCase();
         if (actionLower.includes('post') || actionLower.includes('article')) {
           source = 'approve-post';
           href = '/admin-dashboard/approve-post';
-        } else if (actionLower.includes('user') || actionLower.includes('registered') || actionLower.includes('member')) {
+        } else if (
+          actionLower.includes('user') ||
+          actionLower.includes('registered') ||
+          actionLower.includes('member')
+        ) {
           source = 'manage-users';
           href = '/admin-dashboard/manage-users';
         } else if (actionLower.includes('message')) {
@@ -706,11 +635,16 @@ export class DashboardService {
           source,
           timeLabel: time,
           href,
-          rawDate: act.created_at ? act.created_at.toISOString() : new Date().toISOString(),
+          rawDate: act.created_at
+            ? act.created_at.toISOString()
+            : new Date().toISOString(),
         });
       }
     } catch (err) {
-      console.error('Error fetching recent activities for admin notifications:', err);
+      console.error(
+        'Error fetching recent activities for admin notifications:',
+        err,
+      );
     }
 
     // Deduplicate by ID
@@ -722,9 +656,9 @@ export class DashboardService {
     }
 
     const sorted = Array.from(uniqueMap.values()).sort((a, b) => {
-      const timeA = new Date(a.rawDate).getTime();
-      const timeB = new Date(b.rawDate).getTime();
-      return timeB - timeA;
+      if (!a.rawDate) return b.rawDate ? 1 : 0;
+      if (!b.rawDate) return -1;
+      return Date.parse(b.rawDate) - Date.parse(a.rawDate);
     });
 
     return {
@@ -733,7 +667,7 @@ export class DashboardService {
     };
   }
 
-  async orgMetrics(orgUser: any) {
+  async orgMetrics(orgUser: { id: bigint; university: string | null }) {
     const pendingPosts = await this.prisma.posts.count({
       where: { user_id: orgUser.id, status: 'pending' },
     });
@@ -743,7 +677,7 @@ export class DashboardService {
     const rejectedPosts = await this.prisma.posts.count({
       where: { user_id: orgUser.id, status: 'rejected' },
     });
-    
+
     const activeReviewsCount = await this.prisma.article_submissions.count({
       where: {
         user_id: orgUser.id,
@@ -767,8 +701,21 @@ export class DashboardService {
 
     const activeReviews = activeReviewsRaw.map((sub) => {
       const reviewer = sub.users_article_submissions_reviewer_idTousers;
-      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      
+      const months = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+      ];
+
       let dueDateFormatted = 'No Due Date';
       if (sub.due_date) {
         const date = new Date(sub.due_date);
@@ -780,7 +727,10 @@ export class DashboardService {
         title: sub.title,
         reviewer: reviewer ? reviewer.name : 'Unassigned Reviewer',
         dueDate: dueDateFormatted,
-        status: (sub.status === 'pending' || sub.status === 'in-review') ? 'in-review' : 'revision',
+        status:
+          sub.status === 'pending' || sub.status === 'in-review'
+            ? 'in-review'
+            : 'revision',
       };
     });
 
@@ -800,7 +750,9 @@ export class DashboardService {
       id: u.id.toString(),
       name: u.name,
       role: u.role.charAt(0).toUpperCase() + u.role.slice(1),
-      submittedAt: u.created_at ? this.diffForHumans(u.created_at) : 'some time ago',
+      submittedAt: u.created_at
+        ? this.diffForHumans(u.created_at)
+        : 'some time ago',
     }));
 
     // Recent Activity Feed for this organization
@@ -813,7 +765,9 @@ export class DashboardService {
     const recentActivities = recentActivitiesRaw.map((act) => ({
       id: act.id.toString(),
       action: act.action,
-      timestamp: act.created_at ? this.diffForHumans(act.created_at) : 'some time ago',
+      timestamp: act.created_at
+        ? this.diffForHumans(act.created_at)
+        : 'some time ago',
     }));
 
     // System data logs (detailed actions logs)
@@ -821,7 +775,9 @@ export class DashboardService {
       id: act.id.toString(),
       entry: act.action,
       source: act.ip_address ? `IP: ${act.ip_address}` : 'Supabase Hook',
-      time: act.created_at ? this.diffForHumans(act.created_at) : 'some time ago',
+      time: act.created_at
+        ? this.diffForHumans(act.created_at)
+        : 'some time ago',
     }));
 
     return {

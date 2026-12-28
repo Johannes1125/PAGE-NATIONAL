@@ -1,681 +1,379 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { CalendarDays, Eye, FileUp, Image as ImageIcon, Link2, List, ListOrdered, X, Check, Loader2 } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import Image from "next/image";
+import {
+  CalendarClock, ChevronDown, Clock3, Eye, FileText, Globe2, History,
+  Image as ImageIcon, ListChecks, Loader2, Save, Send, SlidersHorizontal,
+  SquarePen, Users, X,
+} from "lucide-react";
+import { gooeyToast } from "goey-toast";
 import AdminSidebarLayout from "../components/AdminSidebarLayout";
-import { gooeyToast } from "goey-toast"; 
-import "goey-toast/styles.css";
-import "./create-new-post.css";
-import "../admin-dashboard.css";
+import { getPostStatusLabel } from "../audit-log/post-directory";
 import { api } from "../../lib/api-client";
+import { renderPostBody } from "../../lib/post-body";
+import PostEditor from "./PostEditor";
+import PostFile from "./PostFile";
+import styles from "./post.module.css";
 
-type PublishMode = "now" | "schedule";
-type PostRecordStatus = "draft" | "pending" | "published" | "scheduled";
-
-type PostRecord = {
-  id: string;
+const publishing = {
+  published: { label: "Publish now", action: "Publish post", icon: Globe2, success: "Post published in News." },
+  pending: { label: "Send for review", action: "Send for review", icon: ListChecks, success: "Post sent for review." },
+  later: { label: "Plan for later", action: "Save dated draft", icon: CalendarClock, success: "Draft saved with a planned date." },
+};
+type Mode = keyof typeof publishing;
+type Field = "title" | "excerpt" | "body" | "team" | "featured" | "planned";
+type Post = {
+  id: number | string;
   title: string;
-  category: string;
-  author: string;
-  excerpt: string;
-  contentHtml: string;
-  status: PostRecordStatus;
-  scheduledAt?: string;
-  publishedAt?: string;
-  createdAt: string;
+  status: string;
+  created_at: string | null;
+  published_at: string | null;
+  scheduled_at: string | null;
 };
 
-// Builds a short editorial-style reference tag from a record, e.g. "ART-4F12"
-const referenceTag = (record: PostRecord) => {
-  const prefix = record.category.slice(0, 3).toUpperCase();
-  const suffix = record.id.slice(-4).toUpperCase();
-  return `${prefix}-${suffix}`;
-};
-
-export default function CreateNewPostPage() {
-  const router = useRouter();
-
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState("article");
-  const [author, setAuthor] = useState("Dr. E. Santos");
-  const [dateTime, setDateTime] = useState("");
-  const [assignedMembers, setAssignedMembers] = useState("none");
-  const [excerpt, setExcerpt] = useState("");
-  const [contentHtml, setContentHtml] = useState("");
-  const [publishMode, setPublishMode] = useState<PublishMode>("now");
-  const [scheduledAt, setScheduledAt] = useState("");
-  const [visibility, setVisibility] = useState("public");
-
-  const [featuredImageFiles, setFeaturedImageFiles] = useState<File[]>([]);
-  const [proofFiles, setProofFiles] = useState<File[]>([]);
-  const [supportingFiles, setSupportingFiles] = useState<File[]>([]);
-
-  const [records, setRecords] = useState<PostRecord[]>([]);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-
-  const editorRef = useRef<HTMLDivElement | null>(null);
-
-  // Fetch recent posts to display in the sidebar
-  const fetchRecentPosts = async () => {
-    try {
-      const response = await api.get('/posts');
-      const postsList = Array.isArray(response.data) ? response.data : [];
-      const mapped: PostRecord[] = postsList.map((post: any) => ({
-        id: post.id.toString(),
-        title: post.title,
-        category: post.category,
-        author: post.author || "Unknown",
-        excerpt: post.excerpt || "",
-        contentHtml: post.content_html || "",
-        status: post.status,
-        createdAt: new Date(post.created_at).toLocaleString(),
-      }));
-      setRecords(mapped);
-    } catch (err) {
-      console.error("Failed to load posts", err);
-    }
-  };
+function RecentPosts() {
+  const [posts, setPosts] = useState<Post[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    fetchRecentPosts();
-  }, []);
-
-  const validateForm = (isDraft: boolean): string | null => {
-    if (isDraft) {
-      if (!title.trim()) return "Please enter a Post Title to save a draft.";
-      return null;
-    }
-
-    if (!title.trim()) return "Please enter a Post Title.";
-    if (!category.trim()) return "Please select a Category.";
-    if (!author.trim()) return "Please enter an Author's Name.";
-    if (!dateTime.trim()) return "Please set a Date & Time.";
-    if (assignedMembers === "none") return "Please assign members to this post.";
-    if (!visibility.trim()) return "Please select a Visibility setting.";
-    if (!excerpt.trim()) return "An excerpt is required for the preview card.";
-    
-    const strippedContent = contentHtml.replace(/<[^>]*>?/gm, '').trim();
-    if (!strippedContent) return "The body content cannot be empty.";
-
-    if (featuredImageFiles.length === 0) return "Please upload a Featured Image.";
-    
-    if (category === "events" && proofFiles.length === 0) {
-      return "Please upload Proof of Payment for this event.";
-    }
-
-    if (publishMode === "schedule" && !scheduledAt) {
-      return "Please select a Date & Time for scheduling.";
-    }
-
-    return null;
-  };
-
-  const applyFormat = (command: string, value?: string) => {
-    document.execCommand(command, false, value);
-    setContentHtml(editorRef.current?.innerHTML ?? "");
-  };
-
-  const handleOpenPreview = () => {
-    if (!title.trim()) {
-      gooeyToast.error("A Post Title is required before generating a preview.");
-      return;
-    }
-    setError("");
-    setPreviewOpen(true);
-  };
-
-  const handleSaveDraft = async () => {
-    const validationError = validateForm(true);
-    if (validationError) {
-      setError(validationError);
-      gooeyToast.error(validationError);
-      return;
-    }
-
-    setIsLoading(true);
-    setError("");
-    try {
-      const formData = new FormData();
-      formData.append("title", title.trim());
-      formData.append("category", category);
-      formData.append("content_html", contentHtml);
-      formData.append("excerpt", excerpt.trim());
-      formData.append("assigned_members", assignedMembers);
-      formData.append("status", "draft");
-
-      if (featuredImageFiles[0]) {
-        formData.append("featured_image", featuredImageFiles[0]);
-      }
-      if (proofFiles[0] && category === "events") {
-        formData.append("proof_of_payment", proofFiles[0]);
-      }
-      if (supportingFiles[0]) {
-        formData.append("supporting_file", supportingFiles[0]);
-      }
-
-      const res = await api.postMultipart("/posts", formData);
-      gooeyToast.success(res.message || "Draft successfully saved!");
-      
-      // Clear and reload
-      setTitle("");
-      setExcerpt("");
-      setContentHtml("");
-      if (editorRef.current) {
-        editorRef.current.innerHTML = "";
-      }
-      setFeaturedImageFiles([]);
-      setProofFiles([]);
-      setSupportingFiles([]);
-      
-      fetchRecentPosts();
-    } catch (err: any) {
-      gooeyToast.error(err.message || "Failed to save draft.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleSubmit = async () => {
-    const validationError = validateForm(false);
-    if (validationError) {
-      setError(validationError);
-      gooeyToast.error(validationError);
-      return;
-    }
-
-    const targetStatus = publishMode === "now" ? "published" : "draft"; // Backend default for moderation/schedules
-
-    setIsLoading(true);
-    setError("");
-    try {
-      const formData = new FormData();
-      formData.append("title", title.trim());
-      formData.append("category", category);
-      formData.append("content_html", contentHtml);
-      formData.append("excerpt", excerpt.trim());
-      formData.append("assigned_members", assignedMembers);
-      formData.append("status", targetStatus);
-
-      if (publishMode === "schedule" && scheduledAt) {
-        formData.append("scheduled_at", scheduledAt);
-      }
-
-      if (featuredImageFiles[0]) {
-        formData.append("featured_image", featuredImageFiles[0]);
-      }
-      if (proofFiles[0] && category === "events") {
-        formData.append("proof_of_payment", proofFiles[0]);
-      }
-      if (supportingFiles[0]) {
-        formData.append("supporting_file", supportingFiles[0]);
-      }
-
-      const res = await api.postMultipart("/posts", formData);
-      gooeyToast.success(res.message || "Post successfully submitted!");
-      
-      // Reset form fields
-      setTitle("");
-      setExcerpt("");
-      setContentHtml("");
-      if (editorRef.current) {
-        editorRef.current.innerHTML = "";
-      }
-      setFeaturedImageFiles([]);
-      setProofFiles([]);
-      setSupportingFiles([]);
-      
-      fetchRecentPosts();
-    } catch (err: any) {
-      gooeyToast.error(err.message || "Failed to submit post.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // 🆕 refs to reset file inputs when a file is removed
-const featuredInputRef = useRef<HTMLInputElement | null>(null);
-const proofInputRef = useRef<HTMLInputElement | null>(null);
-const supportingInputRef = useRef<HTMLInputElement | null>(null);
-
-// ...existing state stays the same...
-
-// 🆕 removes a file from the given category's file list and resets the input
-const handleRemoveFile = (
-  category: "featured" | "proof" | "supporting",
-  idx: number
-) => {
-  if (category === "featured") {
-    setFeaturedImageFiles((prev) => prev.filter((_, i) => i !== idx));
-    if (featuredInputRef.current) featuredInputRef.current.value = "";
-  } else if (category === "proof") {
-    setProofFiles((prev) => prev.filter((_, i) => i !== idx));
-    if (proofInputRef.current) proofInputRef.current.value = "";
-  } else {
-    setSupportingFiles((prev) => prev.filter((_, i) => i !== idx));
-    if (supportingInputRef.current) supportingInputRef.current.value = "";
-  }
-  if (error) setError("");
-};
-
-// 🆕 renderFileList now accepts an onRemove callback and shows an X button
-const renderFileList = (files: File[], onRemove: (idx: number) => void) => {
-  if (files.length === 0) return <small className="cnp-upload__empty">No file chosen</small>;
+    let active = true;
+    api.get<{ posts: Post[] }>("/posts").then(
+      ({ posts }) => {
+        if (!active) return;
+        if (Array.isArray(posts)) setPosts(posts);
+        else setFailed(true);
+      },
+      () => { if (active) setFailed(true); },
+    );
+    return () => { active = false; };
+  }, [attempt]);
 
   return (
-    <ul className="cnp-upload__file-list">
-      {files.map((file, idx) => (
-        <li key={idx} className="cnp-file-item">
-          <span className="cnp-file-name" title={file.name}>{file.name}</span>
-          <div className="cnp-file-item__actions"> {/* 🆕 */}
-            {file.type.startsWith("image/") && (
-              <button
-                type="button"
-                className="cnp-file-preview-btn"
-                onClick={(e) => {
-                  e.preventDefault();
-                  setImagePreviewUrl(URL.createObjectURL(file));
-                }}
-                aria-label={`Preview ${file.name}`}
-              >
-                <Eye size={14} />
-              </button>
-            )}
-            {/* 🆕 remove button */}
-            <button
-              type="button"
-              className="cnp-file-remove-btn"
-              onClick={(e) => {
-                e.preventDefault();
-                onRemove(idx);
-              }}
-              aria-label={`Remove ${file.name}`}
-            >
-              <X size={14} />
-            </button>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-};
-
-  return (
-    <AdminSidebarLayout
-      pageClassName="cnp-page"
-      mainClassName="cnp-main"
-      title="Create New Post"
-      subtitle="Build your post, attach resources, and schedule or publish instantly."
-    >
-      <section className="cnp-content">
-        <section className="cnp-layout">
-          {/* Main Card */}
-          <article className="cnp-card">
-            <div className="cnp-card__section-title">
-              <span className="cnp-eyebrow">Submission Details</span>
-              <h3>Post Basics</h3>
-              <p>Set the metadata, authorship, and targeting parameters of this post.</p>
-            </div>
-
-            <div className="cnp-field">
-              <span>Post Title <span className="cnp-required">*</span></span>
-              <input
-                value={title}
-                onChange={(event) => {
-                  const v = event.target.value;
-                  const transformed = v ? v.charAt(0).toUpperCase() + v.slice(1) : v;
-                  setTitle(transformed);
-                  if (error) setError("");
-                }}
-                placeholder="e.g. Advancements in Graduate Education"
-              />
-            </div>
-
-            <div className="cnp-grid-2">
-              <div className="cnp-field">
-                <span>Category <span className="cnp-required">*</span></span>
-                <select value={category} onChange={(event) => setCategory(event.target.value)}>
-                  <option value="article">Article</option>
-                  <option value="research">Research</option>
-                  <option value="journal">Journal</option>
-                  <option value="events">Events</option>
-                </select>
-              </div>
-
-              <div className="cnp-field">
-                <span>Author&apos;s Name <span className="cnp-required">*</span></span>
-                <input
-                  value={author}
-                  onChange={(event) => {
-                    const v = event.target.value;
-                    const transformed = v ? v.charAt(0).toUpperCase() + v.slice(1) : v;
-                    setAuthor(transformed);
-                    if (error) setError("");
-                  }}
-                  placeholder="Enter author name"
-                />
-              </div>
-            </div>
-
-            <div className="cnp-grid-2">
-              <div className="cnp-field">
-                <span>Date &amp; Time <span className="cnp-required">*</span></span>
-                <div className="cnp-field__with-icon">
-                  <CalendarDays size={14} className="cnp-field__icon" />
-                  <input
-                    type="datetime-local"
-                    value={dateTime}
-                    onChange={(event) => {
-                      setDateTime(event.target.value);
-                      if (error) setError("");
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div className="cnp-field">
-                <span>Assigned Members <span className="cnp-required">*</span></span>
-                <select value={assignedMembers} onChange={(event) => {
-                  setAssignedMembers(event.target.value);
-                  if (error) setError("");
-                }}>
-                  <option value="none">Select Assignment</option>
-                  <option value="board-a">Editorial Board A</option>
-                  <option value="board-b">Editorial Board B</option>
-                  <option value="peer-review">Peer Review Team</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="cnp-field">
-              <span>Visibility <span className="cnp-required">*</span></span>
-              <select value={visibility} onChange={(event) => setVisibility(event.target.value)}>
-                <option value="public">Public</option>
-                <option value="members">Members only</option>
-                <option value="review">Review queue</option>
-              </select>
-            </div>
-
-            <div className="cnp-card__divider" />
-
-            <div className="cnp-card__section-title">
-              <span className="cnp-eyebrow">Manuscript Body</span>
-              <h3>Content &amp; Assets</h3>
-              <p>Compose the summary copy, details, and upload supporting media attachments.</p>
-            </div>
-
-            <div className="cnp-field">
-              <span>Excerpt <span className="cnp-required">*</span></span>
-              <textarea
-                rows={3}
-                maxLength={500}
-                value={excerpt}
-                onChange={(event) => {
-                  setExcerpt(event.target.value);
-                  if (error) setError("");
-                }}
-                placeholder="Write a short summary that introduces your post..."
-              />
-              <small>{excerpt.length}/500 characters.</small>
-            </div>
-
-            <div className="cnp-editor-block">
-              <div className="cnp-editor-head">
-                <span>Body Content <span className="cnp-required">*</span></span>
-                <div className="cnp-toolbar" aria-label="Rich text controls">
-                  <button type="button" onClick={() => applyFormat("bold")}>B</button>
-                  <button type="button" onClick={() => applyFormat("italic")}>I</button>
-                  <button type="button" onClick={() => applyFormat("underline")}>U</button>
-                  <button type="button" onClick={() => applyFormat("insertUnorderedList")}><List size={13} /></button>
-                  <button type="button" onClick={() => applyFormat("insertOrderedList")}><ListOrdered size={13} /></button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const link = window.prompt("Enter URL");
-                      if (link) applyFormat("createLink", link);
-                    }}
-                  >
-                    <Link2 size={13} />
-                  </button>
-                </div>
-              </div>
-
-              <div
-                ref={editorRef}
-                className="cnp-editor"
-                contentEditable
-                onInput={() => {
-                  setContentHtml(editorRef.current?.innerHTML ?? "");
-                  if (error) setError("");
-                }}
-                suppressContentEditableWarning
-                data-placeholder="Begin writing your post content here..."
-              />
-            </div>
-
-            <div className="cnp-upload-grid">
-              <div className="cnp-upload cnp-upload--featured">
-                <span>Featured Image <span className="cnp-required">*</span></span>
-                <label htmlFor="featured-image-input" className="cnp-upload__box">
-                  <ImageIcon size={18} />
-                  <span className="cnp-upload__box-text">Click or drag image to upload</span>
-                </label>
-                <input
-                  id="featured-image-input"
-                  ref={featuredInputRef}              // 🆕
-                  className="cnp-upload__input"
-                  type="file"
-                  accept="image/*"
-                  onChange={(event) => {
-                    setFeaturedImageFiles(Array.from(event.target.files ?? []));
-                    if (error) setError("");
-                  }}
-                />
-                {renderFileList(featuredImageFiles, (idx) => handleRemoveFile("featured", idx))}
-              </div>
-
-              <div className="cnp-upload cnp-upload--proof" data-disabled={category !== "events"}>
-                <span>Proof of Payment {category === "events" && <span className="cnp-required">*</span>}</span>
-                <label
-                  htmlFor="proof-files-input"
-                  className="cnp-upload__box"
-                >
-                  <FileUp size={18} />
-                  <span className="cnp-upload__box-text">
-                    {category === "events" ? "Upload receipt (PDF/Image)" : "Not required for this category"}
-                  </span>
-                </label>
-                <input
-                  id="proof-files-input"
-                  ref={proofInputRef}                 // 🆕
-                  className="cnp-upload__input"
-                  type="file"
-                  accept=".pdf,image/*"
-                  disabled={category !== "events"}
-                  onChange={(event) => {
-                    setProofFiles(Array.from(event.target.files ?? []));
-                    if (error) setError("");
-                  }}
-                />
-               {category === "events"
-                ? renderFileList(proofFiles, (idx) => handleRemoveFile("proof", idx))
-                : <small className="cnp-upload__empty">&nbsp;</small>}
-              </div>
-            </div>
-
-            <div className="cnp-field">
-              <span>Supporting Files</span>
-              <div className="cnp-supporting-row">
-                <input
-                  id="supporting-files-input"
-                  ref={supportingInputRef}            // 🆕
-                  className="cnp-upload__input"
-                  type="file"
-                  onChange={(event) => setSupportingFiles(Array.from(event.target.files ?? []))}
-                />
-                <label htmlFor="supporting-files-input" className="cnp-supporting-btn">
-                  Choose File
-                </label>
-                <span className="cnp-supporting-text">
-                  {supportingFiles.length > 0 ? supportingFiles[0].name : "No additional files"}
-                </span>
-              </div>
-              {supportingFiles.length > 0 &&
-              renderFileList(supportingFiles, (idx) => handleRemoveFile("supporting", idx))}
-            </div>
-
-            {error && <p className="cnp-error">{error}</p>}
-          </article>
-
-          {/* Right Sidebar Column */}
-          <aside className="cnp-side">
-            <section className="cnp-side-block">
-              <span className="cnp-eyebrow">Timing</span>
-              <h3>Publishing Options</h3>
-              <div className="cnp-publish-radios">
-                <label className="cnp-radio-label">
-                  <input type="radio" checked={publishMode === "now"} onChange={() => setPublishMode("now")} />
-                  Publish immediately
-                </label>
-                <label className="cnp-radio-label">
-                  <input type="radio" checked={publishMode === "schedule"} onChange={() => setPublishMode("schedule")} />
-                  Schedule for later
-                </label>
-              </div>
-
-              {publishMode === "schedule" && (
-                <div className="cnp-schedule-input">
-                  <input
-                    type="datetime-local"
-                    value={scheduledAt}
-                    onChange={(event) => {
-                      setScheduledAt(event.target.value);
-                      if (error) setError("");
-                    }}
-                  />
-                </div>
-              )}
-            </section>
-
-            <section className="cnp-side-block">
-              <span className="cnp-eyebrow">Actions</span>
-              <h3>Finalize Submission</h3>
-              <div className="cnp-actions-stack">
-                <button
-                  type="button"
-                  className="cnp-btn cnp-btn--primary"
-                  onClick={handleSubmit}
-                  disabled={isLoading}
-                >
-                  {isLoading ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    publishMode === "schedule" ? "Schedule Post" : "Publish Now"
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  className="cnp-btn cnp-btn--secondary"
-                  onClick={handleSaveDraft}
-                  disabled={isLoading}
-                >
-                  Save as Draft
-                </button>
-
-                <button
-                  type="button"
-                  className="cnp-btn cnp-btn--outline"
-                  onClick={handleOpenPreview}
-                  disabled={isLoading}
-                >
-                  <Eye size={13} /> Preview News
-                </button>
-              </div>
-            </section>
-
-            <section className="cnp-side-block">
-              <span className="cnp-eyebrow">Archive</span>
-              <h3>Recent Submissions</h3>
-              <div className="cnp-records">
-                {records.slice(0, 4).map((record) => (
-                  <article key={record.id} className="cnp-record-item">
-                    <div className="cnp-record-item__head">
-                      <span className="cnp-record-item__ref">{referenceTag(record)}</span>
-                      <span className={`cnp-record-item__status cnp-record-item__status--${record.status}`}>
-                        {record.status}
-                      </span>
-                    </div>
-                    <p>{record.title}</p>
-                    <span className="cnp-record-item__date">{record.createdAt}</span>
-                  </article>
-                ))}
-                {records.length === 0 && <p className="cnp-empty">No submissions yet.</p>}
-              </div>
-            </section>
-
-            <section className="cnp-side-block cnp-side-block--info">
-              <span className="cnp-eyebrow">Overview</span>
-              <h3>Submission Status</h3>
-              <div className="cnp-stat-row">
-                <span className="cnp-stat-row__label">Published Posts</span>
-                <span className="cnp-stat-row__value">{records.filter((r) => r.status === "published").length}</span>
-              </div>
-              <div className="cnp-stat-row">
-                <span className="cnp-stat-row__label">Drafts</span>
-                <span className="cnp-stat-row__value">{records.filter((r) => r.status === "draft").length}</span>
-              </div>
-            </section>
-          </aside>
-        </section>
-      </section>
-
-      {/* Preview Modal */}
-      {previewOpen && (
-        <section className="cnp-preview-backdrop" role="dialog" aria-modal="true" aria-label="Post preview">
-          <article className="cnp-preview">
-            <div className="cnp-preview__head">
-              <span className="cnp-eyebrow">Preview</span>
-              <button type="button" onClick={() => setPreviewOpen(false)} aria-label="Close preview">
-                <X size={16} />
-              </button>
-            </div>
-            <h2>{title || "Untitled Post"}</h2>
-            <p className="cnp-preview__meta">{category} • By {author}</p>
-            <div
-              className="cnp-preview__content"
-              dangerouslySetInnerHTML={{ __html: contentHtml || "<p>No content yet.</p>" }}
-            />
-            {featuredImageFiles.length > 0 && (
-              <p className="cnp-preview__files">
-                Featured: {featuredImageFiles.map(f => f.name).join(", ")}
-              </p>
-            )}
-          </article>
-        </section>
+    <details className={styles.recent}>
+      <summary><History size={18} /> Recent posts <ChevronDown size={17} /></summary>
+      {failed ? (
+        <p>Couldn’t load posts. <button type="button" onClick={() => { setFailed(false); setAttempt(attempt + 1); }}>Try again</button></p>
+      ) : !posts ? <p>Loading posts…</p> : !posts.length ? <p>No posts yet.</p> : (
+        <>
+          <p>{posts.filter(p => p.status === "published").length} published · {posts.filter(p => p.status === "draft").length} drafts</p>
+          {posts.slice(0, 4).map(post => {
+            const planned = post.status === "draft" ? post.scheduled_at : null;
+            const date = planned || post.published_at || post.created_at;
+            return (
+              <article key={post.id}>
+                <strong>{post.title}</strong>
+                <span>{getPostStatusLabel(post.status)}{date && " · " + (planned ? "Planned for " : "") + new Date(date).toLocaleDateString("en-PH", { dateStyle: "medium", timeZone: "Asia/Manila" })}</span>
+              </article>
+            );
+          })}
+        </>
       )}
+    </details>
+  );
+}
 
-      {/* Image Preview Modal */}
-{imagePreviewUrl && (
-  <section
-    className="cnp-image-modal-backdrop"
-    role="dialog"
-    aria-modal="true"
-    onClick={() => setImagePreviewUrl(null)}
-  >
-    <div className="cnp-image-modal" onClick={e => e.stopPropagation()}>
-      <button type="button" className="cnp-image-modal__close" onClick={() => setImagePreviewUrl(null)}>
-        <X size={20} />
+function accountName() {
+  try {
+    const account = JSON.parse(localStorage.getItem("page_user_payload") || "null");
+    return typeof account?.name === "string" ? account.name.trim() || "Admin" : "Admin";
+  } catch {
+    return "Admin";
+  }
+}
+
+function subscribeToAccount(callback: () => void) {
+  window.addEventListener("storage", callback);
+  return () => window.removeEventListener("storage", callback);
+}
+
+function useAttachment() {
+  const [attachment, setAttachment] = useState<{ file: File | null; url?: string }>({ file: null });
+  useEffect(() => () => {
+    if (attachment.url) URL.revokeObjectURL(attachment.url);
+  }, [attachment]);
+
+  function choose(file: File | null) {
+    setAttachment({ file, url: file?.type.startsWith("image/") ? URL.createObjectURL(file) : undefined });
+  }
+  return { ...attachment, choose };
+}
+
+export default function CreateNewPostPage() {
+  const author = useSyncExternalStore(subscribeToAccount, accountName, () => "Admin");
+  const [category, setCategory] = useState("article");
+  const [mode, setMode] = useState<Mode>("published");
+  const [imageAlt, setImageAlt] = useState("");
+  const [checkingImage, setCheckingImage] = useState(false);
+  const { file: featured, url: featuredUrl, choose: setFeatured } = useAttachment();
+  const { file: supporting, url: supportingUrl, choose: setSupporting } = useAttachment();
+  const [title, setTitle] = useState("");
+  const [excerpt, setExcerpt] = useState("");
+  const [words, setWords] = useState(0);
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const invalidField = useRef<Field | undefined>(undefined);
+  const [saving, setSaving] = useState<"draft" | "submit" | null>(null);
+  const [submissionError, setSubmissionError] = useState("");
+  const submitting = useRef(false);
+  const [revision, setRevision] = useState(0);
+  const [preview, setPreview] = useState<{ type: "post" | "featured" | "supporting"; body: string } | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const editor = useRef<HTMLDivElement>(null);
+  const { icon: PublishIcon, action } = publishing[mode];
+
+  useLayoutEffect(() => {
+    if (!invalidField.current) return;
+    const field = document.getElementById(invalidField.current);
+    invalidField.current = undefined;
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center" });
+  }, [errors]);
+
+  // Keep header content stable across the shared layout's context updates.
+  const actions = useMemo(() => (
+    <div className={`${styles.actions} admin-records`}>
+      <button type="submit" form="post-form" value="preview" disabled={!!saving || checkingImage}>
+        <Eye size={17} /> Preview post
       </button>
-      <div className="cnp-image-modal__frame"> {/* 🆕 */}
-        <img src={imagePreviewUrl} alt="File Preview" className="cnp-image-modal__img" />
-      </div>
+      {mode !== "later" && (
+        <button type="submit" form="post-form" value="draft" disabled={!!saving || checkingImage}>
+          {saving === "draft" ? <Loader2 className="animate-spin" size={17} /> : <Save size={17} />}
+          {saving === "draft" ? "Saving…" : "Save draft"}
+        </button>
+      )}
+      <button className={styles.primary} type="submit" form="post-form" value="submit" disabled={!!saving || checkingImage}>
+        {saving === "submit" ? <Loader2 className="animate-spin" size={17} />
+          : mode === "later" ? <CalendarClock size={17} /> : <Send size={16} />}
+        {saving === "submit" ? "Submitting…" : action}
+      </button>
     </div>
-  </section>
-)}
+  ), [saving, checkingImage, mode, action]);
+
+  function openPreview(type: NonNullable<typeof preview>["type"]) {
+    setPreview({ type, body: type === "post" ? editor.current?.innerHTML || "" : "" });
+    dialog.current?.showModal();
+    dialog.current?.scrollTo(0, 0);
+  }
+
+  function clearError(field: Field) {
+    if (errors[field]) setErrors(previous => ({ ...previous, [field]: undefined }));
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting.current || checkingImage) return;
+    const intent = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value;
+    if (!intent) return;
+    if (intent === "preview") {
+      openPreview("post");
+      return;
+    }
+
+    const data = new FormData(event.currentTarget);
+    const team = String(data.get("team") || "");
+    const planned = String(data.get("planned") || "");
+    const draft = intent === "draft" || mode === "later";
+    const invalid: typeof errors = {};
+    if (!title.trim()) invalid.title = "Enter a post title.";
+    if (!draft) {
+      if (!excerpt.trim()) invalid.excerpt = "Add a short summary of the post.";
+      if (!editor.current?.innerText.trim()) invalid.body = "Write the body of your post.";
+      if (!team) invalid.team = "Choose a team for this post.";
+      if (!featured) invalid.featured = "Choose a featured image.";
+    }
+    if (mode === "later" && !(Date.parse(planned) > Date.now())) invalid.planned = "Choose a future date and time.";
+    const firstInvalid = (Object.keys(invalid) as Field[])[0];
+    invalidField.current = firstInvalid;
+    setErrors(invalid);
+    if (firstInvalid) return;
+
+    const payload = new FormData();
+    payload.set("title", title.trim());
+    payload.set("category", category);
+    payload.set("excerpt", excerpt.trim());
+    // A title-only draft has one empty paragraph in the HTML document.
+    payload.set("content_html", editor.current?.innerHTML || "<p><br></p>");
+    payload.set("status", draft ? "draft" : mode);
+    if (team) payload.set("assigned_members", team);
+    if (mode === "later") payload.set("scheduled_at", new Date(planned).toISOString());
+    if (featured) payload.set("featured_image", featured);
+    if (featured && imageAlt.trim()) payload.set("featured_image_alt", imageAlt.trim());
+    if (supporting) payload.set("supporting_file", supporting);
+
+    submitting.current = true;
+    setSaving(intent === "draft" ? "draft" : "submit");
+    setSubmissionError("");
+    try {
+      const response = await api.postMultipart<{ success: boolean; post: Post }>("/posts", payload);
+      if (!response?.success || response.post?.status !== payload.get("status")) {
+        throw new Error("Couldn’t confirm that the post was saved with the selected status.");
+      }
+      gooeyToast.success(intent === "draft" ? "Draft saved." : publishing[mode].success);
+      setTitle("");
+      setExcerpt("");
+      setWords(0);
+      setFeatured(null);
+      setImageAlt("");
+      setSupporting(null);
+      setMode("published");
+      setCategory("article");
+      setRevision(current => current + 1);
+      window.scrollTo({ top: 0 });
+    } catch (error) {
+      setSubmissionError(error instanceof Error ? error.message : "Couldn’t save your post. Try again.");
+    } finally {
+      submitting.current = false;
+      setSaving(null);
+    }
+  }
+
+  const image = preview?.type === "supporting" ? supportingUrl : featuredUrl;
+  return (
+    <AdminSidebarLayout pageClassName="cnp-page" mainClassName={`cnp-main ${styles.main}`}
+      title="Create post" subtitle="Published posts appear in News on the public site."
+      headerActions={actions} centerHeaderActions>
+      <form id="post-form" className={`${styles.workspace} admin-records`} key={revision} noValidate onSubmit={submit}
+        inert={!!saving} aria-busy={!!saving}>
+        <div className={styles.layout}>
+          <section className={styles.panel} aria-labelledby="content-title">
+            <div className={styles.heading}>
+              <h2 id="content-title"><SquarePen size={20} /> Post content</h2>
+              <span className={styles.count}>
+                {words} {words === 1 ? "word" : "words"}
+                <span className={styles.readTime}><Clock3 size={14} /> {Math.ceil(words / 200)} min read</span>
+              </span>
+            </div>
+            <div className={styles.fields}>
+              {submissionError && <p className={styles.error} role="alert">{submissionError} Your changes are still in the editor.</p>}
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="title">Post title <span aria-hidden="true">*</span></label>
+                <input id="title" className={styles.title} maxLength={255} placeholder="Enter a post title"
+                  value={title} onChange={event => { setTitle(event.target.value); clearError("title"); }}
+                  onKeyDown={event => {
+                    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                    event.preventDefault();
+                    document.getElementById("excerpt")?.focus();
+                  }}
+                  required aria-invalid={!!errors.title} aria-describedby={errors.title && "title-error"} />
+                {errors.title && <p className={styles.error} id="title-error">{errors.title}</p>}
+              </div>
+              <div className={styles.field}>
+                <div className={styles.labelRow}>
+                  <label className={styles.label} htmlFor="excerpt">Excerpt <span aria-hidden="true">*</span></label>
+                  <span className={styles.count}>{excerpt.length} / 500</span>
+                </div>
+                <textarea id="excerpt" maxLength={500} rows={3} value={excerpt}
+                  placeholder="Write a short summary of the post…"
+                  aria-required={mode !== "later"} aria-invalid={!!errors.excerpt} aria-describedby={errors.excerpt && "excerpt-error"}
+                  onChange={event => { setExcerpt(event.target.value); clearError("excerpt"); }} />
+                {errors.excerpt && <p className={styles.error} id="excerpt-error">{errors.excerpt}</p>}
+              </div>
+              <PostEditor editor={editor} required={mode !== "later"} error={errors.body} onChange={count => { setWords(count); clearError("body"); }} />
+              <PostFile file={supporting} imageUrl={supportingUrl} onChange={setSupporting} onPreview={() => openPreview("supporting")} />
+            </div>
+          </section>
+
+          <aside className={styles.sidebar}>
+            <section className={styles.panel} aria-labelledby="settings-title">
+              <div className={styles.heading}>
+                <h2 id="settings-title"><SlidersHorizontal size={20} /> Post settings</h2>
+              </div>
+              <div className={styles.fields}>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="category">Category</label>
+                  <div className={styles.select}>
+                    <FileText size={17} />
+                    <select id="category" value={category} onChange={event => setCategory(event.target.value)}>
+                      <option value="article">Article</option>
+                      <option value="research">Research</option>
+                      <option value="journal">Journal</option>
+                      <option value="announcement">Announcement</option>
+                    </select>
+                    <ChevronDown size={16} />
+                  </div>
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="team">Assigned team <span aria-hidden="true">*</span></label>
+                  <div className={styles.select}>
+                    <Users size={17} />
+                    <select name="team" id="team" defaultValue="" onChange={() => clearError("team")}
+                      aria-required={mode !== "later"} aria-invalid={!!errors.team} aria-describedby={errors.team && "team-error"}>
+                      <option value="">Select a team</option>
+                      <option value="board-a">Editorial Board A</option>
+                      <option value="board-b">Editorial Board B</option>
+                      <option value="peer-review">Peer Review Team</option>
+                    </select>
+                    <ChevronDown size={16} />
+                  </div>
+                  {errors.team && <p className={styles.error} id="team-error">{errors.team}</p>}
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="publish-mode">Publishing</label>
+                  <div className={styles.select}>
+                    <PublishIcon size={17} />
+                    <select id="publish-mode" value={mode} aria-describedby={mode === "pending" ? "review-help" : undefined}
+                      onChange={event => { setMode(event.target.value as Mode); clearError("planned"); }}>
+                      {Object.entries(publishing).map(([value, option]) => <option key={value} value={value}>{option.label}</option>)}
+                    </select>
+                    <ChevronDown size={16} />
+                  </div>
+                  {mode === "pending" && (
+                    <p id="review-help" className={styles.note}>Reviewers will find this post in <strong>Approve posts</strong>. It stays private until approved.</p>
+                  )}
+                </div>
+                {mode === "later" && (
+                  <div className={styles.field}>
+                    <label className={styles.label} htmlFor="planned">Planned date and time</label>
+                    <input id="planned" name="planned" type="datetime-local" onChange={() => clearError("planned")}
+                      required aria-invalid={!!errors.planned} aria-describedby="planned-help" />
+                    <p id="planned-help" className={errors.planned ? styles.error : styles.note}>
+                      {errors.planned || "Saves a draft with your local date and time. You’ll need to publish it manually."}
+                    </p>
+                  </div>
+                )}
+                <div className={styles.byline}><span>Author</span><strong>{author}</strong></div>
+              </div>
+            </section>
+            <section className={styles.panel} aria-labelledby="image-title">
+              <div className={styles.heading}>
+                <h2 id="image-title"><ImageIcon size={20} /> Featured image <span aria-hidden="true">*</span></h2>
+              </div>
+              <PostFile featured file={featured} alt={imageAlt} onChecking={setCheckingImage} imageUrl={featuredUrl} error={errors.featured}
+                onChange={file => { setFeatured(file); setImageAlt(""); clearError("featured"); }} onPreview={() => openPreview("featured")} />
+              {featured && <div className={styles.fields}>
+                <label className={styles.field}>
+                  <span className={styles.label}>Image alt text</span>
+                  <textarea rows={3} maxLength={255} value={imageAlt} aria-describedby="alt-help"
+                    onChange={event => setImageAlt(event.target.value)} />
+                  <span className={styles.fileHelp} id="alt-help">Describe what the image adds for readers who cannot see it. Leave blank for decorative images.</span>
+                </label>
+              </div>}
+            </section>
+            <RecentPosts />
+          </aside>
+        </div>
+      </form>
+
+      <dialog ref={dialog} className={`${styles.dialog} admin-records`} aria-labelledby="preview-title"
+        onClose={() => setPreview(null)} onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
+        <div>
+          <div className={styles.heading}>
+            <h2 id="preview-title">{preview?.type === "post" ? "Post preview" : "Image preview"}</h2>
+            <button type="button" aria-label="Close preview" onClick={() => dialog.current?.close()}><X size={20} /></button>
+          </div>
+          {preview && image && <div className={styles.previewImage}><Image src={image} alt={preview.type === "supporting" ? "Supporting image" : imageAlt} fill unoptimized /></div>}
+          {preview?.type === "post" && (
+            <article>
+              <span>{category} · {author}</span>
+              <h2>{title.trim() || "Untitled post"}</h2>
+              <p>{excerpt}</p>
+              <div className={styles.prose}>{renderPostBody(preview.body)}</div>
+              {supporting && <footer>Attachment · {supporting.name}</footer>}
+            </article>
+          )}
+        </div>
+      </dialog>
     </AdminSidebarLayout>
   );
 }

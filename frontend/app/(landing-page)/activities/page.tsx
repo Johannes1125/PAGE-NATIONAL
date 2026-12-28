@@ -1,53 +1,23 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef, Suspense } from "react";
+import { Suspense } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import { motion, AnimatePresence, type Variants } from "framer-motion";
-import { api } from "../../lib/api-client";
+import { motion, type Variants } from "framer-motion";
+import { listActivities } from "./catalog";
 import "./activities.css";
 import type {
   Activity,
   ActivityType,
-  PaginatedActivitiesResponse,
 } from "./types";
 import { ACTIVITY_TYPE_LABELS } from "./types";
 
 // ── Icon Components ────────────────────────────────────────────────────────
 
-const HamburgerIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-    <line x1="3" y1="6"  x2="21" y2="6" />
-    <line x1="3" y1="12" x2="21" y2="12" />
-    <line x1="3" y1="18" x2="21" y2="18" />
-  </svg>
-);
-
-const CloseIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-    <line x1="18" y1="6"  x2="6"  y2="18" />
-    <line x1="6"  y1="6"  x2="18" y2="18" />
-  </svg>
-);
-
-const ChevronDownIcon = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="6 9 12 15 18 9" />
-  </svg>
-);
-
 const ArrowIcon = () => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
     <line x1="5" y1="12" x2="19" y2="12" />
     <polyline points="12 5 19 12 12 19" />
-  </svg>
-);
-
-const ArrowLeftIcon = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="19" y1="12" x2="5" y2="12" />
-    <polyline points="12 19 5 12 12 5" />
   </svg>
 );
 
@@ -76,87 +46,6 @@ const CalendarEmptyIcon = () => (
   </svg>
 );
 
-const AlertCircleIcon = () => (
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <line x1="12" y1="8" x2="12" y2="12" />
-    <line x1="12" y1="16" x2="12.01" y2="16" />
-  </svg>
-);
-
-const FacebookIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
-  </svg>
-);
-
-const InstagramIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-    <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-  </svg>
-);
-
-const MailIconSm = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-    <polyline points="22,6 12,13 2,6" />
-  </svg>
-);
-
-const MailIconContact = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-    <polyline points="22,6 12,13 2,6" />
-  </svg>
-);
-
-const MapPinIconSm = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-    <circle cx="12" cy="10" r="3" />
-  </svg>
-);
-
-const PhoneIconSm = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.4 2 2 0 0 1 3.6 1.21h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.86a16 16 0 0 0 6 6l.92-.92a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 21.73 16z" />
-  </svg>
-);
-
-// ── Static Data ────────────────────────────────────────────────────────────
-type NavLinkName = "Home" | "About" | "News" | "Contact";
-
-const NAV_LINKS: NavLinkName[] = ["Home", "About", "News", "Contact"];
-
-const ABOUT_DROPDOWN_ITEMS = [
-  { label: "About PAGE",        href: "/about" },
-  { label: "PAGE History",      href: "/about/history" },
-  { label: "Set of Officers",   href: "/about/officers" },
-  { label: "Logo Description",  href: "/about/logo" },
-  { label: "CBL Information",   href: "/about/cbl" },
-];
-const getPath = (link: NavLinkName): string => ({
-  Home: "/", About: "/about", News: "/news", Contact: "/contact",
-}[link]);
-
-const ACTIVITY_DROPDOWN_ITEMS: { label: string; type: ActivityType | "all" }[] = [
-  { label: "All Activities",  type: "all" },
-  { label: "Conferences",     type: "conference" },
-  { label: "Seminars",        type: "seminar" },
-  { label: "Workshops",       type: "workshop" },
-  { label: "Other Events",    type: "other" },
-];
-
-const FOOTER_QUICK_LINKS = ["About PAGE", "History", "Officers", "News & Announcements"];
-const FOOTER_RESOURCES    = ["Journals", "Articles", "National Activities", "Contact Us"];
-const FOOTER_CONTACT = [
-  { icon: <MapPinIconSm />,      text: "Manila, Philippines" },
-  { icon: <MailIconContact />,   text: "page@gmail.edu.ph"   },
-  { icon: <PhoneIconSm />,       text: "+63 908 XXX XXXX"    },
-];
-
 // ── Framer Motion Variants ─────────────────────────────────────────────────
 const containerVariants: Variants = {
   hidden:  {},
@@ -167,15 +56,6 @@ const cardVariants: Variants = {
   hidden:  { opacity: 0, y: 28 },
   visible: { opacity: 1, y: 0, transition: { duration: 0.45, ease: [0.16, 1, 0.3, 1] as [number, number, number, number] } },
 };
-
-const dropdownVariants: Variants = {
-  hidden:  { opacity: 0, y: -8, scale: 0.96 },
-  visible: { opacity: 1, y: 0,  scale: 1,    transition: { duration: 0.18, ease: "easeOut" } },
-  exit:    { opacity: 0, y: -6, scale: 0.97, transition: { duration: 0.13 } },
-};
-
-// ── Navbar ─────────────────────────────────────────────────────────────────
-
 
 // ── Activities Hero (CBL Hero Header Design) ────────────────────────────────
 function ActivitiesHero() {
@@ -221,7 +101,7 @@ function SkeletonGrid() {
 
 // ── Format date helper ─────────────────────────────────────────────────────
 function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", {
+  return new Date(iso + "T00:00:00").toLocaleDateString("en-US", {
     month: "long", day: "numeric", year: "numeric",
   });
 }
@@ -250,10 +130,9 @@ function ActivityCard({ activity }: { activity: Activity }) {
       {/* Body */}
       <div className="act-card__body">
         <div className="act-card__meta">
-          <span className="act-card__date">
+          <time className="act-card__date" dateTime={activity.date}>
             <CalendarIcon /> {formatDate(activity.date)}
-          </span>
-          <span className="act-card__dot" />
+          </time>
           <span className="act-card__venue" title={activity.venue}>
             <MapPinIcon /> {activity.venue}
           </span>
@@ -263,7 +142,7 @@ function ActivityCard({ activity }: { activity: Activity }) {
         <p className="act-card__excerpt">{excerpt}</p>
 
         <div className="act-card__footer">
-          <Link href={`/activities/${activity.slug}`} className="act-card__cta">
+          <Link href={`/activities/${activity.slug}`} className="act-card__cta" aria-label={`View details for ${activity.title}`}>
             View Details <ArrowIcon />
           </Link>
         </div>
@@ -274,87 +153,33 @@ function ActivityCard({ activity }: { activity: Activity }) {
 
 // ── Activities Section ─────────────────────────────────────────────────────
 function ActivitiesSection() {
-  const [activities,  setActivities]  = useState<Activity[]>([]);
-  const [years,       setYears]       = useState<number[]>([]);
-  const [total,       setTotal]       = useState(0);
-  const [totalPages,  setTotalPages]  = useState(1);
-  const [page,        setPage]        = useState(1);
-  const [typeFilter,  setTypeFilter]  = useState<ActivityType | "all">("all");
-  const [yearFilter,  setYearFilter]  = useState<number | null>(null);
-  const [timeframeFilter, setTimeframeFilter] = useState<string | null>(null);
-  const [status,      setStatus]      = useState<"loading" | "empty" | "error" | "ok">("loading");
-
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  // Sync state from URL query parameters when searchParams change
-  useEffect(() => {
-    const typeParam = searchParams.get("type") as ActivityType | "all" | null;
-    if (typeParam && ["conference", "seminar", "workshop", "other"].includes(typeParam)) {
-      setTypeFilter(typeParam);
-    } else {
-      setTypeFilter("all");
-    }
+  const type = searchParams.get("type");
+  const typeFilter = type && Object.hasOwn(ACTIVITY_TYPE_LABELS, type)
+    ? type as ActivityType | "all" : "all";
+  const yearFilter = Number(searchParams.get("year")) || null;
+  const timeframe = searchParams.get("timeframe");
+  const timeframeFilter = timeframe === "latest" || timeframe === "future" ? timeframe : null;
+  const { activities, years, total, totalPages, page } = listActivities({
+    type: typeFilter,
+    year: yearFilter,
+    timeframe: timeframeFilter,
+    page: Number(searchParams.get("page")),
+  });
 
-    const yearParam = searchParams.get("year");
-    if (yearParam) {
-      const yr = parseInt(yearParam, 10);
-      if (!isNaN(yr)) {
-        setYearFilter(yr);
-      } else {
-        setYearFilter(null);
-      }
-    } else {
-      setYearFilter(null);
-    }
-
-    const timeframeParam = searchParams.get("timeframe");
-    if (timeframeParam && ["latest", "future"].includes(timeframeParam)) {
-      setTimeframeFilter(timeframeParam);
-    } else {
-      setTimeframeFilter(null);
-    }
-
-    setPage(1);
-  }, [searchParams]);
-
-  const fetchActivities = useCallback(async () => {
-    setStatus("loading");
-    try {
-      const qs = new URLSearchParams();
-      if (typeFilter !== "all") qs.set("type", typeFilter);
-      if (yearFilter !== null)  qs.set("year", String(yearFilter));
-      if (timeframeFilter !== null) qs.set("timeframe", timeframeFilter);
-      qs.set("page", String(page));
-
-      const res = await api.get<PaginatedActivitiesResponse>(
-        `/public/activities${qs.toString() ? `?${qs}` : ""}`
-      );
-
-      if (res.success) {
-        setActivities(res.activities);
-        setYears(res.years);
-        setTotal(res.total);
-        setTotalPages(res.total_pages);
-        setStatus(res.activities.length === 0 ? "empty" : "ok");
-      } else {
-        setStatus("error");
-      }
-    } catch {
-      setStatus("error");
-    }
-  }, [typeFilter, yearFilter, timeframeFilter, page]);
-
-  useEffect(() => { fetchActivities(); }, [fetchActivities]);
-
-  const updateUrl = (type: ActivityType | "all", year: number | null) => {
+  const updateUrl = (type: ActivityType | "all", year: number | null, nextPage = 1) => {
     const params = new URLSearchParams();
     if (type !== "all") params.set("type", type);
     if (year !== null) params.set("year", String(year));
-    if (timeframeFilter !== null) params.set("timeframe", timeframeFilter);
-    router.push(`${pathname}?${params.toString()}`);
+    if (timeframeFilter) params.set("timeframe", timeframeFilter);
+    if (nextPage > 1) params.set("page", String(nextPage));
+    router.push(params.size ? pathname + "?" + params : pathname, { scroll: false });
   };
+
+  const setPage = (nextPage: number) => updateUrl(typeFilter, yearFilter, nextPage);
 
   const handleTypeChange = (val: ActivityType | "all") => {
     updateUrl(val, yearFilter);
@@ -402,16 +227,13 @@ function ActivitiesSection() {
             </div>
           )}
 
-          <span className="acts-filter-count">
-            {status === "ok" ? `${total} ${total === 1 ? "result" : "results"}` : ""}
+          <span className="acts-filter-count" role="status">
+            {total > 0 ? `${total} ${total === 1 ? "result" : "results"}` : ""}
           </span>
         </div>
 
-        {/* Loading */}
-        {status === "loading" && <SkeletonGrid />}
-
         {/* Empty */}
-        {status === "empty" && (
+        {total === 0 && (
           <div className="acts-empty">
             <div className="acts-empty__icon"><CalendarEmptyIcon /></div>
             <p className="acts-empty__title">No activities found</p>
@@ -421,22 +243,8 @@ function ActivitiesSection() {
           </div>
         )}
 
-        {/* Error */}
-        {status === "error" && (
-          <div className="acts-error">
-            <div className="acts-error__icon"><AlertCircleIcon /></div>
-            <p className="acts-error__title">Something went wrong</p>
-            <p className="acts-error__desc">
-              We could not load the activities. Please try again.
-            </p>
-            <button className="acts-error__retry" onClick={fetchActivities}>
-              Retry
-            </button>
-          </div>
-        )}
-
         {/* Activity cards grid */}
-        {status === "ok" && (
+        {total > 0 && (
           <motion.div
             className="acts-grid"
             variants={containerVariants}
@@ -450,11 +258,11 @@ function ActivitiesSection() {
         )}
 
         {/* Pagination */}
-        {status === "ok" && totalPages > 1 && (
+        {totalPages > 1 && (
           <div className="acts-pagination">
             <button
               className="acts-pagination__btn"
-              onClick={() => setPage(p => Math.max(1, p - 1))}
+              onClick={() => setPage(page - 1)}
               disabled={page === 1}
               aria-label="Previous page"
             >
@@ -477,7 +285,7 @@ function ActivitiesSection() {
 
             <button
               className="acts-pagination__btn"
-              onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+              onClick={() => setPage(page + 1)}
               disabled={page === totalPages}
               aria-label="Next page"
             >
@@ -492,16 +300,14 @@ function ActivitiesSection() {
   );
 }
 
-
-
 // ── Main Page ──────────────────────────────────────────────────────────────
 export default function ActivitiesPage() {
   return (
-    <main>
+    <div>
       <ActivitiesHero />
       <Suspense fallback={<div className="container"><SkeletonGrid /></div>}>
         <ActivitiesSection />
       </Suspense>
-    </main>
+    </div>
   );
 }
